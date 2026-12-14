@@ -1,0 +1,81 @@
+# Backend Engineering Guidelines
+
+These guidelines apply to backend technologies such as Node.js, Express, FastAPI, Django, Flask, Spring Boot, Laravel and others.
+
+## 1. Technology Detection
+
+- Inspect the backend framework, language and dependencies.
+- Follow the selected framework's established conventions.
+- Do not assume Node.js, Python or Express.
+
+## 2. Architecture
+
+- Maintain modular architecture.
+- Follow separation of concerns.
+- Group related business functionality.
+- Separate request handling, business logic, data access and validation when appropriate.
+- Avoid unnecessary abstraction layers.
+
+## 3. API Design
+
+- Use appropriate HTTP methods and status codes.
+- Maintain consistent request and response structures.
+- Validate incoming requests.
+- Handle errors consistently.
+- Document important endpoints.
+- Maintain API compatibility when appropriate.
+
+## 4. Business Logic
+
+- Keep business logic separate from transport-specific handling when beneficial.
+- Avoid duplicating business rules.
+- Use focused and understandable functions.
+- Keep complex operations manageable.
+
+## 5. Authentication and Authorization
+
+- Implement authentication using appropriate security practices.
+- Enforce authorization on protected operations.
+- Protect user-specific resources.
+- Never rely solely on frontend authorization.
+
+## 6. Database Communication
+
+- Keep data access organized.
+- Avoid unnecessary database queries.
+- Use transactions where atomicity is required.
+- Handle database failures appropriately.
+- Follow relevant database guidelines.
+
+## 7. Error Handling
+
+- Handle expected failures explicitly.
+- Use consistent error responses.
+- Do not expose stack traces or sensitive implementation details to clients.
+- Log useful diagnostic information safely.
+
+## 8. Performance and Scalability
+
+- Avoid unnecessary processing.
+- Use pagination for appropriate large datasets.
+- Optimize database access.
+- Introduce caching or queues only when justified.
+- Avoid premature optimization.
+
+## 9. Testing
+
+- Test business logic.
+- Test API endpoints.
+- Test authentication and authorization.
+- Cover important edge cases.
+
+## 10. Final Review
+
+Check:
+- API correctness.
+- Input validation.
+- Security.
+- Business logic separation.
+- Database efficiency.
+- Error handling.
+- Testing coverage.

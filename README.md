@@ -2,7 +2,38 @@
 
 A service for turning long URLs into short links that redirect to the original address.
 
-> **Status:** Planning. No application code exists yet. Requirements and the technology stack have not been approved, so there are no installation or usage instructions yet.
+> **Status:** Early setup. A basic frontend scaffold exists; no URL-shortening features are implemented yet. Backend and database are not yet chosen.
+
+## Technology
+
+| Part | Technology |
+|---|---|
+| Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, in [`frontend/`](frontend/) |
+| Backend | Not yet chosen |
+| Database | Not yet chosen |
+
+## Getting Started (frontend)
+
+Prerequisites: [Node.js](https://nodejs.org/) and npm. The scaffold was set up with Node.js 24 and npm 11.
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. It currently shows the Next.js starter page.
+
+### Frontend scripts
+
+Run these inside `frontend/`:
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start the development server |
+| `npm run build` | Create a production build |
+| `npm start` | Run the production build |
+| `npm run lint` | Run ESLint |
 
 ## Project Documentation
 

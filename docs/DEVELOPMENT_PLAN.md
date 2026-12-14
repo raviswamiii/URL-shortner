@@ -18,7 +18,7 @@ Proposed:
 4. **Analytics:** Should clicks be counted? If so, which data (count only, or time, referrer, location)?
 5. **Expiry:** Should links expire or be deletable?
 6. **Abuse protection:** Rate limiting, URL validation, blocking malicious domains?
-7. **Technology stack:** Language, framework, database and testing tools.
+7. **Technology stack:** Frontend decided: Next.js + TypeScript (ADR-002) with Tailwind CSS (ADR-003). Backend, database and testing tools still open.
 8. **Deployment target:** Where will it run (local only, a cloud provider, a container)?
 9. **Short domain:** Is there a dedicated short domain?
 
@@ -31,7 +31,9 @@ Proposed:
 - [ ] Establish architecture in ARCHITECTURE.md.
 - [x] Set up repository (git repository initialized).
 - [x] Document coding standards (AGENTS.md, CLAUDE.md, docs/).
-- [ ] Configure formatting, linting and type checking for the chosen stack.
+- [x] Frontend linting (ESLint) and type checking (TypeScript strict) configured.
+- [ ] Configure formatting (no formatter chosen yet).
+- [ ] Configure linting and type checking for the backend (once chosen).
 - [ ] Configure the testing framework for the chosen stack.
 
 ### Phase 2: Core Infrastructure
@@ -39,7 +41,7 @@ Proposed:
 - [ ] Environment configuration (`.env` handling, example file).
 - [ ] Database setup and first migration.
 - [ ] Backend application setup.
-- [ ] Frontend setup (only if a web UI is approved).
+- [x] Frontend setup: basic Next.js + TypeScript scaffold in `frontend/` (2026-12-14).
 - [ ] Consistent error handling and input validation.
 - [ ] Authentication infrastructure (only if user accounts are approved).
 

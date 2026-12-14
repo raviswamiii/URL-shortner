@@ -2,6 +2,20 @@
 
 These guidelines apply to any frontend technology, including React, Next.js, Vue, Angular, Svelte and other frameworks.
 
+## Project Frontend Stack
+
+Selected in ADR-002 (2026-12-14):
+
+- Next.js 16.5.1 with the App Router, React 19.3.1, TypeScript (strict), in `frontend/`.
+- Routes live in `frontend/src/app/`. Import alias `@/*` maps to `frontend/src/*`.
+- Styling: Tailwind CSS 4 (ADR-003), loaded in `src/app/globals.css`. Use the theme utilities (`bg-background`, `text-foreground`, `font-sans`, `font-mono`) rather than hard-coded values where they fit.
+- Any plain CSS added to `globals.css` must go inside a cascade layer (`@layer base` or `@layer components`). Unlayered CSS overrides Tailwind utilities.
+- New theme tokens (colors, fonts, spacing) go in the `@theme` block in `globals.css`.
+- Linting: `npm run lint` (ESLint with `eslint-config-next`).
+- Before writing Next.js code, check the version-matched docs in `frontend/node_modules/next/dist/docs/`. This Next.js version may differ from older conventions.
+
+Component organization, state management and API communication conventions are not yet decided. Record them here when they are.
+
 ## 1. Technology Detection
 
 - Inspect the frontend dependencies and configuration.

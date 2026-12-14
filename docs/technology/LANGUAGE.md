@@ -2,6 +2,11 @@
 
 These guidelines apply to every programming language used in this project.
 
+## Project Languages
+
+- Frontend: TypeScript 5 with `strict: true` (`frontend/tsconfig.json`). Type check with `npx tsc --noEmit` inside `frontend/`.
+- Backend: not yet chosen.
+
 ## 1. Language Detection
 
 - Identify the language and version from project configuration.

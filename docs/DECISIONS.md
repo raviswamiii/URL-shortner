@@ -74,11 +74,88 @@ Every significant change must update PROJECT_STATUS.md and any affected document
 
 ---
 
+### ADR-002: Use Next.js with TypeScript for the frontend
+
+**Date:** 2026-12-14
+
+**Status:** Accepted
+
+**Context:**
+
+The project owner asked for a basic Next.js + TypeScript frontend setup, with no feature development yet.
+
+**Options Considered:**
+
+1. Next.js + TypeScript (chosen by the project owner).
+
+Setup choices made during scaffolding (create-next-app 16.5.1):
+
+- Location `frontend/`, keeping frontend and future backend code separate (AGENTS.md §3).
+- App Router, the current Next.js default.
+- `src/` directory, so application code is separated from configuration files.
+- ESLint enabled; TypeScript `strict` mode on.
+- No Tailwind CSS: kept the setup basic with no styling dependency. Plain CSS and CSS Modules work without extra packages. A styling approach can be decided later.
+- npm as package manager.
+
+**Decision:**
+
+Next.js 16.5.1, React 19.3.1, TypeScript 5, in `frontend/`, with the choices above.
+
+**Reasoning:**
+
+The project owner selected the framework and language. The setup choices follow AGENTS.md: separation of concerns, strongest practical type safety, and no unnecessary dependencies.
+
+**Trade-offs:**
+
+Next.js can also host API routes. Whether the backend lives inside Next.js or as a separate service is still undecided.
+
+**Consequences:**
+
+Frontend code follows Next.js App Router conventions. Styling, testing tools and the backend still need decisions.
+
+---
+
+### ADR-003: Use Tailwind CSS for frontend styling
+
+**Date:** 2026-12-14
+
+**Status:** Accepted. Supersedes the "No Tailwind CSS" setup choice in ADR-002.
+
+**Context:**
+
+ADR-002 left Tailwind out to keep the first setup minimal. The project owner then asked to add Tailwind CSS.
+
+**Options Considered:**
+
+1. `@tailwindcss/turbopack` loader in `next.config.ts` `turbopack.rules` (the setup the installed Next.js 16.5.1 docs and create-next-app use for Turbopack).
+2. `@tailwindcss/postcss` with `postcss.config.mjs` (the documented setup for webpack or Rspack builds only).
+
+**Decision:**
+
+Option 1. Tailwind CSS 4.3.5 with `@tailwindcss/turbopack`, imported in `src/app/globals.css` with `@import "tailwindcss"`. Theme variables (`--background`, `--foreground`, Geist fonts) are exposed to Tailwind through `@theme inline`. Custom base styles are inside `@layer base`.
+
+**Reasoning:**
+
+The project builds with Turbopack, and Option 1 is the documented setup for it. Base styles must be layered: unlayered CSS overrides every Tailwind utility class, which would silently break utilities such as `p-4`.
+
+**Trade-offs:**
+
+If the build ever switches to webpack or Rspack, the Tailwind integration must switch to `@tailwindcss/postcss`. CSS Modules still work alongside Tailwind, so two styling approaches are available. Which one to prefer for new components is not yet decided.
+
+**Consequences:**
+
+Tailwind utility classes are available in all components. Plain CSS added to `globals.css` must go in a cascade layer (normally `@layer base` or `@layer components`).
+
+---
+
 ### Pending decisions
 
-These must be decided and recorded before implementation starts:
+These must be decided and recorded before the related work starts:
 
-- Technology stack (language, framework, database, testing tools).
+- Backend technology, and whether it is separate from Next.js or uses Next.js API routes.
+- Database.
+- Whether new components use Tailwind only, or Tailwind plus CSS Modules.
+- Testing tools.
 - Interface: API, web UI or both.
 - Whether user accounts and authentication are required.
 - Short-code generation strategy.

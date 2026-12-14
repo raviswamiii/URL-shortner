@@ -1,87 +1,92 @@
 # Project Architecture
 
+> **Implementation status:** No application code exists yet (as of 2026-12-14). Nothing below describes implemented architecture. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
+
 ## 1. Project Overview
 
-**Project Name:** To be defined.
+**Project Name:** URL Shortener (working name, taken from the repository folder "URL Shortner").
 
-**Project Type:** To be defined.
+**Project Type:** URL shortening service (inferred from the project name; scope not yet approved).
 
-**Purpose:** To be defined.
+**Purpose:** Not yet defined. Proposed purpose is in DEVELOPMENT_PLAN.md, pending approval.
 
-**Target Users:** To be defined.
+**Target Users:** Not yet defined.
 
 ## 2. Technology Stack
 
-Document the actual technologies selected for the project.
+No technology has been selected. The `.gitignore` lists `node_modules`, which hints at Node.js, but this is not a confirmed decision.
 
 | Layer | Technology | Version |
 |---|---|---|
-| Frontend | TBD | TBD |
-| Backend | TBD | TBD |
-| Language | TBD | TBD |
-| Database | TBD | TBD |
-| Authentication | TBD | TBD |
-| Caching | TBD | TBD |
-| Deployment | TBD | TBD |
-| Testing | TBD | TBD |
+| Frontend | Not yet decided | — |
+| Backend | Not yet decided | — |
+| Language | Not yet decided | — |
+| Database | Not yet decided | — |
+| Authentication | Not yet decided (may not be required) | — |
+| Caching | Not yet decided (may not be required) | — |
+| Deployment | Not yet decided | — |
+| Testing | Not yet decided | — |
 
 ## 3. High-Level Architecture
 
-Explain how the frontend, backend, database and external services communicate.
+Not yet designed.
 
 ## 4. Actual Folder Structure
 
-Document the actual folder structure and responsibilities of major directories.
+```
+.
+├── AGENTS.md              Universal engineering rules for all AI agents and developers
+├── CLAUDE.md              Claude Code-specific instructions (imports AGENTS.md)
+├── README.md              Public project overview
+├── .gitignore
+└── docs/
+    ├── ARCHITECTURE.md     System architecture (this file)
+    ├── DEVELOPMENT_PLAN.md Roadmap and milestones
+    ├── PROJECT_STATUS.md   Current progress and handoff notes
+    ├── DECISIONS.md        Architectural decision records
+    ├── AI_WORKFLOW.md      Step-by-step AI development workflow
+    └── technology/         Technology-independent engineering guidelines
+        ├── FRONTEND.md
+        ├── BACKEND.md
+        ├── DATABASE.md
+        ├── LANGUAGE.md
+        └── TESTING.md
+```
+
+No source, configuration or test directories exist yet.
 
 ## 5. Frontend Architecture
 
-Document:
-- Component organization.
-- Feature organization.
-- Routing.
-- State management.
-- API communication.
-- Styling conventions.
+Not yet decided. It has not yet been decided whether the project includes a frontend.
 
 ## 6. Backend Architecture
 
-Document:
-- API structure.
-- Routes and request handling.
-- Business logic.
-- Data access.
-- Middleware.
-- Validation.
-- Error handling.
+Not yet decided.
 
 ## 7. Database Architecture
 
-Document:
-- Database technology.
-- Main data models.
-- Relationships.
-- Indexes.
-- Data integrity constraints.
+Not yet decided.
 
 ## 8. Authentication and Security
 
-Explain authentication, authorization, session management and security boundaries.
+Not yet decided. Whether user accounts are required is an open question (see DEVELOPMENT_PLAN.md).
 
 ## 9. Data Flow
 
-Describe how important user actions travel through the system.
+Not yet designed.
 
 ## 10. External Integrations
 
-Document third-party services and their responsibilities.
+None.
 
 ## 11. Architectural Constraints
 
-Record important conventions that must not be changed casually.
+- All work follows AGENTS.md.
+- Technology must not be assumed; it must be selected and recorded in DECISIONS.md before implementation.
 
 ## 12. Last Updated
 
-Date and summary of the latest architectural changes.
+2026-12-14: Initialized during the documentation audit. Recorded the actual (documentation-only) folder structure. No architecture is designed or implemented yet.
 
 IMPORTANT:
 Only document architecture that actually exists or has been formally approved. Clearly distinguish planned architecture from implemented architecture.

@@ -15,6 +15,7 @@ Record only functionality that has actually been implemented and verified.
 - Engineering constitution and documentation system (AGENTS.md, CLAUDE.md, docs/). Verified: read in full during the initial audit.
 - Git repository initialized (one commit on `main`).
 - Basic Next.js 16.5.1 + TypeScript frontend scaffold in `frontend/` (ADR-002). Verified: lint, type check and production build pass; production server returned HTTP 200 for `/`.
+- Application named SHRTO9 with a global site config in `frontend/src/config/site.ts` (ADR-004). Root layout metadata uses it. Verified: lint, type check and build pass; served page has `<title>SHRTO9</title>`, description and application-name meta tags.
 - Tailwind CSS 4.3.5 added to the frontend (ADR-003). Verified: lint, type check and build pass; built CSS contains Tailwind's layers and Preflight; `/` returns HTTP 200.
 
 No project features exist. The frontend shows only the create-next-app starter page.
@@ -28,7 +29,7 @@ No project features exist. The frontend shows only the create-next-app starter p
 1. Project owner decides the next step. Open questions are in DEVELOPMENT_PLAN.md §1.
 2. Backend technology and database not yet chosen.
 3. Testing tools not yet chosen. Whether new components use Tailwind only or also CSS Modules is not yet decided.
-4. Starter page content, metadata ("Create Next App") and template assets in `frontend/public/` are still the create-next-app defaults; replace them when frontend development starts.
+4. Starter page content (`page.tsx`: Next.js logo, Vercel links), template assets in `frontend/public/` and `frontend/README.md` are still create-next-app defaults; replace them when frontend development starts.
 
 ## 5. Known Issues and Bugs
 
@@ -44,12 +45,13 @@ No project features exist. The frontend shows only the create-next-app starter p
 - No backend or database. Do not assume one.
 - Root `.gitignore` ignores `.env`, `node_modules` and `.claude/`. `frontend/.gitignore` also ignores `.next/`, `.env*` and build output.
 - GEMINI.md was in the planned structure but is not in the repository. Add it only if Gemini will be used.
-- The repository folder is named "URL Shortner"; documents use the project name "URL Shortener".
+- Application name: SHRTO9. In code, always use `siteConfig.name` from `@/config/site`; never hard-code it. The repository folder is still named "URL Shortner".
 
 ## 7. Recent Changes
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-14 | App named SHRTO9; global site config `frontend/src/config/site.ts` | lint, `tsc --noEmit`, build pass; served `<title>SHRTO9</title>` |
 | 2026-12-14 | Tailwind CSS added to the frontend | lint, `tsc --noEmit`, build pass; Tailwind layers present in built CSS; `next start` → HTTP 200 |
 | 2026-12-14 | Next.js + TypeScript frontend scaffold in `frontend/` | `npm run lint` pass, `tsc --noEmit` pass, `npm run build` pass, `next start` → HTTP 200 |
 | 2026-12-14 | Initial documentation audit; docs and README initialized | Contents reviewed manually |

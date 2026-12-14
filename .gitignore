@@ -1,3 +1,6 @@
 .env
 node_modules
-.claude/
+
+# Claude local settings
+.claude/settings.local.json
+.claude/*.local.json

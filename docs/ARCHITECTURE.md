@@ -4,7 +4,7 @@
 
 ## 1. Project Overview
 
-**Project Name:** URL Shortener (working name, taken from the repository folder "URL Shortner").
+**Project Name:** SHRTO9 (ADR-004). In code, the name comes from `frontend/src/config/site.ts`. The repository folder is still named "URL Shortner".
 
 **Project Type:** URL shortening service (inferred from the project name; scope not yet approved).
 
@@ -46,6 +46,7 @@ Not yet designed.
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
 │   ├── src/app/            App Router: routes, root layout, global styles
+│   ├── src/config/site.ts  Global site configuration (application name and description)
 │   ├── public/             Static assets served as-is
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
@@ -74,6 +75,7 @@ No backend or test directories exist yet.
 - `next.config.ts` enables `cacheComponents` and `partialPrefetching` (create-next-app 16.5.1 defaults) and runs `@tailwindcss/turbopack` on `*.css` files.
 - Tailwind CSS is loaded in `src/app/globals.css`. Color and font variables are available as utilities (`bg-background`, `text-foreground`, `font-sans`, `font-mono`). Custom base styles sit in `@layer base` so utilities can override them.
 - The starter page still uses its own CSS Module (`page.module.css`).
+- Site name and description come from `siteConfig` in `src/config/site.ts`. The root layout uses it for metadata: default title "SHRTO9", title template `%s | SHRTO9` for child pages, description and `application-name`.
 - Fonts loaded through `next/font/google` (Geist), from the starter template.
 - Import alias `@/*` points to `frontend/src/*`.
 
@@ -107,6 +109,8 @@ None.
 - Technology must not be assumed; it must be selected and recorded in DECISIONS.md before implementation.
 
 ## 12. Last Updated
+
+2026-12-14: Application named SHRTO9; global site config added (ADR-004).
 
 2026-12-14: Tailwind CSS added to the frontend (ADR-003).
 

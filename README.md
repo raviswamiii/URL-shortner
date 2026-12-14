@@ -1,6 +1,8 @@
-# URL Shortener
+# SHRTO9
 
-A service for turning long URLs into short links that redirect to the original address.
+SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to the original address.
+
+The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
 > **Status:** Early setup. A basic frontend scaffold exists; no URL-shortening features are implemented yet. Backend and database are not yet chosen.
 

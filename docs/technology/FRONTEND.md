@@ -12,6 +12,8 @@ Selected in ADR-002 (2026-12-14):
 - Any plain CSS added to `globals.css` must go inside a cascade layer (`@layer base` or `@layer components`). Unlayered CSS overrides Tailwind utilities.
 - New theme tokens (colors, fonts, spacing) go in the `@theme` block in `globals.css`.
 - Linting: `npm run lint` (ESLint with `eslint-config-next`).
+- Site name and description: always import `siteConfig` from `@/config/site`. Never hard-code "SHRTO9" or the description in components or metadata.
+- Page titles: set only the page-specific part (e.g. `title: "Dashboard"`). The root layout's template adds the suffix " | SHRTO9".
 - Before writing Next.js code, check the version-matched docs in `frontend/node_modules/next/dist/docs/`. This Next.js version may differ from older conventions.
 
 Component organization, state management and API communication conventions are not yet decided. Record them here when they are.

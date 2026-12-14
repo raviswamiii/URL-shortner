@@ -148,6 +148,39 @@ Tailwind utility classes are available in all components. Plain CSS added to `gl
 
 ---
 
+### ADR-004: Application name SHRTO9, defined in one global config file
+
+**Date:** 2026-12-14
+
+**Status:** Accepted
+
+**Context:**
+
+The project owner named the application SHRTO9 and asked for the name to be global and dynamic: defined in one file and used from there wherever it is needed.
+
+**Options Considered:**
+
+1. A TypeScript config module (`frontend/src/config/site.ts`).
+2. An environment variable (e.g. `NEXT_PUBLIC_SITE_NAME`).
+
+**Decision:**
+
+Option 1. `siteConfig` in `frontend/src/config/site.ts` holds `name` ("SHRTO9") and `description`. The root layout builds its metadata from it, including the title template `%s | SHRTO9`.
+
+**Reasoning:**
+
+The name is the same in every environment, so an environment variable adds setup without benefit. A typed module gives autocomplete and compile-time checks, and is imported with `@/config/site`.
+
+**Trade-offs:**
+
+Changing the name requires a code change and redeploy. Acceptable, because the brand name rarely changes.
+
+**Consequences:**
+
+No component may hard-code the name. Other site-wide values (e.g. URLs, contact details) can be added to the same file when needed. Documentation uses the name SHRTO9 directly because markdown cannot import code.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

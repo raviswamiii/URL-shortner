@@ -16,9 +16,9 @@ export function Faq() {
             Questions, answered
           </h2>
           <p className="mt-4 leading-relaxed text-muted">
-            Something else on your mind? Browse the{" "}
-            <Link href="/resources" className="font-semibold text-foreground underline underline-offset-4">
-              resources
+            Something else on your mind?{" "}
+            <Link href="/contact" className="font-semibold text-foreground underline underline-offset-4">
+              Contact us
             </Link>
             .
           </p>

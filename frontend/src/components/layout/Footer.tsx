@@ -22,8 +22,9 @@ export async function Footer() {
   return (
     <footer className="border-t-2 border-line bg-footer text-footer-foreground">
       <div className={`${containerClass} py-14`}>
-        <div className="grid gap-10 md:grid-cols-[2fr_1fr_1fr]">
-          <div className="max-w-sm">
+        <div className="grid grid-cols-2 gap-10 md:grid-cols-[2fr_1fr_1fr_1fr]">
+          {/* Brand block spans the full row on phones; the link groups sit two per row below it. */}
+          <div className="col-span-2 max-w-sm md:col-span-1">
             <Logo />
             <p className="mt-4 text-sm leading-relaxed text-footer-muted">
               {siteConfig.description}

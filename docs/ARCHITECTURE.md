@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-15):** The frontend in `frontend/` has the Home, Features, Plans, Domain and Resources pages, a shared navbar and footer, and light/dark theming (ADR-005). The pages are presentational only: no links are shortened or stored. No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
+> **Implementation status (2026-12-15):** The frontend in `frontend/` has the Home, Features, Plans, About us and Contact us pages, a shared navbar and footer, and light/dark theming (ADR-005). The pages are presentational only: no links are shortened or stored. No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
 
 ## 1. Project Overview
 
@@ -45,15 +45,14 @@ Not yet designed.
 ├── .gitignore
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
-│   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page (features/, plans/, domain/, resources/)
+│   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page (features/, plans/, about/, contact/)
 │   ├── src/components/
 │   │   ├── layout/         Navbar, MainNav, MobileMenu, SettingsMenu, Footer
 │   │   ├── shared/         Building blocks used by several pages (PageHeader, SectionHeading, InPageNav, CallToAction, FaqList, IconCardGrid, StepList, DnsRecordTable)
 │   │   ├── home/           Home page sections (Hero, HeroPreview, ShortenForm, Features, AnalyticsShowcase, CustomDomain, Faq)
 │   │   ├── features/       Features page: FeatureGroup and its example panels
 │   │   ├── plans/          Plans page: PlanCards, PlanComparison
-│   │   ├── domain/         Domain page: DomainStatusGuide
-│   │   ├── resources/      Resources page: Glossary
+│   │   ├── contact/        Contact page: ContactForm (client-side validation only)
 │   │   ├── theme/          Theme state helpers and the Light/Dark toggle
 │   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, class helpers (styles.ts)
 │   ├── src/content/        Copy shared between pages: faqs.ts, plans.ts (placeholder prices and limits)
@@ -86,14 +85,19 @@ No backend or test directories exist yet.
 
 **Implemented:**
 - **Routes:** Next.js App Router under `frontend/src/app/`. All are statically prerendered.
-  - `/` (home), `/features`, `/plans`, `/domain` and `/resources` are built. Each non-home page sets its own `metadata` title and description.
+  - `/` (home), `/features`, `/plans`, `/about` and `/contact` are built. Each non-home page sets its own `metadata` title and description.
   - The footer also links to `/privacy` and `/terms`. These pages are not built and return 404.
 - **Page structure:** every non-home page is `PageHeader` (the page's only h1, optionally with an `InPageNav` of jump links), then its sections, then `CallToAction`.
   - **Features:** three `FeatureGroup` sections (Create, Track, Manage), each with an example panel.
   - **Plans:** `PlanCards` and `PlanComparison`, both driven by `src/content/plans.ts`.
-  - **Domain:** benefits, setup steps with the DNS record, `DomainStatusGuide`.
-  - **Resources:** getting-started steps, checklist, `Glossary`, full FAQ (`generalFaqs` + `resourceFaqs`).
-  - **Shared content:** FAQ copy lives in `src/content/faqs.ts`, so the home page and Resources show the same answers.
+  - **About us:** why the product exists, and three principles shown with `IconCardGrid`.
+  - **Contact us:** `ContactForm`, a "Before you write" tips card, and the full FAQ (`generalFaqs` + `moreFaqs`).
+    - The form validates name, email (`src/lib/email.ts`) and message length on submit, and moves focus to the first invalid field.
+    - With no backend, a valid form shows a message that nothing was sent.
+  - **Shared content:** FAQ copy lives in `src/content/faqs.ts`, so the home page and Contact us show the same answers.
+- **Navigation** (`src/config/navigation.ts`):
+  - The navbar shows the Product links (Features, Plans) and the Company links (About us, Contact us).
+  - The footer groups them as Product, Company and Legal.
 - **Root layout** (`layout.tsx`) renders, in order:
   - a skip link;
   - the sticky `Navbar` (logo, main nav, Settings menu, "Shorten a link" button, mobile menu);
@@ -147,6 +151,8 @@ None.
 - Technology must not be assumed; it must be selected and recorded in DECISIONS.md before implementation.
 
 ## 12. Last Updated
+
+2026-12-15: Domain and Resources pages replaced by About us and Contact us, at the project owner's request.
 
 2026-12-15: Features, Plans, Domain and Resources pages added; shared page building blocks in `components/shared/`; shared copy in `src/content/`.
 

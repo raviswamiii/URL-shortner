@@ -4,7 +4,7 @@
 
 **Current Phase:** Phase 1: Discovery and Foundation (marketing site UI done)
 
-**Overall Status:** The Home, Features, Plans, Domain and Resources pages exist. No URL-shortening functionality is implemented (no backend).
+**Overall Status:** The Home, Features, Plans, About us and Contact us pages exist. No URL-shortening functionality is implemented (no backend).
 
 **Last Updated:** 2026-12-15
 
@@ -19,7 +19,7 @@ Record only functionality that has actually been implemented and verified.
 - Tailwind CSS 4.3.5 added to the frontend (ADR-003). Verified: lint, type check and build pass; built CSS contains Tailwind's layers and Preflight; `/` returns HTTP 200.
 
 - Home page, navbar, footer and light/dark theming in the "Mature Pastel Neo-Brutalism" style (ADR-005). Light is the default theme.
-  - **Navbar:** Features, Plans, Domain and Resources links (page names only); a Settings menu holding the Light/Dark toggle; a mobile menu.
+  - **Navbar:** Features, Plans, About us and Contact us links; a Settings menu holding the Light/Dark toggle; a mobile menu.
   - **Home sections:** Hero with URL form and preview card, Features, Analytics showcase, Custom domain, FAQ, Call to action.
   - **Footer:** link groups, copyright year, back-to-top link.
   - **Verified:**
@@ -31,8 +31,13 @@ Record only functionality that has actually been implemented and verified.
 - Navbar pages built in the same style. Home sections now reuse shared building blocks (`components/shared/`, `src/content/`).
   - **Features:** Create, Track and Manage groups, each with an example panel.
   - **Plans:** three plan cards and a comparison table.
-  - **Domain:** benefits, 3-step setup with the DNS record, and a status guide.
-  - **Resources:** getting started, checklist, glossary, and a full FAQ with 8 questions.
+  - **About us:** why SHRTO9 exists, and three principles.
+  - **Contact us:** a contact form (name, email, topic, message), a "Before you write" tips card, and a full FAQ with 8 questions.
+  - The Domain and Resources pages were built first, then replaced by About us and Contact us at the owner's request.
+  - **Verified for About us and Contact us:**
+    - lint, build and `tsc --noEmit` pass; `/about` and `/contact` return HTTP 200, and `/domain` and `/resources` return 404.
+    - An empty submit shows three errors and focuses Name. An invalid email focuses Email. A valid form shows "sending isn't live yet".
+    - At 390px none of the 5 pages has horizontal overflow. The dark-mode error states were checked.
   - **Verified:**
     - lint, `tsc --noEmit` and the production build pass; all 5 routes are static and return HTTP 200.
     - Browser checks at 1280px: full-page screenshots of every page in light mode, and of Plans in dark mode.
@@ -40,7 +45,7 @@ Record only functionality that has actually been implemented and verified.
     - At 390px no page has horizontal overflow. A Plans table overflow was found and fixed.
     - The browser console shows no errors.
 
-The URL form validates input but does not shorten anything: there is no backend yet. Every "Start with …" plan button and every "Shorten a link" button goes to the home page URL form.
+The URL form and the contact form validate input but do not shorten or send anything: there is no backend yet. Every "Start with …" plan button and every "Shorten a link" button goes to the home page URL form.
 
 ## 3. Work In Progress
 
@@ -77,6 +82,7 @@ The URL form validates input but does not shorten anything: there is no backend 
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-15 | Domain and Resources pages replaced by About us and Contact us (with contact form); footer split into Product, Company and Legal | lint, build, `tsc --noEmit` pass; Playwright form and layout checks |
 | 2026-12-15 | Features, Plans, Domain, Resources pages; shared page components and content files | lint, `tsc --noEmit`, build pass; Playwright checks of all pages at 1280px and 390px |
 | 2026-12-15 | Home page, navbar, footer, light/dark theme (ADR-005); starter page, `page.module.css` and template SVGs removed | lint, `tsc --noEmit`, build pass; Playwright browser checks at 1280px and 390px in both themes |
 | 2026-12-14 | App named SHRTO9; global site config `frontend/src/config/site.ts` | lint, `tsc --noEmit`, build pass; served `<title>SHRTO9</title>` |
@@ -90,7 +96,7 @@ The URL form validates input but does not shorten anything: there is no backend 
 2026-12-15, in `frontend/`:
 - `npm run lint`: passed, no issues.
 - `npx tsc --noEmit`: passed.
-- `npm run build`: passed (routes `/`, `/features`, `/plans`, `/domain`, `/resources` and `/_not-found`, all static).
+- `npm run build`: passed (routes `/`, `/features`, `/plans`, `/about`, `/contact` and `/_not-found`, all static).
 - `next start` smoke test: `GET /` returned HTTP 200.
 - Playwright checks:
   - 1280px light (default) and dark full-page screenshots reviewed.

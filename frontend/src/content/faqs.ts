@@ -5,7 +5,7 @@ export type Faq = {
   answer: string;
 };
 
-/** Shown on the home page and repeated on the Resources page. */
+/** Shown on the home page and repeated on the Contact page. */
 export const generalFaqs: Faq[] = [
   {
     question: "What is a short link?",
@@ -30,8 +30,8 @@ export const generalFaqs: Faq[] = [
   },
 ];
 
-/** Extra questions shown only on the Resources page. */
-export const resourceFaqs: Faq[] = [
+/** Extra questions shown only on the Contact page. */
+export const moreFaqs: Faq[] = [
   {
     question: "Can I change where a link points after sharing it?",
     answer:

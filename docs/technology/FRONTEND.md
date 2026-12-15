@@ -25,7 +25,7 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
 Layout and navigation:
 - Navbar and footer links are defined in `src/config/navigation.ts`. Change links there, not in components.
 - **Component folders:**
-  - Page-specific sections go in `src/components/<page>/`: home, features, plans, domain, resources.
+  - Page-specific sections go in `src/components/<page>/`: home, features, plans, contact.
   - Pieces used by more than one page go in `src/components/shared/`.
   - Small primitives go in `src/components/ui/`.
   - Site-wide layout goes in `src/components/layout/`.

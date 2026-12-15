@@ -43,7 +43,8 @@ Proposed:
 - [ ] Backend application setup.
 - [x] Frontend setup: basic Next.js + TypeScript scaffold in `frontend/` (2026-12-14).
 - [x] Home page UI with navbar, footer and light/dark theme (2026-12-15, ADR-005). Presentational only; the URL form is not connected to a backend.
-- [x] Navbar pages: Features, Plans, Domain, Resources (2026-12-15). Plan prices and limits are placeholders awaiting approval.
+- [x] Navbar pages: Features, Plans, About us, Contact us (2026-12-15). Plan prices and limits are placeholders awaiting approval. The Domain and Resources pages were built, then replaced by About us and Contact us at the owner's request.
+- [ ] Contact form sending (needs the backend).
 - [ ] Legal pages: Privacy policy, Terms of service (need real legal text).
 - [ ] Consistent error handling and input validation.
 - [ ] Authentication infrastructure (only if user accounts are approved).

@@ -4,7 +4,7 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Early development. The Home, Features, Plans, Domain and Resources pages, with a light/dark theme, are built. No URL-shortening features work yet. Backend and database are not yet chosen.
+> **Status:** Early development. The Home, Features, Plans, About us and Contact us pages, with a light/dark theme, are built. No URL-shortening features work yet. Backend and database are not yet chosen.
 
 ## Technology
 

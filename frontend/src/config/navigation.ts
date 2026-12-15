@@ -14,18 +14,24 @@ export type NavGroup = {
   links: NavLink[];
 };
 
-export const mainNav: NavLink[] = [
+const productLinks: NavLink[] = [
   { label: "Features", href: "/features" },
   { label: "Plans", href: "/plans" },
-  { label: "Domain", href: "/domain" },
-  { label: "Resources", href: "/resources" },
 ];
+
+const companyLinks: NavLink[] = [
+  { label: "About us", href: "/about" },
+  { label: "Contact us", href: "/contact" },
+];
+
+export const mainNav: NavLink[] = [...productLinks, ...companyLinks];
 
 /** In-page anchor of the hero's URL form, used by the "Shorten a link" buttons. */
 export const shortenFormHref = "/#shorten";
 
 export const footerNav: NavGroup[] = [
-  { title: "Product", links: mainNav },
+  { title: "Product", links: productLinks },
+  { title: "Company", links: companyLinks },
   {
     title: "Legal",
     links: [

@@ -32,8 +32,8 @@ export function CustomDomain() {
 
           <StepList steps={steps} className="mt-8" />
 
-          <Link href="/domain" className="mt-8 inline-block font-semibold underline underline-offset-4">
-            How branded domains work
+          <Link href="/plans" className="mt-8 inline-block font-semibold underline underline-offset-4">
+            See which plans include branded domains
           </Link>
         </div>
 

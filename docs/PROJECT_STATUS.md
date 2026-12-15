@@ -37,6 +37,9 @@ Record only functionality that has actually been implemented and verified.
   - The hero stat tiles fit at 320px.
   - The mobile menu is a single vertical list at every width (it used to be a 2×2 grid from 640px up).
   - Checked for overflowing text on 10–12 routes at widths from 320 to 1440px.
+  - The hero stat tiles now size themselves to the card's own width (container queries): three tiles when there is room, rows when the card is very narrow.
+  - Inline code no longer splits across lines ("Retry-" / "After").
+  - A stricter check measures each piece of text against its box: no text crosses its box on 15 routes at 21 widths from 320 to 1440px.
 - **Alignment:**
   - On tall screens, the log-in and sign-up forms are centered between the navbar and footer, instead of leaving a large gap below. Their titles use a smaller size of their own (28–44px), so "Create your account" stays on one line from 320px up.
   - The home Features header and the About "Why we exist" section now align their two columns at the top.

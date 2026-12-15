@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 /** Short code inside running text, e.g. a header name or a field name. */
 export function InlineCode({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded-md border-2 border-line/15 bg-lavender-soft px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">
+    // nowrap: a chip split across two lines (e.g. "Retry-" / "After") pokes past the text column.
+    // Inline code here is short (the longest, the base URL, fits a 320px screen).
+    <code className="whitespace-nowrap rounded-md border-2 border-line/15 bg-lavender-soft px-1.5 py-0.5 font-mono text-[0.85em] text-foreground">
       {children}
     </code>
   );

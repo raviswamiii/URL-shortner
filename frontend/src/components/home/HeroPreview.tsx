@@ -44,16 +44,25 @@ export function HeroPreview() {
           </span>
         </div>
 
-        <dl className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
-          {totals.map((total) => (
-            <div key={total.label} className="min-w-0 rounded-2xl bg-lavender-soft px-2.5 py-3 min-[360px]:px-3 sm:px-4">
-              <dt className="text-xs text-muted">{total.label}</dt>
-              <dd className="mt-1 font-display text-lg font-bold tracking-tight min-[360px]:text-xl sm:text-2xl">
-                {total.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {/*
+         * Sized by the card's own width (container queries), not the screen's: three tiles when
+         * there is room, label/value rows when the card is very narrow.
+         */}
+        <div className="@container mt-6">
+          <dl className="grid grid-cols-1 gap-2 @3xs:grid-cols-3 @md:gap-3">
+            {totals.map((total) => (
+              <div
+                key={total.label}
+                className="flex min-w-0 items-baseline justify-between gap-3 rounded-2xl bg-lavender-soft px-3 py-2.5 @3xs:block @3xs:px-2.5 @3xs:py-3 @xs:px-3 @md:px-4"
+              >
+                <dt className="text-xs text-muted">{total.label}</dt>
+                <dd className="font-display text-lg font-bold tracking-tight @3xs:mt-1 @xs:text-xl @md:text-2xl">
+                  {total.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
 
         <div className="mt-6 flex items-baseline justify-between">
           <p className="text-sm font-semibold">Clicks</p>

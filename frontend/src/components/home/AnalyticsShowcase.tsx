@@ -1,4 +1,5 @@
-import { CheckIcon } from "@/components/ui/icons";
+import { CheckList } from "@/components/ui/CheckList";
+import { StatusPill, type StatusTone } from "@/components/ui/StatusPill";
 import { containerClass, eyebrowClass } from "@/components/ui/styles";
 
 type LinkStatus = "Active" | "Paused" | "Expired";
@@ -12,10 +13,10 @@ type SampleLink = {
   status: LinkStatus;
 };
 
-const statusStyles: Record<LinkStatus, string> = {
-  Active: "bg-accent text-accent-contrast",
-  Paused: "bg-lavender text-foreground",
-  Expired: "bg-pink text-accent-contrast",
+const statusTones: Record<LinkStatus, StatusTone> = {
+  Active: "positive",
+  Paused: "neutral",
+  Expired: "attention",
 };
 
 // Example data for illustration; labelled in the table footer.
@@ -57,16 +58,7 @@ export function AnalyticsShowcase() {
             Every link reports its own numbers, so you can tell which channel, campaign or post
             actually brought people in.
           </p>
-          <ul className="mt-8 space-y-3">
-            {highlights.map((highlight) => (
-              <li key={highlight} className="flex items-center gap-3 font-medium">
-                <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border-2 border-line bg-accent text-accent-contrast">
-                  <CheckIcon width={14} height={14} strokeWidth={3} />
-                </span>
-                {highlight}
-              </li>
-            ))}
-          </ul>
+          <CheckList items={highlights} className="mt-8" />
         </div>
 
         <div className="min-w-0 overflow-hidden rounded-2xl border-2 border-line bg-surface">
@@ -102,11 +94,7 @@ export function AnalyticsShowcase() {
                       {formatChange(link.change)}
                     </td>
                     <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-block rounded-full border-2 border-line px-2.5 py-0.5 text-xs font-bold ${statusStyles[link.status]}`}
-                      >
-                        {link.status}
-                      </span>
+                      <StatusPill tone={statusTones[link.status]}>{link.status}</StatusPill>
                     </td>
                   </tr>
                 ))}

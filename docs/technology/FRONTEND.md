@@ -24,7 +24,15 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
 
 Layout and navigation:
 - Navbar and footer links are defined in `src/config/navigation.ts`. Change links there, not in components.
-- Home page sections live in `src/components/home/`. Site-wide layout components live in `src/components/layout/`.
+- **Component folders:**
+  - Page-specific sections go in `src/components/<page>/`: home, features, plans, domain, resources.
+  - Pieces used by more than one page go in `src/components/shared/`.
+  - Small primitives go in `src/components/ui/`.
+  - Site-wide layout goes in `src/components/layout/`.
+- **New pages:** start with `PageHeader`, end with `CallToAction`, and use `SectionHeading` for each section's h2. Give sections that are jump targets an `id` and `scroll-mt-20`.
+- **Shared copy:** text used on more than one page (FAQs, plan details) lives in `src/content/`. Edit it there, not in components.
+- **Status labels:** use `StatusPill` with a tone: `positive` (lime), `neutral` (lavender) or `attention` (pink).
+- **Screen-reader text in tables:** a scroll wrapper containing `sr-only` text must also have `relative`. Otherwise the absolutely positioned text escapes the wrapper and causes horizontal page overflow on mobile.
 - Mark example or placeholder data visibly in the UI (for example "Example data for illustration.").
 - With Cache Components enabled, values that change at runtime (such as `new Date()`) cannot be read during prerender. Use a `"use cache"` function with `cacheLife(...)`, as `Footer.tsx` does, or read the value at request time.
 - Linting: `npm run lint` (ESLint with `eslint-config-next`).

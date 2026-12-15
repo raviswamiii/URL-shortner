@@ -2,9 +2,9 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 1: Discovery and Foundation (home page UI done)
+**Current Phase:** Phase 1: Discovery and Foundation (marketing site UI done)
 
-**Overall Status:** The home page UI exists. No URL-shortening functionality is implemented (no backend).
+**Overall Status:** The Home, Features, Plans, Domain and Resources pages exist. No URL-shortening functionality is implemented (no backend).
 
 **Last Updated:** 2026-12-15
 
@@ -28,7 +28,19 @@ Record only functionality that has actually been implemented and verified.
     - The URL form shows the invalid-URL and "shortening isn't live yet" messages.
     - Browser checks at 390px: the mobile menu opens with all links, there is no horizontal overflow, and the theme choice persists after reload.
 
-The URL form validates input but does not shorten anything: there is no backend yet.
+- Navbar pages built in the same style. Home sections now reuse shared building blocks (`components/shared/`, `src/content/`).
+  - **Features:** Create, Track and Manage groups, each with an example panel.
+  - **Plans:** three plan cards and a comparison table.
+  - **Domain:** benefits, 3-step setup with the DNS record, and a status guide.
+  - **Resources:** getting started, checklist, glossary, and a full FAQ with 8 questions.
+  - **Verified:**
+    - lint, `tsc --noEmit` and the production build pass; all 5 routes are static and return HTTP 200.
+    - Browser checks at 1280px: full-page screenshots of every page in light mode, and of Plans in dark mode.
+    - The navbar highlights the current page.
+    - At 390px no page has horizontal overflow. A Plans table overflow was found and fixed.
+    - The browser console shows no errors.
+
+The URL form validates input but does not shorten anything: there is no backend yet. Every "Start with …" plan button and every "Shorten a link" button goes to the home page URL form.
 
 ## 3. Work In Progress
 
@@ -38,14 +50,15 @@ The URL form validates input but does not shorten anything: there is no backend 
 
 1. Project owner decides the next step. Open questions are in DEVELOPMENT_PLAN.md §1.
 2. Backend technology and database not yet chosen. Shortening, redirects and real analytics depend on them.
-3. Navbar pages (`/features`, `/plans`, `/domain`, `/resources`) and footer pages (`/privacy`, `/terms`) are linked but not built.
-4. Testing tools not yet chosen; no automated tests exist.
-5. `frontend/README.md` is still the create-next-app default. The site has no custom favicon or social preview image.
+3. Footer pages `/privacy` and `/terms` are linked but not built. They need real legal text from the project owner.
+4. Plan prices and limits in `frontend/src/content/plans.ts` are placeholders. The project owner must confirm them before launch.
+5. Testing tools not yet chosen; no automated tests exist.
+6. `frontend/README.md` is still the create-next-app default. The site has no custom favicon or social preview image.
 
 ## 5. Known Issues and Bugs
 
-- Links to unbuilt pages return 404. In the browser console this also shows as 404 errors for background prefetch requests (`?_rsc=`). This is expected until those pages exist.
-- Home page analytics figures and table rows are hard-coded examples, labelled "Example data for illustration."
+- The `/privacy` and `/terms` footer links return 404 until those pages exist.
+- Analytics figures, tables and link settings on the Home and Features pages are hard-coded examples, labelled "Example data for illustration."
 - `npm install` printed `ERESOLVE overriding peer dependency` warnings. Install and build succeeded, and `npm audit` reported 0 vulnerabilities.
 
 ## 6. Important Technical Context
@@ -64,6 +77,7 @@ The URL form validates input but does not shorten anything: there is no backend 
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-15 | Features, Plans, Domain, Resources pages; shared page components and content files | lint, `tsc --noEmit`, build pass; Playwright checks of all pages at 1280px and 390px |
 | 2026-12-15 | Home page, navbar, footer, light/dark theme (ADR-005); starter page, `page.module.css` and template SVGs removed | lint, `tsc --noEmit`, build pass; Playwright browser checks at 1280px and 390px in both themes |
 | 2026-12-14 | App named SHRTO9; global site config `frontend/src/config/site.ts` | lint, `tsc --noEmit`, build pass; served `<title>SHRTO9</title>` |
 | 2026-12-14 | Tailwind CSS added to the frontend | lint, `tsc --noEmit`, build pass; Tailwind layers present in built CSS; `next start` → HTTP 200 |
@@ -76,7 +90,7 @@ The URL form validates input but does not shorten anything: there is no backend 
 2026-12-15, in `frontend/`:
 - `npm run lint`: passed, no issues.
 - `npx tsc --noEmit`: passed.
-- `npm run build`: passed (routes `/` and `/_not-found`, both static).
+- `npm run build`: passed (routes `/`, `/features`, `/plans`, `/domain`, `/resources` and `/_not-found`, all static).
 - `next start` smoke test: `GET /` returned HTTP 200.
 - Playwright checks:
   - 1280px light (default) and dark full-page screenshots reviewed.
@@ -88,7 +102,7 @@ The URL form validates input but does not shorten anything: there is no backend 
 
 ## 9. Next Recommended Task
 
-Wait for the project owner's instruction. Likely next steps are to build the navbar pages, or to choose the backend and database so that shortening works.
+Wait for the project owner's instruction. Likely next steps are to confirm plan prices and limits, add the legal pages, or choose the backend and database so that shortening works.
 
 ## 10. Instructions for Continuing
 

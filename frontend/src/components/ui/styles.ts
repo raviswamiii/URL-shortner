@@ -22,6 +22,17 @@ export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize
   return `${base} ${variants[variant]} ${sizes[size]}`;
 }
 
+/**
+ * Faint dot-grid pattern behind lavender header bands. Put it on an empty decorative div
+ * inside a `relative isolate` parent.
+ */
+export const dotGridClass =
+  "absolute inset-0 -z-10 opacity-[0.12] [background-image:radial-gradient(var(--line)_1px,transparent_1.5px)] [background-size:24px_24px]";
+
+/** Lime outlined highlight for the key phrase in a page heading. */
+export const highlightClass =
+  "whitespace-nowrap rounded-xl border-2 border-line bg-accent px-2.5 text-accent-contrast [box-decoration-break:clone]";
+
 /** Small section label shown above section headings. */
 export const eyebrowClass =
   "inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted before:size-2 before:rounded-[3px] before:border-2 before:border-line before:bg-accent";

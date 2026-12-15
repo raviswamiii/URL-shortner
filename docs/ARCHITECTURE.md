@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-15):** The frontend in `frontend/` has a home page with navbar, footer and light/dark theming (ADR-005). The page is presentational only: no links are shortened or stored. No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
+> **Implementation status (2026-12-15):** The frontend in `frontend/` has the Home, Features, Plans, Domain and Resources pages, a shared navbar and footer, and light/dark theming (ADR-005). The pages are presentational only: no links are shortened or stored. No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
 
 ## 1. Project Overview
 
@@ -45,12 +45,18 @@ Not yet designed.
 ├── .gitignore
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
-│   ├── src/app/            App Router: root layout, home page, global styles and theme tokens
+│   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page (features/, plans/, domain/, resources/)
 │   ├── src/components/
 │   │   ├── layout/         Navbar, MainNav, MobileMenu, SettingsMenu, Footer
-│   │   ├── home/           Home page sections (Hero, ShortenForm, Features, AnalyticsShowcase, CustomDomain, Faq, CallToAction)
+│   │   ├── shared/         Building blocks used by several pages (PageHeader, SectionHeading, InPageNav, CallToAction, FaqList, IconCardGrid, StepList, DnsRecordTable)
+│   │   ├── home/           Home page sections (Hero, HeroPreview, ShortenForm, Features, AnalyticsShowcase, CustomDomain, Faq)
+│   │   ├── features/       Features page: FeatureGroup and its example panels
+│   │   ├── plans/          Plans page: PlanCards, PlanComparison
+│   │   ├── domain/         Domain page: DomainStatusGuide
+│   │   ├── resources/      Resources page: Glossary
 │   │   ├── theme/          Theme state helpers and the Light/Dark toggle
-│   │   └── ui/             Shared UI: icons, Logo, class helpers (styles.ts)
+│   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, class helpers (styles.ts)
+│   ├── src/content/        Copy shared between pages: faqs.ts, plans.ts (placeholder prices and limits)
 │   ├── src/config/
 │   │   ├── site.ts         Global site configuration (application name and description)
 │   │   └── navigation.ts   Navbar and footer links
@@ -79,8 +85,15 @@ No backend or test directories exist yet.
 ## 5. Frontend Architecture
 
 **Implemented:**
-- **Routes:** Next.js App Router under `frontend/src/app/`. Only the home page (`/`) and the built-in not-found route exist.
-  - The navbar links to `/features`, `/plans`, `/domain` and `/resources`; the footer also links to `/privacy` and `/terms`. None of these pages are built yet, so they return 404.
+- **Routes:** Next.js App Router under `frontend/src/app/`. All are statically prerendered.
+  - `/` (home), `/features`, `/plans`, `/domain` and `/resources` are built. Each non-home page sets its own `metadata` title and description.
+  - The footer also links to `/privacy` and `/terms`. These pages are not built and return 404.
+- **Page structure:** every non-home page is `PageHeader` (the page's only h1, optionally with an `InPageNav` of jump links), then its sections, then `CallToAction`.
+  - **Features:** three `FeatureGroup` sections (Create, Track, Manage), each with an example panel.
+  - **Plans:** `PlanCards` and `PlanComparison`, both driven by `src/content/plans.ts`.
+  - **Domain:** benefits, setup steps with the DNS record, `DomainStatusGuide`.
+  - **Resources:** getting-started steps, checklist, `Glossary`, full FAQ (`generalFaqs` + `resourceFaqs`).
+  - **Shared content:** FAQ copy lives in `src/content/faqs.ts`, so the home page and Resources show the same answers.
 - **Root layout** (`layout.tsx`) renders, in order:
   - a skip link;
   - the sticky `Navbar` (logo, main nav, Settings menu, "Shorten a link" button, mobile menu);
@@ -134,6 +147,8 @@ None.
 - Technology must not be assumed; it must be selected and recorded in DECISIONS.md before implementation.
 
 ## 12. Last Updated
+
+2026-12-15: Features, Plans, Domain and Resources pages added; shared page building blocks in `components/shared/`; shared copy in `src/content/`.
 
 2026-12-15: Home page, navbar, footer and light/dark theming added (ADR-005).
 

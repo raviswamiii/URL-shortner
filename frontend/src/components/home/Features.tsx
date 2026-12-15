@@ -1,4 +1,5 @@
-import type { ComponentType } from "react";
+import Link from "next/link";
+import { IconCardGrid, type IconItem } from "@/components/shared/IconCardGrid";
 import {
   ChartIcon,
   ClockIcon,
@@ -6,17 +7,10 @@ import {
   PencilIcon,
   QrCodeIcon,
   RepeatIcon,
-  type IconProps,
 } from "@/components/ui/icons";
 import { containerClass, eyebrowClass } from "@/components/ui/styles";
 
-type Feature = {
-  title: string;
-  body: string;
-  Icon: ComponentType<IconProps>;
-};
-
-const features: Feature[] = [
+const features: IconItem[] = [
   {
     title: "Custom back-halves",
     body: "Replace random codes with words people can read and remember, like /launch.",
@@ -63,23 +57,21 @@ export function Features() {
               Everything a link needs after you share it
             </h2>
           </div>
-          <p className="max-w-lg text-lg leading-relaxed text-muted lg:justify-self-end">
-            Shortening is the first step. The rest is knowing what happened next and changing
-            course without starting over.
-          </p>
+          <div className="max-w-lg lg:justify-self-end">
+            <p className="text-lg leading-relaxed text-muted">
+              Shortening is the first step. The rest is knowing what happened next and changing
+              course without starting over.
+            </p>
+            <Link
+              href="/features"
+              className="mt-3 inline-block font-semibold underline underline-offset-4"
+            >
+              See all features
+            </Link>
+          </div>
         </div>
 
-        <ul className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map(({ title, body, Icon }) => (
-            <li key={title} className="rounded-2xl border-2 border-line bg-surface p-6">
-              <span className="inline-flex size-11 items-center justify-center rounded-xl border-2 border-line bg-lavender">
-                <Icon />
-              </span>
-              <h3 className="mt-5 text-lg font-bold">{title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
-            </li>
-          ))}
-        </ul>
+        <IconCardGrid items={features} className="mt-12" />
       </div>
     </section>
   );

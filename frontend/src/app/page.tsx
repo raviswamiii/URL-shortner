@@ -1,5 +1,5 @@
 import { AnalyticsShowcase } from "@/components/home/AnalyticsShowcase";
-import { CallToAction } from "@/components/home/CallToAction";
+import { CallToAction } from "@/components/shared/CallToAction";
 import { CustomDomain } from "@/components/home/CustomDomain";
 import { Faq } from "@/components/home/Faq";
 import { Features } from "@/components/home/Features";

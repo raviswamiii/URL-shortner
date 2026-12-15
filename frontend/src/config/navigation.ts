@@ -2,7 +2,7 @@
  * Site navigation. The navbar, mobile menu and footer all read from here,
  * so adding or renaming a page only requires changing this file.
  *
- * Only the home page exists so far; the other routes are placeholders for future pages.
+ * The Legal pages (/privacy, /terms) are linked but not built yet.
  */
 export type NavLink = {
   label: string;

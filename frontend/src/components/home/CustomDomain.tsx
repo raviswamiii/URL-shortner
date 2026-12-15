@@ -1,8 +1,11 @@
+import Link from "next/link";
 import { siteConfig } from "@/config/site";
+import { DnsRecordTable } from "@/components/shared/DnsRecordTable";
+import { StepList, type Step } from "@/components/shared/StepList";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { containerClass, eyebrowClass } from "@/components/ui/styles";
 
-const steps = [
+const steps: Step[] = [
   { title: "Add your domain", body: "Enter a domain or subdomain you own, such as go.yourbrand.com." },
   { title: "Add one DNS record", body: "Create the CNAME record we show you at your domain provider." },
   { title: "Shorten on your domain", body: "Once the record is verified, new links can use your domain." },
@@ -27,19 +30,11 @@ export function CustomDomain() {
             Short links on your own domain are easier to trust and easier to remember.
           </p>
 
-          <ol className="mt-8 space-y-5">
-            {steps.map((step, index) => (
-              <li key={step.title} className="flex gap-4">
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border-2 border-line bg-surface font-mono text-sm font-medium">
-                  {index + 1}
-                </span>
-                <div>
-                  <h3 className="font-bold">{step.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-muted">{step.body}</p>
-                </div>
-              </li>
-            ))}
-          </ol>
+          <StepList steps={steps} className="mt-8" />
+
+          <Link href="/domain" className="mt-8 inline-block font-semibold underline underline-offset-4">
+            How branded domains work
+          </Link>
         </div>
 
         <div className="min-w-0 rounded-2xl border-2 border-line bg-lavender p-6 sm:p-8">
@@ -59,17 +54,8 @@ export function CustomDomain() {
             {brandedLink}
           </p>
 
-          <div className="mt-6 overflow-hidden rounded-xl border-2 border-line bg-surface text-xs">
-            <div className="grid grid-cols-[0.7fr_0.6fr_1.4fr] gap-2 border-b-2 border-line px-4 py-2 font-semibold uppercase tracking-[0.1em] text-muted">
-              <span>Type</span>
-              <span>Name</span>
-              <span>Points to</span>
-            </div>
-            <div className="grid grid-cols-[0.7fr_0.6fr_1.4fr] gap-2 px-4 py-3 font-mono">
-              <span>CNAME</span>
-              <span>go</span>
-              <span className="text-muted">Shown in your dashboard</span>
-            </div>
+          <div className="mt-6">
+            <DnsRecordTable />
           </div>
         </div>
       </div>

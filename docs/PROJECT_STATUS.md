@@ -40,6 +40,7 @@ Record only functionality that has actually been implemented and verified.
 - **Alignment:**
   - On tall screens, the log-in and sign-up forms are centered between the navbar and footer, instead of leaving a large gap below. Their titles use a smaller size of their own (28–44px), so "Create your account" stays on one line from 320px up.
   - The home Features header and the About "Why we exist" section now align their two columns at the top.
+- **404 page:** centered between the navbar and footer. It shows a large "404" (96–192px) with the highlighter mark, then a smaller title, a short description and two buttons. It no longer uses PageHeader. The error page ("Something went wrong") is unchanged.
 - **Width:** page content can now be up to 80rem (1280px) wide, up from 72rem (1152px), so it stops looking narrow on large screens.
 - **Navigation:** in the desktop navbar, the current page and a hovered link get a lime underline, which replaced the outlined box. In the mobile menu, the current page gets a lavender fill, with no underline. Hovered links only darken their text, so the fill always marks the current page.
 

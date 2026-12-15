@@ -1,27 +1,44 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { buttonClass, highlightClass } from "@/components/ui/styles";
+import { buttonClass, containerClass, pageTopSpacingClass } from "@/components/ui/styles";
+
+/*
+ * Same highlighter mark as `highlightClass`, with offsets tuned for large digits: in Outfit the
+ * inline box is 1.26em tall with the digits between 0.28em and the baseline at 1em, so the mark
+ * covers their lower half and stops just under the baseline.
+ */
+const numeralMarkClass =
+  "relative after:absolute after:inset-x-[-0.04em] after:top-[0.64em] after:bottom-[0.22em] after:-z-10 after:rounded-2xl after:bg-accent dark:text-accent dark:after:hidden";
 
 export const metadata: Metadata = {
   title: "Page not found",
   robots: { index: false },
 };
 
-/** Shown for any address that doesn't match a page. Rendered inside the root layout, so the navbar and footer stay. */
+/**
+ * Shown for any address that doesn't match a page. Rendered inside the root layout, so the navbar
+ * and footer stay. The block fills the height between them and is centred, with a large "404".
+ */
 export default function NotFound() {
   return (
-    <div className="pb-16 sm:pb-20 lg:pb-24">
-      <PageHeader
-        eyebrow="Error 404"
-        title={
-          <>
-            This page <span className={highlightClass}>doesn&apos;t exist</span>
-          </>
-        }
-        description="The address may be mistyped, or the page may have moved. If you followed a short link, it may have expired or been removed by its owner."
+    <section
+      aria-labelledby="not-found-title"
+      className="relative isolate flex flex-1 flex-col justify-center overflow-hidden"
+    >
+      <div aria-hidden="true" className="grid-pattern pointer-events-none absolute inset-0 -z-10" />
+      <div
+        className={`${containerClass} ${pageTopSpacingClass} flex animate-rise flex-col items-center pb-12 text-center sm:pb-16 lg:pb-20`}
       >
-        <div className="flex flex-wrap gap-4">
+        <p className="font-display text-[length:clamp(6rem,3.5rem_+_10vw,12rem)] font-bold leading-none tracking-[-0.06em] short:text-[5rem]">
+          <span className={numeralMarkClass}>404</span>
+        </p>
+        <h1 id="not-found-title" className="mt-8 text-balance text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+          This page doesn&apos;t exist
+        </h1>
+        <p className="mt-4 max-w-md text-balance text-base leading-relaxed text-muted sm:text-lg">
+          The link may be mistyped, moved or expired.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-4">
           <Link href="/" className={buttonClass("primary")}>
             Go to the home page
           </Link>
@@ -29,7 +46,7 @@ export default function NotFound() {
             Contact us
           </Link>
         </div>
-      </PageHeader>
-    </div>
+      </div>
+    </section>
   );
 }

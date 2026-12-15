@@ -60,7 +60,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <Navbar />
-        <main id="main" className="flex-1">
+        {/* Flex column so a short page (log in, sign up) can grow to fill the space above the footer. */}
+        <main id="main" className="flex flex-1 flex-col">
           {children}
         </main>
         <Footer />

@@ -73,11 +73,11 @@ export function Features() {
   return (
     <section aria-labelledby="features-title" className={sectionSpacingClass}>
       <div className={containerClass}>
-        <div className="grid items-end gap-6 lg:grid-cols-2">
+        <div className="grid items-start gap-6 lg:grid-cols-2 lg:gap-16">
           <h2 id="features-title" className={`reveal ${sectionTitleClass}`}>
             Everything a link needs after you share it
           </h2>
-          <div className="reveal max-w-lg lg:justify-self-end">
+          <div className="reveal">
             <p className="text-lg leading-relaxed text-muted">
               Shortening is the first step. The rest is knowing what happened next and changing
               course without starting over.

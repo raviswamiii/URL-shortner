@@ -1,5 +1,6 @@
 import { siteConfig } from "@/config/site";
 import { ArrowUpIcon, LinkIcon, QrCodeIcon } from "@/components/ui/icons";
+import { BreakableUrl } from "@/components/ui/BreakableUrl";
 
 /*
  * Illustrative link card for the hero. All values are example data,
@@ -31,10 +32,13 @@ export function HeroPreview() {
             <LinkIcon width={20} height={20} strokeWidth={2.5} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-mono text-lg font-medium">{shortLink}</p>
+            <p className="font-mono text-base font-medium wrap-anywhere sm:text-lg">
+              <BreakableUrl text={shortLink} />
+            </p>
             <p className="truncate font-mono text-xs text-muted">{destination}</p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent/25 px-2.5 py-1 text-xs font-semibold">
+          {/* Hidden on the narrowest phones, where it would push the short link onto two lines. */}
+          <span className="hidden shrink-0 items-center gap-1.5 rounded-full bg-accent/25 px-2.5 py-1 text-xs font-semibold min-[360px]:inline-flex">
             <span aria-hidden="true" className="size-1.5 rounded-full bg-accent ring-2 ring-accent/40" />
             Active
           </span>
@@ -42,9 +46,9 @@ export function HeroPreview() {
 
         <dl className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
           {totals.map((total) => (
-            <div key={total.label} className="min-w-0 rounded-2xl bg-lavender-soft px-3 py-3 sm:px-4">
-              <dt className="truncate text-xs text-muted">{total.label}</dt>
-              <dd className="mt-1 truncate font-display text-xl font-bold tracking-tight sm:text-2xl">
+            <div key={total.label} className="min-w-0 rounded-2xl bg-lavender-soft px-2.5 py-3 min-[360px]:px-3 sm:px-4">
+              <dt className="text-xs text-muted">{total.label}</dt>
+              <dd className="mt-1 font-display text-lg font-bold tracking-tight min-[360px]:text-xl sm:text-2xl">
                 {total.value}
               </dd>
             </div>

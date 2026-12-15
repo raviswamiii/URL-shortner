@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { siteConfig } from "@/config/site";
 import { ArrowRightIcon, GlobeIcon, LinkIcon } from "@/components/ui/icons";
+import { BreakableUrl } from "@/components/ui/BreakableUrl";
 import { StepList } from "@/components/shared/StepList";
 import {
   cardClass,
@@ -48,22 +49,27 @@ export function CustomDomain() {
           <p className="text-xs font-medium text-muted">Before</p>
           <p className="mt-2 flex items-center gap-2.5 rounded-2xl border-2 border-line bg-lavender px-4 py-3.5 font-mono text-sm text-muted">
             <LinkIcon width={16} height={16} className="shrink-0" />
-            <span className="truncate">{defaultLink}</span>
+            <span className="min-w-0 wrap-anywhere">
+              <BreakableUrl text={defaultLink} />
+            </span>
           </p>
 
           <p className="mt-6 text-xs font-medium text-muted">With your domain</p>
-          <p className="mt-2 flex items-center gap-2.5 rounded-2xl border-2 border-line bg-accent px-4 py-3.5 font-mono text-base font-medium text-accent-contrast">
+          <p className="mt-2 flex items-center gap-2.5 rounded-2xl border-2 border-line bg-accent px-4 py-3.5 font-mono text-sm font-medium text-accent-contrast min-[360px]:text-base">
             <GlobeIcon width={18} height={18} className="shrink-0" />
-            <span className="truncate">{brandedLink}</span>
+            <span className="min-w-0 wrap-anywhere">
+              <BreakableUrl text={brandedLink} />
+            </span>
           </p>
 
           <div className="mt-8 rounded-2xl border-2 border-dashed border-line p-4">
             <p className="text-xs font-medium text-muted">The one DNS record you add</p>
-            <dl className="mt-3 grid grid-cols-[auto_auto_1fr] gap-x-6 gap-y-1 text-sm">
+            {/* Label/value rows on phones, where three columns don't fit; three columns from sm up. */}
+            <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_auto_1fr] sm:gap-x-6 sm:gap-y-1">
               {dnsRecord.map((field) => (
                 <div key={field.label} className="contents">
-                  <dt className="row-start-1 text-xs text-muted">{field.label}</dt>
-                  <dd className="row-start-2 truncate font-mono">{field.value}</dd>
+                  <dt className="text-xs text-muted sm:row-start-1">{field.label}</dt>
+                  <dd className="min-w-0 break-words font-mono sm:row-start-2">{field.value}</dd>
                 </div>
               ))}
             </dl>

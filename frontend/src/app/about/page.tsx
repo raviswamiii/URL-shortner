@@ -53,7 +53,7 @@ export default function AboutPage() {
       <section aria-labelledby="story-title" className={sectionSpacingClass}>
         <div className={`${containerClass} grid gap-10 lg:grid-cols-2 lg:gap-16`}>
           <SectionHeading id="story-title" eyebrow="Why we exist" title="Long links get in the way" />
-          <div className="reveal space-y-5 text-lg leading-relaxed text-muted lg:pt-12">
+          <div className="reveal space-y-5 text-lg leading-relaxed text-muted">
             <p>
               A long web address breaks across lines in a message, gets cut off on a slide and is
               impossible to read out loud. Once it has been shared, it also tells you nothing about

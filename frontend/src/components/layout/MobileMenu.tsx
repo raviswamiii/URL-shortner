@@ -46,7 +46,7 @@ export function MobileMenu() {
           className="absolute inset-x-0 top-full max-h-[calc(100dvh-4.25rem)] overflow-y-auto border-b-2 border-line bg-background px-5 pb-6 pt-3 sm:px-8"
         >
           <nav aria-label="Mobile">
-            <ul className="grid gap-1 sm:grid-cols-2">
+            <ul className="grid gap-1">
               {mainNav.map((link) => {
                 const isActive = pathname === link.href;
                 return (

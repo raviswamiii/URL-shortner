@@ -1,5 +1,6 @@
 import { siteConfig } from "@/config/site";
 import { ArrowRightIcon, GlobeIcon } from "@/components/ui/icons";
+import { BreakableUrl } from "@/components/ui/BreakableUrl";
 
 /*
  * Small decorative previews for the home page feature tiles.
@@ -44,8 +45,8 @@ export function AliasVisual() {
   return (
     <div className="space-y-2 font-mono text-sm">
       <p className="truncate px-3 py-2 text-muted line-through decoration-muted/60">{shortName}/x7Kq2b</p>
-      <p className="truncate rounded-xl bg-accent px-3 py-2 font-medium text-accent-contrast">
-        {shortName}/spring-sale
+      <p className="rounded-xl bg-accent px-3 py-2 font-medium text-accent-contrast wrap-anywhere">
+        <BreakableUrl text={`${shortName}/spring-sale`} />
       </p>
     </div>
   );
@@ -90,8 +91,9 @@ export function DomainVisual() {
     <div>
       <p className="flex items-center gap-2 rounded-xl border-2 border-line bg-surface px-3 py-2.5 text-sm">
         <GlobeIcon width={16} height={16} className="shrink-0 text-muted" />
-        <span className="truncate font-mono">
+        <span className="min-w-0 font-mono wrap-anywhere">
           <span className="font-medium">go.yourbrand.com</span>
+          <wbr />
           <span className="text-muted">/launch</span>
         </span>
       </p>
@@ -109,9 +111,11 @@ export function EditVisual() {
       <p className="truncate text-muted line-through decoration-muted/60">shop.example.com/sale/spring</p>
       <p className="mt-2 flex items-center gap-1.5 font-medium">
         <ArrowRightIcon width={14} height={14} className="shrink-0" />
-        <span className="truncate">shop.example.com/sale/summer</span>
+        <span className="min-w-0 wrap-anywhere">
+          <BreakableUrl text="shop.example.com/sale/summer" />
+        </span>
       </p>
-      <p className="mt-3 truncate font-sans text-muted">Same short link: {shortName}/sale</p>
+      <p className="mt-3 font-sans text-muted wrap-anywhere">Same short link: {shortName}/sale</p>
     </div>
   );
 }

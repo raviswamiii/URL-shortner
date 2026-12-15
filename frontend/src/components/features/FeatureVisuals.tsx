@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowRightIcon, QrCodeIcon } from "@/components/ui/icons";
 import { CodeBlock } from "@/components/ui/Code";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { BreakableUrl } from "@/components/ui/BreakableUrl";
 
 const labelClass = "text-xs font-semibold uppercase tracking-[0.12em] text-muted";
 
@@ -15,10 +16,15 @@ type ExamplePanelProps = {
 function ExamplePanel({ title, badge, children }: ExamplePanelProps) {
   return (
     <figure className="reveal overflow-hidden rounded-3xl border-2 border-line bg-surface shadow-hard-lg">
-      <div className="flex items-center justify-between gap-3 border-b-2 border-line px-5 py-4">
-        <p className="font-display font-bold">{title}</p>
+      {/* flex-wrap: on narrow phones the badge drops under a long title instead of squeezing it. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b-2 border-line px-5 py-4">
+        <p className="min-w-0 font-display font-bold wrap-anywhere">
+          <BreakableUrl text={title} />
+        </p>
         {badge ? (
-          <span className="rounded-lg border-2 border-line px-2 py-0.5 text-xs font-semibold">{badge}</span>
+          <span className="shrink-0 whitespace-nowrap rounded-lg border-2 border-line px-2 py-0.5 text-xs font-semibold">
+            {badge}
+          </span>
         ) : null}
       </div>
       {children}
@@ -44,8 +50,8 @@ export function CreateVisual() {
         </div>
 
         <p className={labelClass}>Short link</p>
-        <p className="mt-2 truncate rounded-xl border-2 border-line bg-accent px-4 py-3 font-mono text-base font-medium text-accent-contrast">
-          go.yourbrand.com/spring-sale
+        <p className="mt-2 rounded-xl border-2 border-line bg-accent px-4 py-3 font-mono text-base font-medium text-accent-contrast wrap-anywhere">
+          <BreakableUrl text="go.yourbrand.com/spring-sale" />
         </p>
 
         <p className="mt-5 flex items-center gap-3 rounded-xl border-2 border-line px-4 py-3 text-sm font-medium">
@@ -77,11 +83,17 @@ const trackStats = [
 export function TrackVisual() {
   return (
     <ExamplePanel title="go.yourbrand.com/spring-sale" badge="Last 30 days">
-      <dl className="grid grid-cols-3 border-b-2 border-line">
+      {/* Label/value rows on phones, where three columns are too narrow; three columns from sm up. */}
+      <dl className="grid grid-cols-1 border-b-2 border-line sm:grid-cols-3">
         {trackStats.map((stat, index) => (
-          <div key={stat.label} className={`px-5 py-4 ${index > 0 ? "border-l-2 border-line" : ""}`}>
+          <div
+            key={stat.label}
+            className={`flex items-baseline justify-between gap-4 px-5 py-3 sm:block sm:py-4 ${
+              index > 0 ? "border-t-2 border-line sm:border-t-0 sm:border-l-2" : ""
+            }`}
+          >
             <dt className={labelClass}>{stat.label}</dt>
-            <dd className="mt-1 font-display text-2xl font-bold">{stat.value}</dd>
+            <dd className="font-display text-xl font-bold sm:mt-1 sm:text-2xl">{stat.value}</dd>
           </div>
         ))}
       </dl>
@@ -116,12 +128,16 @@ export function ManageVisual() {
       <dl className="divide-y divide-line-soft text-sm">
         <div className={rowClass}>
           <dt className={labelClass}>Short link</dt>
-          <dd className="truncate font-mono font-medium">go.yourbrand.com/spring-sale</dd>
+          <dd className="min-w-0 font-mono font-medium wrap-anywhere">
+            <BreakableUrl text="go.yourbrand.com/spring-sale" />
+          </dd>
         </div>
         <div className={rowClass}>
           <dt className={labelClass}>Destination</dt>
           <dd className="min-w-0">
-            <span className="block truncate font-mono">shop.example.com/sale/summer</span>
+            <span className="block font-mono wrap-anywhere">
+              <BreakableUrl text="shop.example.com/sale/summer" />
+            </span>
             <span className="text-xs text-muted">Changed from /sale/spring</span>
           </dd>
         </div>

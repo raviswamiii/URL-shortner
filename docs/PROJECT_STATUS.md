@@ -31,6 +31,15 @@ Record only functionality that has actually been implemented and verified.
   - Titles scale smoothly with screen width.
   - On a phone held sideways, the top padding and titles shrink and the navbar stops being sticky.
   - Checked on 15 routes at 375×812, 844×390, 768×1024, 1024×768 and 1440×900: no sideways scrolling, and one h1 per page.
+- **Narrow-phone fixes:**
+  - Short links in the example cards wrap after a "/" (`BreakableUrl`) instead of being cut off.
+  - The DNS record and the Features "Track" stats become label/value rows below 640px.
+  - The hero stat tiles fit at 320px.
+  - The mobile menu is a single vertical list at every width (it used to be a 2×2 grid from 640px up).
+  - Checked for overflowing text on 10–12 routes at widths from 320 to 1440px.
+- **Alignment:**
+  - On tall screens, the log-in and sign-up forms are centered between the navbar and footer, instead of leaving a large gap below. Their titles use a smaller size of their own (28–44px), so "Create your account" stays on one line from 320px up.
+  - The home Features header and the About "Why we exist" section now align their two columns at the top.
 - **Width:** page content can now be up to 80rem (1280px) wide, up from 72rem (1152px), so it stops looking narrow on large screens.
 - **Navigation:** in the desktop navbar, the current page and a hovered link get a lime underline, which replaced the outlined box. In the mobile menu, the current page gets a lavender fill, with no underline. Hovered links only darken their text, so the fill always marks the current page.
 

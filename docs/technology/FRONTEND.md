@@ -27,7 +27,10 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
 - **Responsive rules:**
   - Page and section titles scale with screen width (`clamp()` in the helpers). Don't add per-breakpoint title sizes.
   - Sections never add wrapper divs for extra spacing.
+  - Two-column text layouts align their columns at the top. Don't use `items-end` or offset padding to push one column down. Text beside a visual may be centered (`items-center`).
+  - `main` is a flex column (`layout.tsx`), so a short page can fill the height above the footer with `flex-1`. AuthShell does this to center the log-in and sign-up forms.
   - Column gaps are `gap-10 lg:gap-16`. Card grids are `gap-5 lg:gap-6`. The gap between a heading and its content is `mt-10 sm:mt-12`.
+  - On narrow screens, short links and values the user needs to read must wrap, not be cut off with `truncate`. Render displayed URLs with `BreakableUrl` (`src/components/ui/BreakableUrl.tsx`) plus `wrap-anywhere`, so they break after a "/". Only long example destination URLs may end in "…". Small label/value grids switch to stacked rows below `sm`.
   - The `short:` variant (in `globals.css`) targets phones held sideways. Use it to shrink top padding and titles; the navbar stops being sticky there.
 - **Checking new UI:** check it in both themes, at mobile width (about 390px) and with a phone held sideways (about 844×390).
 

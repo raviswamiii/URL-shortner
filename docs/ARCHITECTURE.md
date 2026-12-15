@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-14):** A basic Next.js + TypeScript frontend scaffold exists in `frontend/` (starter page only, no project features). No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
+> **Implementation status (2026-12-15):** The frontend in `frontend/` has a home page with navbar, footer and light/dark theming (ADR-005). The page is presentational only: no links are shortened or stored. No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
 
 ## 1. Project Overview
 
@@ -21,7 +21,7 @@ Frontend technology is selected (ADR-002). All other layers are undecided.
 | Frontend | Next.js (App Router, Turbopack) + React | Next.js 16.5.1, React 19.3.1 |
 | Frontend language | TypeScript (`strict: true`) | ^5 |
 | Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 |
-| Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); CSS Modules also available | Tailwind 4.3.5 |
+| Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme, Tailwind utilities only (ADR-005) | Tailwind 4.3.5 |
 | Package manager | npm | 11.13.0 (Node.js 24.16.0 used for setup) |
 | Backend | Not yet decided | — |
 | Backend language | Not yet decided | — |
@@ -45,9 +45,17 @@ Not yet designed.
 ├── .gitignore
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
-│   ├── src/app/            App Router: routes, root layout, global styles
-│   ├── src/config/site.ts  Global site configuration (application name and description)
-│   ├── public/             Static assets served as-is
+│   ├── src/app/            App Router: root layout, home page, global styles and theme tokens
+│   ├── src/components/
+│   │   ├── layout/         Navbar, MainNav, MobileMenu, SettingsMenu, Footer
+│   │   ├── home/           Home page sections (Hero, ShortenForm, Features, AnalyticsShowcase, CustomDomain, Faq, CallToAction)
+│   │   ├── theme/          Theme state helpers and the Light/Dark toggle
+│   │   └── ui/             Shared UI: icons, Logo, class helpers (styles.ts)
+│   ├── src/config/
+│   │   ├── site.ts         Global site configuration (application name and description)
+│   │   └── navigation.ts   Navbar and footer links
+│   ├── src/lib/url.ts      URL validation helper
+│   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
 │   ├── tsconfig.json       TypeScript configuration (`@/*` maps to `src/*`)
@@ -70,16 +78,33 @@ No backend or test directories exist yet.
 
 ## 5. Frontend Architecture
 
-**Implemented (scaffold only):**
-- Next.js App Router under `frontend/src/app/`. Only the default starter page (`/`) and the built-in not-found route exist.
-- `next.config.ts` enables `cacheComponents` and `partialPrefetching` (create-next-app 16.5.1 defaults) and runs `@tailwindcss/turbopack` on `*.css` files.
-- Tailwind CSS is loaded in `src/app/globals.css`. Color and font variables are available as utilities (`bg-background`, `text-foreground`, `font-sans`, `font-mono`). Custom base styles sit in `@layer base` so utilities can override them.
-- The starter page still uses its own CSS Module (`page.module.css`).
-- Site name and description come from `siteConfig` in `src/config/site.ts`. The root layout uses it for metadata: default title "SHRTO9", title template `%s | SHRTO9` for child pages, description and `application-name`.
-- Fonts loaded through `next/font/google` (Geist), from the starter template.
-- Import alias `@/*` points to `frontend/src/*`.
+**Implemented:**
+- **Routes:** Next.js App Router under `frontend/src/app/`. Only the home page (`/`) and the built-in not-found route exist.
+  - The navbar links to `/features`, `/plans`, `/domain` and `/resources`; the footer also links to `/privacy` and `/terms`. None of these pages are built yet, so they return 404.
+- **Root layout** (`layout.tsx`) renders, in order:
+  - a skip link;
+  - the sticky `Navbar` (logo, main nav, Settings menu, "Shorten a link" button, mobile menu);
+  - `<main>`;
+  - the `Footer` (link groups, copyright year, back-to-top link).
+- **Home page** (`page.tsx`) composes the sections in `src/components/home/`. Hero (with the URL form and a preview card), Features, AnalyticsShowcase, CustomDomain, Faq and CallToAction.
+  - The analytics numbers and table rows are hard-coded examples and are labelled "Example data for illustration."
+- **URL form** (`ShortenForm`, client component): validates input with `isShortenableUrl` from `src/lib/url.ts`, which accepts only absolute http(s) URLs with a dotted hostname.
+  - A valid URL shows a message that shortening is not live yet.
+  - There is no API call.
+- **Theming (ADR-005):**
+  - Design tokens are CSS variables in `globals.css`: `:root` holds the light values and `.dark` the dark values. `@theme inline` exposes them as Tailwind utilities (`bg-surface`, `border-line`, `shadow-hard`, etc.).
+  - The `dark` variant is class-based.
+  - `src/components/theme/theme.ts` holds the default theme (light), the inline init script that prevents a flash of the wrong theme, and the read/subscribe/set helpers.
+  - `ThemeToggle`, inside `SettingsMenu`, uses `useSyncExternalStore`. The choice persists in `localStorage["theme"]`.
+- **Fonts:** Outfit (display), DM Sans (body), DM Mono (URLs/data) via `next/font/google`.
+- **Shared styling:** helpers in `src/components/ui/styles.ts`. Icons are inline SVG components in `src/components/ui/icons.tsx`, with no icon dependency.
+- **Footer year:** Cache Components forbids `new Date()` during prerender, so `Footer` reads the year through a `"use cache"` function with `cacheLife("max")`.
+- **Navigation links:** defined once in `src/config/navigation.ts`.
+- **Site name and description:** come from `siteConfig` in `src/config/site.ts`. The root layout uses it for metadata: default title "SHRTO9", title template `%s | SHRTO9` for child pages, description and `application-name`.
+- **`next.config.ts`:** enables `cacheComponents` and `partialPrefetching` and runs `@tailwindcss/turbopack` on `*.css` files.
+- **Import alias:** `@/*` points to `frontend/src/*`.
 
-**Not yet decided:** component and feature organization, routing structure, state management, API communication, design tokens.
+**Not yet decided:** global state management, API communication, data fetching.
 
 Note: this Next.js version ships its own docs in `frontend/node_modules/next/dist/docs/`. Check them before writing Next.js code, because APIs may differ from older versions.
 
@@ -109,6 +134,8 @@ None.
 - Technology must not be assumed; it must be selected and recorded in DECISIONS.md before implementation.
 
 ## 12. Last Updated
+
+2026-12-15: Home page, navbar, footer and light/dark theming added (ADR-005).
 
 2026-12-14: Application named SHRTO9; global site config added (ADR-004).
 

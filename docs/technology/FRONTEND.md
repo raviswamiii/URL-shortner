@@ -8,15 +8,31 @@ Selected in ADR-002 (2026-12-14):
 
 - Next.js 16.5.1 with the App Router, React 19.3.1, TypeScript (strict), in `frontend/`.
 - Routes live in `frontend/src/app/`. Import alias `@/*` maps to `frontend/src/*`.
-- Styling: Tailwind CSS 4 (ADR-003), loaded in `src/app/globals.css`. Use the theme utilities (`bg-background`, `text-foreground`, `font-sans`, `font-mono`) rather than hard-coded values where they fit.
+- Styling: Tailwind CSS 4 (ADR-003) utilities only; no CSS Modules (ADR-005). Global styles and tokens are in `src/app/globals.css`.
 - Any plain CSS added to `globals.css` must go inside a cascade layer (`@layer base` or `@layer components`). Unlayered CSS overrides Tailwind utilities.
-- New theme tokens (colors, fonts, spacing) go in the `@theme` block in `globals.css`.
+
+Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
+- **Token colors only:** `background`, `surface`, `lavender`, `lavender-soft`, `line`, `foreground`, `muted`, `accent`, `accent-contrast`, `pink`, `footer*`. Never use raw hex values in components.
+- **Adding a token:** define its value in both `:root` (light) and `.dark` in `globals.css`, then map it in `@theme inline`.
+- **Accent and pink:** `accent` (muted lime) is for primary actions and highlights only. `pink` is used rarely, for example the Expired status.
+- **Outlines and shadows:** outlines are `border-2 border-line`. Hard shadows (`shadow-hard-sm`, `shadow-hard`, `shadow-hard-lg`) go on key interactive elements only: buttons, the URL input, featured cards. Plain cards get an outline without a shadow.
+- **Shared class helpers:** use `buttonClass(variant, size)`, `containerClass` and `eyebrowClass` from `@/components/ui/styles` instead of repeating class lists.
+- **Icons:** add new icons to `src/components/ui/icons.tsx` using `BaseIcon`. Do not add an icon library.
+- **Fonts:** `font-display` (Outfit) for headings and buttons, `font-sans` (DM Sans) for body text, `font-mono` (DM Mono) for URLs and data.
+- **Theme state:** lives in `src/components/theme/theme.ts`. Light is the default (`DEFAULT_THEME`).
+- **Checking new UI:** check it in both themes and at mobile width (about 390px).
+
+Layout and navigation:
+- Navbar and footer links are defined in `src/config/navigation.ts`. Change links there, not in components.
+- Home page sections live in `src/components/home/`. Site-wide layout components live in `src/components/layout/`.
+- Mark example or placeholder data visibly in the UI (for example "Example data for illustration.").
+- With Cache Components enabled, values that change at runtime (such as `new Date()`) cannot be read during prerender. Use a `"use cache"` function with `cacheLife(...)`, as `Footer.tsx` does, or read the value at request time.
 - Linting: `npm run lint` (ESLint with `eslint-config-next`).
 - Site name and description: always import `siteConfig` from `@/config/site`. Never hard-code "SHRTO9" or the description in components or metadata.
 - Page titles: set only the page-specific part (e.g. `title: "Dashboard"`). The root layout's template adds the suffix " | SHRTO9".
 - Before writing Next.js code, check the version-matched docs in `frontend/node_modules/next/dist/docs/`. This Next.js version may differ from older conventions.
 
-Component organization, state management and API communication conventions are not yet decided. Record them here when they are.
+State management and API communication conventions are not yet decided. Record them here when they are.
 
 ## 1. Technology Detection
 

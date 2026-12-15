@@ -4,7 +4,7 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Early setup. A basic frontend scaffold exists; no URL-shortening features are implemented yet. Backend and database are not yet chosen.
+> **Status:** Early development. The home page (with navbar, footer and a light/dark theme) is built, but no URL-shortening features work yet. Backend and database are not yet chosen.
 
 ## Technology
 
@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. It currently shows the Next.js starter page.
+Open http://localhost:3000 to see the home page. Switch between light and dark themes from the Settings (gear) button in the navbar. The navbar links point to pages that are not built yet.
 
 ### Frontend scripts
 

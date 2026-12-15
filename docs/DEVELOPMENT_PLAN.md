@@ -42,6 +42,8 @@ Proposed:
 - [ ] Database setup and first migration.
 - [ ] Backend application setup.
 - [x] Frontend setup: basic Next.js + TypeScript scaffold in `frontend/` (2026-12-14).
+- [x] Home page UI with navbar, footer and light/dark theme (2026-12-15, ADR-005). Presentational only; the URL form is not connected to a backend.
+- [ ] Navbar pages: Features, Plans, Domain, Resources (linked, not built).
 - [ ] Consistent error handling and input validation.
 - [ ] Authentication infrastructure (only if user accounts are approved).
 

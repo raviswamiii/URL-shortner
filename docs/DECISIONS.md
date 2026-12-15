@@ -181,13 +181,65 @@ No component may hard-code the name. Other site-wide values (e.g. URLs, contact 
 
 ---
 
+### ADR-005: Visual design system and light/dark theming
+
+**Date:** 2026-12-15
+
+**Status:** Accepted. Answers the pending "Tailwind only or Tailwind plus CSS Modules" question.
+
+**Context:**
+
+The project owner gave the visual direction "Mature Pastel Neo-Brutalism", which applies to both a light and a dark theme, with light as the default. The direction calls for:
+- muted lavender and warm off-white surfaces;
+- deep charcoal text and outlines;
+- muted lime only for primary actions and highlights, and dusty pink used rarely;
+- consistent black outlines;
+- hard offset shadows with no blur, on key interactive elements only;
+- chunky rounded buttons;
+- subtle grain;
+- no childish illustration.
+
+**Options Considered:**
+
+1. CSS variable tokens in `globals.css` (`:root` for light, `.dark` for dark), exposed to Tailwind through `@theme inline`, with a class-based dark variant.
+2. Tailwind's default `prefers-color-scheme` dark variant with no manual switch.
+3. A theming library (e.g. `next-themes`).
+
+**Decision:**
+
+Option 1:
+- **Tokens:** colors are `background`, `surface`, `lavender`, `lavender-soft`, `line`, `foreground`, `muted`, `accent`, `accent-contrast`, `pink`, `footer`, `footer-foreground` and `footer-muted`; shadows are `shadow-hard-sm`, `shadow-hard` and `shadow-hard-lg`. Each token has a light and a dark value.
+- **Switching:** a `.dark` class on `<html>`, defined with `@custom-variant dark`.
+- **Default and persistence:** light is the default. The user's choice is stored in `localStorage["theme"]`. A small inline script in `<head>` applies it before first paint.
+- **Fonts:** Outfit for display, DM Sans for body, DM Mono for URLs and data, all through `next/font/google`.
+- **Styling approach:** components use Tailwind utilities only. Repeated class sets live in `src/components/ui/styles.ts` (`buttonClass`, `containerClass`, `eyebrowClass`).
+
+**Reasoning:**
+
+- The owner wants light as the default, with a theme switch inside a Settings menu, so the system preference alone (Option 2) is not enough.
+- The switch is about 30 lines of code, so a dependency (Option 3) is not justified.
+- Keeping every color in tokens guarantees the two themes stay consistent.
+
+**Trade-offs:**
+
+- The inline script needs `suppressHydrationWarning` on `<html>`.
+- The theme is not read from `prefers-color-scheme` on the first visit. Light is always the starting theme until the user switches.
+
+**Consequences:**
+
+- Components must use token colors, never raw hex values.
+- Hard shadows are kept for key interactive elements: buttons, the URL input and featured cards.
+- New UI must be checked in both themes.
+- CSS Modules are not used. The starter `page.module.css` was removed.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:
 
 - Backend technology, and whether it is separate from Next.js or uses Next.js API routes.
 - Database.
-- Whether new components use Tailwind only, or Tailwind plus CSS Modules.
 - Testing tools.
 - Interface: API, web UI or both.
 - Whether user accounts and authentication are required.

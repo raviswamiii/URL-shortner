@@ -12,6 +12,8 @@ import {
   containerClass,
   highlightClass,
   panelClass,
+  panelPaddingClass,
+  sectionSpacingClass,
   textLinkClass,
   tintClasses,
 } from "@/components/ui/styles";
@@ -96,14 +98,14 @@ export default function HowItWorksPage() {
         description="Four steps take you from a long web address to a short link you can share anywhere and measure."
       />
 
-      <section aria-labelledby="journey-title" className="py-24 sm:py-28">
+      <section aria-labelledby="journey-title" className={sectionSpacingClass}>
         <div className={containerClass}>
           <SectionHeading
             id="journey-title"
             eyebrow="Four steps"
             title="Create, customise, share, track"
           />
-          <ol className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="mt-10 grid grid-cols-1 gap-5 sm:mt-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
             {journey.map(({ title, body, Icon }, index) => (
               <li key={title} className={`reveal flex min-w-0 flex-col p-6 shadow-hard ${cardClass} ${cardHoverClass}`}>
                 <div className="flex items-center justify-between">
@@ -124,9 +126,9 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      <section aria-labelledby="redirect-title">
+      <section aria-labelledby="redirect-title" className={sectionSpacingClass}>
         <div className={containerClass}>
-          <div className={`${panelClass} grid gap-12 px-5 py-14 sm:px-12 lg:grid-cols-2 lg:gap-16 lg:py-20`}>
+          <div className={`${panelClass} ${panelPaddingClass} grid gap-10 lg:grid-cols-2 lg:gap-16`}>
             <div>
               <SectionHeading
                 id="redirect-title"
@@ -152,13 +154,11 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      <div className="pt-24 sm:pt-28">
-        <CallToAction
-          title="Try it with your own link."
-          description="Paste a URL to see the four steps in action, or see everything else you can do."
-          secondaryLink={{ label: "See features", href: "/features" }}
-        />
-      </div>
+      <CallToAction
+        title="Try it with your own link."
+        description="Paste a URL to see the four steps in action, or see everything else you can do."
+        secondaryLink={{ label: "See features", href: "/features" }}
+      />
     </>
   );
 }

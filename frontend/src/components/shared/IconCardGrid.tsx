@@ -16,7 +16,7 @@ type IconCardGridProps = {
 /** Grid of outlined cards, each with a tinted icon tile, a title and a short description. */
 export function IconCardGrid({ items, className = "" }: IconCardGridProps) {
   return (
-    <ul className={`grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 ${className}`}>
+    <ul className={`grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6 ${className}`}>
       {items.map(({ title, body, Icon }, index) => (
         <li key={title} className={`reveal min-w-0 p-6 shadow-hard ${cardClass} ${cardHoverClass}`}>
           <span

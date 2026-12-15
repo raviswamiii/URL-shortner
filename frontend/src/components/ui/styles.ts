@@ -61,15 +61,26 @@ export const highlightClass =
 
 /** Page h1 (inner pages). The home hero uses a larger size of its own. */
 export const pageTitleClass =
-  "text-balance text-[2.5rem] font-bold leading-[1.04] tracking-[-0.04em] sm:text-[3.5rem] lg:text-[4rem]";
+  "text-balance text-[length:clamp(2.25rem,1.5rem_+_3vw,4rem)] font-bold leading-[1.04] tracking-[-0.04em] short:text-[2.25rem]";
 
 export const sectionTitleClass =
-  "text-balance text-[2rem] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[2.75rem]";
+  "text-balance text-[length:clamp(1.875rem,1.4rem_+_1.8vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.03em]";
 
 export const sectionLeadClass = "mt-4 text-lg leading-relaxed text-muted";
 
-/** Vertical rhythm shared by page sections. */
-export const sectionSpacingClass = "py-24 sm:py-28";
+/*
+ * Vertical rhythm. Every section uses the same top and bottom padding, so the gap between any
+ * two sections is the same on every page; sections never add extra wrappers for spacing.
+ */
+const sectionTopClass = "pt-12 sm:pt-14 lg:pt-16";
+export const sectionBottomClass = "pb-12 sm:pb-14 lg:pb-16";
+export const sectionSpacingClass = `${sectionTopClass} ${sectionBottomClass}`;
+
+/** Top padding of the first block on a page (home hero, page header, auth pages). Smaller on phones held sideways. */
+export const pageTopSpacingClass = "pt-12 sm:pt-16 lg:pt-20 short:pt-8";
+
+/** Inner padding of a `panelClass` panel. */
+export const panelPaddingClass = "px-5 py-12 sm:px-10 sm:py-14 lg:px-14 lg:py-16";
 
 /** Inline text link with a soft underline that turns lime on hover. */
 export const textLinkClass =

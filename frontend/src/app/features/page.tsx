@@ -170,9 +170,7 @@ export default function FeaturesPage() {
         }
       />
 
-      <div className="pt-24 sm:pt-28">
-        <CallToAction />
-      </div>
+      <CallToAction />
     </>
   );
 }

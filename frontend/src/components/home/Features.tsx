@@ -94,7 +94,7 @@ export function Features() {
           </div>
         </div>
 
-        <ul className="mt-16 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="mt-10 grid grid-cols-1 gap-5 sm:mt-12 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
           {tiles.map(({ title, body, visual, tintClass }) => (
             <li
               key={title}

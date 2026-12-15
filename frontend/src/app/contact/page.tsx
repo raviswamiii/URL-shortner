@@ -6,7 +6,7 @@ import { FaqList } from "@/components/shared/FaqList";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { CheckList } from "@/components/ui/CheckList";
-import { containerClass, highlightClass, textLinkClass } from "@/components/ui/styles";
+import { containerClass, highlightClass, sectionSpacingClass, textLinkClass } from "@/components/ui/styles";
 import { createPageMetadata } from "@/lib/metadata";
 
 export const metadata = createPageMetadata({
@@ -34,8 +34,8 @@ export default function ContactPage() {
         description="Ask about plans, branded domains or a link that isn't working. You can also report a short link that leads somewhere harmful."
       />
 
-      <section aria-label="Contact form" className="py-16 sm:py-20">
-        <div className={`${containerClass} grid gap-10 lg:grid-cols-[1.4fr_0.8fr]`}>
+      <section aria-label="Contact form" className={sectionSpacingClass}>
+        <div className={`${containerClass} grid gap-10 lg:grid-cols-[1.4fr_0.8fr] lg:gap-16`}>
           <div className="min-w-0">
             <ContactForm />
           </div>
@@ -58,8 +58,8 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20 border-t border-line-soft py-24 sm:py-28">
-        <div className={`${containerClass} grid gap-12 lg:grid-cols-[0.8fr_1.2fr]`}>
+      <section id="faq" aria-labelledby="faq-title" className={`scroll-mt-20 border-t border-line-soft ${sectionSpacingClass}`}>
+        <div className={`${containerClass} grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16`}>
           <div>
             <SectionHeading id="faq-title" eyebrow="FAQ" title="Common questions" />
             <Link href="/faq" className={`mt-6 ${textLinkClass}`}>

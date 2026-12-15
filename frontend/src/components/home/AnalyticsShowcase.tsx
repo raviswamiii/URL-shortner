@@ -1,5 +1,13 @@
 import { CheckIcon } from "@/components/ui/icons";
-import { cardClass, containerClass, sectionLeadClass, sectionTitleClass } from "@/components/ui/styles";
+import {
+  cardClass,
+  containerClass,
+  panelClass,
+  panelPaddingClass,
+  sectionLeadClass,
+  sectionSpacingClass,
+  sectionTitleClass,
+} from "@/components/ui/styles";
 
 type LinkStatus = "Active" | "Expired";
 
@@ -40,11 +48,11 @@ function formatChange(change: number | null): string {
 
 export function AnalyticsShowcase() {
   return (
-    <section aria-labelledby="analytics-title" className="pb-24 sm:pb-28">
+    <section aria-labelledby="analytics-title" className={sectionSpacingClass}>
       <div className={containerClass}>
         {/* Rounded inset panel instead of a full-width band. */}
-        <div className="rounded-[2rem] border-2 border-line bg-lavender px-5 py-14 sm:px-12 lg:py-20">
-          <div className="grid items-center gap-12 lg:grid-cols-[0.85fr_1.15fr]">
+        <div className={`${panelClass} ${panelPaddingClass}`}>
+          <div className="grid items-center gap-10 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16">
             <div className="reveal">
               <h2 id="analytics-title" className={sectionTitleClass}>
                 See which links are doing the work

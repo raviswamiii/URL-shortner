@@ -29,7 +29,7 @@ const dnsRecord = [
 export function CustomDomain() {
   return (
     <section aria-labelledby="domain-title" className={`border-t border-line-soft ${sectionSpacingClass}`}>
-      <div className={`${containerClass} grid items-center gap-14 lg:grid-cols-2 lg:gap-20`}>
+      <div className={`${containerClass} grid items-center gap-10 lg:grid-cols-2 lg:gap-16`}>
         <div className="reveal">
           <h2 id="domain-title" className={sectionTitleClass}>
             Put your brand in every link

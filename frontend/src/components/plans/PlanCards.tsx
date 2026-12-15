@@ -2,12 +2,12 @@ import Link from "next/link";
 import { shortenFormHref } from "@/config/navigation";
 import { plans } from "@/content/plans";
 import { CheckList } from "@/components/ui/CheckList";
-import { buttonClass, cardHoverClass, containerClass } from "@/components/ui/styles";
+import { buttonClass, cardHoverClass, containerClass, sectionSpacingClass } from "@/components/ui/styles";
 
 /** One card per plan. The recommended plan is tinted and raised with a larger hard shadow. */
 export function PlanCards() {
   return (
-    <section aria-label="Plans" className="py-16 sm:py-20">
+    <section aria-label="Plans" className={sectionSpacingClass}>
       <div className={containerClass}>
         <ul className="grid gap-8 lg:grid-cols-3 lg:items-start lg:gap-6">
           {plans.map((plan) => (

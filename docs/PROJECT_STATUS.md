@@ -25,6 +25,12 @@ Record only functionality that has actually been implemented and verified.
 - **Headings:** larger titles, pill-shaped eyebrows and a highlighter mark on key words.
 - **Motion:** sections fade in on scroll.
 - **Home features grid:** six equal cards in three columns. Each card has a tinted preview across its top and the text below. This replaced the earlier mixed-size tiles with a box inside each card, which the owner found cluttered.
+- **Responsive consistency:**
+  - Every section uses the same padding: 48, 56 or 64px at the top and bottom, by screen size. Before, spacing ranged from 16 to 112px, with extra wrappers on some pages.
+  - Lavender panels share one padding size. Column gaps, card-grid gaps and heading-to-content gaps are the same everywhere.
+  - Titles scale smoothly with screen width.
+  - On a phone held sideways, the top padding and titles shrink and the navbar stops being sticky.
+  - Checked on 15 routes at 375×812, 844×390, 768×1024, 1024×768 and 1440×900: no sideways scrolling, and one h1 per page.
 - **Width:** page content can now be up to 80rem (1280px) wide, up from 72rem (1152px), so it stops looking narrow on large screens.
 - **Navigation:** in the desktop navbar, the current page and a hovered link get a lime underline, which replaced the outlined box. In the mobile menu, the current page gets a lavender fill, with no underline. Hovered links only darken their text, so the fill always marks the current page.
 

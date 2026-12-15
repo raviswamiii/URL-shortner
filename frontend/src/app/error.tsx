@@ -16,7 +16,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
   }, [error]);
 
   return (
-    <div className="pb-24 sm:pb-32">
+    <div className="pb-16 sm:pb-20 lg:pb-24">
       <PageHeader
         eyebrow="Something went wrong"
         title="This page didn't load"

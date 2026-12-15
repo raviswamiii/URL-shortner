@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 /** Shown for any address that doesn't match a page. Rendered inside the root layout, so the navbar and footer stay. */
 export default function NotFound() {
   return (
-    <div className="pb-24 sm:pb-32">
+    <div className="pb-16 sm:pb-20 lg:pb-24">
       <PageHeader
         eyebrow="Error 404"
         title={

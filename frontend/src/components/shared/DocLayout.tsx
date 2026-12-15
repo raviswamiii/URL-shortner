@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { containerClass, eyebrowClass } from "@/components/ui/styles";
+import { containerClass, eyebrowClass, sectionSpacingClass } from "@/components/ui/styles";
 
 export type DocSection = {
   /** Anchor id, used by the "On this page" list. */
@@ -26,7 +26,7 @@ const proseClass =
  */
 export function DocLayout({ sections, navLabel, intro }: DocLayoutProps) {
   return (
-    <div className={`${containerClass} grid gap-10 py-16 sm:py-20 lg:grid-cols-[14rem_1fr] lg:gap-14`}>
+    <div className={`${containerClass} grid gap-10 ${sectionSpacingClass} lg:grid-cols-[14rem_1fr] lg:gap-14`}>
       <nav aria-label={navLabel} className="lg:sticky lg:top-24 lg:self-start">
         <p className={eyebrowClass}>On this page</p>
         <ol className="mt-5 border-l-2 border-line-soft text-sm">

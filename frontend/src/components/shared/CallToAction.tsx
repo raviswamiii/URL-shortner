@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { shortenFormHref, type NavLink } from "@/config/navigation";
 import { ArrowRightIcon } from "@/components/ui/icons";
-import { buttonClass, containerClass } from "@/components/ui/styles";
+import {
+  buttonClass,
+  containerClass,
+  panelClass,
+  panelPaddingClass,
+  sectionSpacingClass,
+} from "@/components/ui/styles";
 
 type CallToActionProps = {
   title?: string;
@@ -19,14 +25,14 @@ export function CallToAction({
   secondaryLink = defaultSecondaryLink,
 }: CallToActionProps) {
   return (
-    <section aria-labelledby="cta-title" className="pb-24 sm:pb-28">
+    <section aria-labelledby="cta-title" className={sectionSpacingClass}>
       <div className={containerClass}>
-        <div className="reveal relative isolate overflow-hidden rounded-[2rem] border-2 border-line bg-lavender px-6 py-16 text-center shadow-hard-lg sm:px-12 sm:py-24">
+        <div className={`reveal relative isolate overflow-hidden text-center shadow-hard-lg ${panelClass} ${panelPaddingClass}`}>
           <div aria-hidden="true" className="grid-pattern pointer-events-none absolute inset-0 -z-10" />
 
           <h2
             id="cta-title"
-            className="mx-auto max-w-2xl text-balance text-[2.25rem] font-bold leading-[1.05] tracking-[-0.035em] sm:text-[3.25rem]"
+            className="mx-auto max-w-2xl text-balance text-[length:clamp(2rem,1.4rem_+_2.4vw,3.25rem)] font-bold leading-[1.05] tracking-[-0.035em]"
           >
             {title}
           </h2>

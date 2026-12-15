@@ -3,6 +3,9 @@
 /* `dark:` utilities follow the theme class on <html>, not the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* `short:` targets phones held sideways, where height (not width) is what runs out. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 30rem));
+
 /*
  * Theme tokens: "Mature Pastel Neo-Brutalism".
  * Light is the default (`:root`); `.dark` on <html> overrides it.

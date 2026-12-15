@@ -17,14 +17,19 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
 - **Accent and pink:** `accent` (muted lime) is for primary actions and highlights only. `pink` is used rarely, for example the Expired status.
 - **Outlines and shadows (ADR-007):** cards, buttons and inputs use `border-2 border-line` with a hard offset shadow (`shadow-hard-sm`, `shadow-hard` or `shadow-hard-lg`, by size). Thin `line-soft` lines are for dividers only. Do not use blurred shadows or blurred colour glows.
 - **Shared class helpers:** use the helpers in `@/components/ui/styles` instead of repeating class lists:
-  - layout: `containerClass`, `sectionSpacingClass`;
+  - layout: `containerClass`; `sectionSpacingClass` on every page section (`sectionBottomClass` when the top comes from elsewhere); `pageTopSpacingClass` on the first block of a page; `panelPaddingClass` inside a `panelClass` panel;
   - buttons and cards: `buttonClass(variant, size)`, `cardClass` (add a shadow), `cardHoverClass`, `panelClass` for a section panel, `tintClasses` for pastel fills;
   - text: `eyebrowClass`, `highlightClass`, `pageTitleClass`, `sectionTitleClass`, `sectionLeadClass`, `textLinkClass`.
 - **Backgrounds and motion:** use `.grid-pattern` for a decorative backdrop and `.reveal` to fade a block in on scroll (both in `globals.css`). Hover lifts use `translate` utilities, which work together with `.reveal`. Motion must respect reduced-motion settings.
 - **Icons:** add new icons to `src/components/ui/icons.tsx` using `BaseIcon`. Do not add an icon library.
 - **Fonts:** `font-display` (Outfit) for headings and buttons, `font-sans` (DM Sans) for body text, `font-mono` (DM Mono) for URLs and data.
 - **Theme state:** lives in `src/components/theme/theme.ts`. Light is the default (`DEFAULT_THEME`).
-- **Checking new UI:** check it in both themes and at mobile width (about 390px).
+- **Responsive rules:**
+  - Page and section titles scale with screen width (`clamp()` in the helpers). Don't add per-breakpoint title sizes.
+  - Sections never add wrapper divs for extra spacing.
+  - Column gaps are `gap-10 lg:gap-16`. Card grids are `gap-5 lg:gap-6`. The gap between a heading and its content is `mt-10 sm:mt-12`.
+  - The `short:` variant (in `globals.css`) targets phones held sideways. Use it to shrink top padding and titles; the navbar stops being sticky there.
+- **Checking new UI:** check it in both themes, at mobile width (about 390px) and with a phone held sideways (about 844×390).
 
 Layout and navigation:
 - Navbar and footer links are defined in `src/config/navigation.ts`. Change links there, not in components.

@@ -13,7 +13,7 @@ import {
 export function Faq() {
   return (
     <section aria-labelledby="faq-title" className={`border-t border-line-soft ${sectionSpacingClass}`}>
-      <div className={`${containerClass} grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20`}>
+      <div className={`${containerClass} grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16`}>
         <div className="reveal">
           <h2 id="faq-title" className={sectionTitleClass}>
             Questions, answered

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { containerClass, eyebrowClass, pageTitleClass } from "@/components/ui/styles";
+import { containerClass, eyebrowClass, pageTitleClass, pageTopSpacingClass } from "@/components/ui/styles";
 
 type PageHeaderProps = {
   eyebrow: string;
@@ -14,7 +14,7 @@ export function PageHeader({ eyebrow, title, description, children }: PageHeader
   return (
     <header className="relative isolate overflow-hidden">
       <div aria-hidden="true" className="grid-pattern pointer-events-none absolute inset-0 -z-10" />
-      <div className={`${containerClass} animate-rise pb-8 pt-14 sm:pb-10 sm:pt-20`}>
+      <div className={`${containerClass} ${pageTopSpacingClass} animate-rise pb-8 sm:pb-10`}>
         <p className={eyebrowClass}>{eyebrow}</p>
         <h1 className={`mt-6 max-w-4xl ${pageTitleClass}`}>{title}</h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">{description}</p>

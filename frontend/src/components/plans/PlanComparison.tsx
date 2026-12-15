@@ -1,7 +1,7 @@
 import { comparisonRows, plans, type ComparisonValue } from "@/content/plans";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { CheckMark } from "@/components/ui/CheckList";
-import { containerClass } from "@/components/ui/styles";
+import { containerClass, sectionSpacingClass } from "@/components/ui/styles";
 
 function ComparisonCell({ value }: { value: ComparisonValue }) {
   if (typeof value === "string") {
@@ -21,11 +21,11 @@ function ComparisonCell({ value }: { value: ComparisonValue }) {
 /** Feature-by-feature table of what each plan includes. */
 export function PlanComparison() {
   return (
-    <section aria-labelledby="compare-title" className="border-t border-line-soft py-24 sm:py-28">
+    <section aria-labelledby="compare-title" className={`border-t border-line-soft ${sectionSpacingClass}`}>
       <div className={containerClass}>
         <SectionHeading id="compare-title" eyebrow="Compare" title="What each plan includes" />
 
-        <div className="reveal mt-10 overflow-hidden rounded-3xl border-2 border-line bg-surface shadow-hard-lg">
+        <div className="reveal mt-10 overflow-hidden sm:mt-12 rounded-3xl border-2 border-line bg-surface shadow-hard-lg">
           {/* relative: keeps the absolutely positioned sr-only cell labels inside the scroll area. */}
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[36rem] text-sm">

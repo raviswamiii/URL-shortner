@@ -1,5 +1,11 @@
 import { CheckIcon } from "@/components/ui/icons";
-import { containerClass, eyebrowClass, highlightClass } from "@/components/ui/styles";
+import {
+  containerClass,
+  eyebrowClass,
+  highlightClass,
+  pageTopSpacingClass,
+  sectionBottomClass,
+} from "@/components/ui/styles";
 import { HeroPreview } from "./HeroPreview";
 import { ShortenForm } from "./ShortenForm";
 
@@ -12,14 +18,14 @@ export function Hero() {
       <div aria-hidden="true" className="grid-pattern pointer-events-none absolute inset-0 -z-10" />
 
       <div
-        className={`${containerClass} grid items-center gap-16 pb-24 pt-14 sm:pt-20 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-24`}
+        className={`${containerClass} ${pageTopSpacingClass} ${sectionBottomClass} grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16`}
       >
         <div className="min-w-0 animate-rise">
           <p className={eyebrowClass}>Link shortener with built-in analytics</p>
 
           <h1
             id="hero-title"
-            className="mt-6 text-[2.75rem] font-bold leading-[1.02] tracking-[-0.04em] sm:text-6xl lg:text-[4.5rem]"
+            className="mt-6 text-[length:clamp(2.5rem,1.75rem_+_3.5vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.04em] short:text-[2.5rem]"
           >
             Short links that{" "}
             <span className={highlightClass}>report back</span>

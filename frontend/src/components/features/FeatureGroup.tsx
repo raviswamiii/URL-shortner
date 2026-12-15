@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
 import type { IconItem } from "@/components/shared/IconCardGrid";
 import { SectionHeading } from "@/components/shared/SectionHeading";
-import { containerClass, panelClass, tintClasses } from "@/components/ui/styles";
+import {
+  containerClass,
+  panelClass,
+  panelPaddingClass,
+  sectionSpacingClass,
+  tintClasses,
+} from "@/components/ui/styles";
 
 type FeatureGroupProps = {
   /** Section id, used by the in-page nav (#id). */
@@ -35,11 +41,11 @@ export function FeatureGroup({
   const headingId = `${id}-title`;
 
   return (
-    <section id={id} aria-labelledby={headingId} className={`scroll-mt-20 ${tinted ? "py-4" : "py-20 sm:py-24"}`}>
+    <section id={id} aria-labelledby={headingId} className={`scroll-mt-20 ${sectionSpacingClass}`}>
       <div className={containerClass}>
         <div
-          className={`grid items-center gap-12 lg:grid-cols-2 ${
-            tinted ? `${panelClass} px-5 py-14 sm:px-12 lg:py-20` : ""
+          className={`grid items-center gap-10 lg:grid-cols-2 lg:gap-16 ${
+            tinted ? `${panelClass} ${panelPaddingClass}` : ""
           }`}
         >
           <div>

@@ -38,11 +38,16 @@ Site-wide:
   - How it works and API docs were taken out of the navbar at the owner's request. They are now in the footer and linked from related sections: home Features, and the API section of Features.
   - Verified: lint, build and `tsc` pass. At 1024px and 1280px the navbar shows 4 links with no overlap; at 390px the menu button shows. There is no horizontal overflow.
 - **Footer:** Product, Company and Legal groups.
+  - "Back to top" now scrolls to the top. It used to point at the sticky navbar's id, which the browser treated as already in view, so nothing happened.
+  - Verified: on Features, the link scrolls from 3314px to 0, also on a second click.
+- **Icons:** the browser tab icon (`app/icon.svg`) and the iPhone/iPad home-screen icon (`app/apple-icon.tsx`, a 180×180 PNG) both show the SHRTO9 logo mark. The template's Vercel `favicon.ico` was removed.
+  - Verified: both are served and linked in `<head>`, and they render correctly in the browser, including at 16px.
+- **`frontend/README.md`:** rewritten for this project (setup, scripts, configuration, folder guide).
 - **SEO:** canonical URLs, Open Graph and Twitter tags on every page, a generated 1200×630 sharing image, `sitemap.xml` and `robots.txt`. The site URL comes from `NEXT_PUBLIC_SITE_URL`.
 - **Forms:** a shared validation hook and accessible field components, used by Contact, Log in and Sign up.
 
 **Verified (2026-12-15):**
-- **Checks:** `npm run lint`, `npx tsc --noEmit` and `npm run build` pass. The build has 20 static routes.
+- **Checks:** `npm run lint`, `npx tsc --noEmit` and `npm run build` pass. The build has 21 static routes, including the icons.
 - **HTTP status:** with `next start`, every page returns 200 and an unknown path returns 404. `/sitemap.xml` (12 URLs), `/robots.txt` and `/opengraph-image` (PNG) are served.
 - **Metadata:** every page has a canonical URL, `og:image` and `twitter:image`. `/login` has `noindex`.
 - **Screenshots** (Playwright): Features and API docs (light, 1280px); Privacy (light); FAQ (dark); How it works (dark, mobile); 404 and the mobile menu (dark, 1024px).
@@ -61,7 +66,6 @@ Site-wide:
 1. Owner review: draft legal text, placeholder plan prices, and API details on `/api-docs`.
 2. Phase 2 (core shortener with FastAPI and PostgreSQL) when the owner says to start.
 3. Testing tools not yet chosen; no automated tests exist.
-4. `frontend/README.md` is still the create-next-app default. No custom favicon yet.
 
 ## 5. Known Issues and Bugs
 

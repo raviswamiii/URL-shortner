@@ -46,7 +46,7 @@
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
 │   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL
 │   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page,
-│   │                       not-found.tsx, error.tsx, opengraph-image.tsx, sitemap.ts, robots.ts
+│   │                       not-found.tsx, error.tsx, icon.svg, apple-icon.tsx, opengraph-image.tsx, sitemap.ts, robots.ts
 │   ├── src/components/
 │   │   ├── layout/         Navbar, MainNav, MobileMenu, Footer
 │   │   ├── shared/         Used by several pages: PageHeader, SectionHeading, InPageNav, CallToAction, FaqList,

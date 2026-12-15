@@ -57,8 +57,8 @@ export function MobileMenu() {
                       aria-current={isActive ? "page" : undefined}
                       className={`block rounded-xl px-4 py-3 font-display text-lg font-semibold transition-colors ${
                         isActive
-                          ? "bg-lavender text-foreground underline decoration-accent decoration-[3px] underline-offset-[6px]"
-                          : "text-muted hover:bg-lavender-soft hover:text-foreground"
+                          ? "bg-lavender text-foreground"
+                          : "text-muted hover:text-foreground"
                       }`}
                     >
                       {link.label}

@@ -3,12 +3,12 @@ import Link from "next/link";
 import { buttonClass, containerClass, pageTopSpacingClass } from "@/components/ui/styles";
 
 /*
- * Same highlighter mark as `highlightClass`, with offsets tuned for large digits: in Outfit the
- * inline box is 1.26em tall with the digits between 0.28em and the baseline at 1em, so the mark
- * covers their lower half and stops just under the baseline.
+ * Same full-height highlighter mark as `highlightClass`, with offsets tuned for large digits: in
+ * Outfit the inline box is 1.26em tall with the digits between 0.28em and the baseline at 1em,
+ * so the mark starts just above the digits and stops just under the baseline.
  */
 const numeralMarkClass =
-  "relative after:absolute after:inset-x-[-0.04em] after:top-[0.64em] after:bottom-[0.22em] after:-z-10 after:rounded-2xl after:bg-accent dark:text-accent dark:after:hidden";
+  "relative after:absolute after:inset-x-[-0.04em] after:top-[0.2em] after:bottom-[0.14em] after:-z-10 after:rounded-2xl after:bg-accent dark:text-accent-contrast";
 
 export const metadata: Metadata = {
   title: "Page not found",

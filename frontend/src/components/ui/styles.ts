@@ -57,13 +57,14 @@ export const eyebrowClass =
   "inline-flex items-center gap-2 rounded-full border-2 border-line bg-surface px-3 py-1 text-xs font-semibold text-foreground before:size-1.5 before:rounded-full before:bg-accent";
 
 /**
- * Highlighter-pen mark behind the key phrase of a heading (lower part of the line only).
- * In dark mode the words turn lime instead, which reads better on the dark background.
+ * Lime highlighter mark behind the full height of the key phrase of a heading, the same shape in
+ * both themes. In dark mode the text turns dark, because the theme's light text would be hard to
+ * read on lime.
  * The mark sits at z-index -10, so the heading needs an `isolate` ancestor (PageHeader and the
  * home hero have one); without it the mark would slip behind the page background.
  */
 export const highlightClass =
-  "relative whitespace-nowrap after:absolute after:inset-x-[-0.08em] after:bottom-[0.06em] after:top-[0.52em] after:-z-10 after:rounded-md after:bg-accent dark:text-accent dark:after:hidden";
+  "relative whitespace-nowrap after:absolute after:inset-x-[-0.08em] after:bottom-[0.06em] after:top-[0.2em] after:-z-10 after:rounded-md after:bg-accent dark:text-accent-contrast";
 
 /** Page h1 (inner pages). The home hero uses a larger size of its own. */
 export const pageTitleClass =

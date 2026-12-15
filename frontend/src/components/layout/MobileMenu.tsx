@@ -55,8 +55,10 @@ export function MobileMenu() {
                       href={link.href}
                       onClick={close}
                       aria-current={isActive ? "page" : undefined}
-                      className={`block rounded-xl border-2 px-4 py-3 font-display text-lg font-semibold ${
-                        isActive ? "border-line bg-lavender" : "border-transparent hover:border-line"
+                      className={`block rounded-xl px-4 py-3 font-display text-lg font-semibold transition-colors ${
+                        isActive
+                          ? "bg-lavender text-foreground underline decoration-accent decoration-[3px] underline-offset-[6px]"
+                          : "text-muted hover:bg-lavender-soft hover:text-foreground"
                       }`}
                     >
                       {link.label}

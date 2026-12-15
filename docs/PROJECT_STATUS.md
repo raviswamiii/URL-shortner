@@ -24,6 +24,7 @@ Record only functionality that has actually been implemented and verified.
 - **Backdrops:** a faint line grid replaces the lavender header bands; rounded lavender panels replace full-width tinted sections.
 - **Headings:** larger titles, pill-shaped eyebrows and a highlighter mark on key words.
 - **Motion:** sections fade in on scroll.
+- **Navigation:** in the desktop navbar, the current page and a hovered link get a lime underline, which replaced the outlined box. In the mobile menu, the current page gets a lavender fill with the same underline, and hovered links get a soft fill.
 
 It was built on Home first and approved by the owner after two rounds of feedback (no blurred glows; no soft, flat cards), then rolled out through the shared components. Home now reuses the shared call to action, FAQ list and step list.
 - Verified:

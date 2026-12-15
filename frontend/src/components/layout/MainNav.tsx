@@ -18,10 +18,10 @@ export function MainNav() {
               <Link
                 href={link.href}
                 aria-current={isActive ? "page" : undefined}
-                className={`rounded-lg border-2 px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                className={`relative block px-3 py-2 text-sm font-semibold transition-colors after:absolute after:inset-x-3 after:bottom-0.5 after:h-[3px] after:origin-left after:rounded-full after:bg-accent after:transition-transform after:duration-200 motion-reduce:after:transition-none ${
                   isActive
-                    ? "border-line bg-lavender text-foreground"
-                    : "border-transparent text-muted hover:border-line hover:text-foreground"
+                    ? "text-foreground after:scale-x-100"
+                    : "text-muted after:scale-x-0 hover:text-foreground hover:after:scale-x-100"
                 }`}
               >
                 {link.label}

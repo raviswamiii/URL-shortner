@@ -120,7 +120,9 @@ export default function FeaturesPage() {
         eyebrow="Features"
         title={
           <>
-            Make a link. Then <span className={highlightClass}>learn from it</span>.
+            Make a link. Then
+            <br />
+            <span className={highlightClass}>learn from it</span>.
           </>
         }
         description="Create readable short links, see how each one performs, and change them after they are out in the world."

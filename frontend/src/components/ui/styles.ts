@@ -66,9 +66,13 @@ export const eyebrowClass =
 export const highlightClass =
   "relative whitespace-nowrap after:absolute after:inset-x-[-0.08em] after:bottom-[0.06em] after:top-[0.2em] after:-z-10 after:rounded-md after:bg-accent dark:text-accent-contrast";
 
-/** Page h1 (inner pages). The home hero uses a larger size of its own. */
+/**
+ * Page h1 (inner pages). The home hero uses a larger size of its own. The highlighted phrase sits
+ * on its own line and never wraps, so the smallest size (34px at 320px) keeps the longest one,
+ * "explain themselves", inside the heading.
+ */
 export const pageTitleClass =
-  "text-balance text-[length:clamp(2.25rem,1.5rem_+_3vw,4rem)] font-bold leading-[1.04] tracking-[-0.04em] short:text-[2.25rem]";
+  "text-balance text-[length:clamp(2.125rem,1.5rem_+_3vw,4rem)] font-bold leading-[1.04] tracking-[-0.04em] short:text-[2.25rem]";
 
 export const sectionTitleClass =
   "text-balance text-[length:clamp(1.875rem,1.4rem_+_1.8vw,2.75rem)] font-bold leading-[1.08] tracking-[-0.03em]";

@@ -226,7 +226,9 @@ export default function ApiDocsPage() {
         eyebrow="API documentation"
         title={
           <>
-            Build with the <span className={highlightClass}>API</span>
+            Build with the
+            <br />
+            <span className={highlightClass}>API</span>
           </>
         }
         description="Create and manage short links and read click statistics from your own code."

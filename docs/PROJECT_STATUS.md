@@ -22,7 +22,7 @@ Record only functionality that has actually been implemented and verified.
 **Design refresh (2026-12-15, ADR-007):** same colours and fonts, applied with a more modern look on every page.
 - **Cards:** bold outlines, hard shadows and a hover lift.
 - **Backdrops:** a faint line grid replaces the lavender header bands; rounded lavender panels replace full-width tinted sections.
-- **Headings:** larger titles, pill-shaped eyebrows and a highlighter mark on key words. The lime mark covers the full height of the words, the same shape in both themes; in dark mode the text turns dark so it stays readable (the 404 digits work the same way).
+- **Headings:** larger titles, pill-shaped eyebrows and a highlighter mark on key words. On page titles longer than three words, the highlighted words start on a line of their own (a `<br />` before them), like the home hero; titles of up to three words (Contact, FAQ and the legal pages) stay on one line. The lime mark covers the full height of the words, the same shape in both themes; in dark mode the text turns dark so it stays readable (the 404 digits work the same way).
 - **Motion:** sections fade in on scroll.
 - **Home features grid:** six equal cards in three columns. Each card has a tinted preview across its top and the text below. This replaced the earlier mixed-size tiles with a box inside each card, which the owner found cluttered.
 - **Responsive consistency:**

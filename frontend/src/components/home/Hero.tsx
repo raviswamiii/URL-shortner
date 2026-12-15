@@ -27,7 +27,8 @@ export function Hero() {
             id="hero-title"
             className="mt-6 text-[length:clamp(2.5rem,1.75rem_+_3.5vw,4.5rem)] font-bold leading-[1.02] tracking-[-0.04em] short:text-[2.5rem]"
           >
-            Short links that{" "}
+            Short links that
+            <br />
             <span className={highlightClass}>report back</span>
             .
           </h1>

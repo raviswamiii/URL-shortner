@@ -92,7 +92,9 @@ export default function HowItWorksPage() {
         eyebrow="How it works"
         title={
           <>
-            From long URL to <span className={highlightClass}>short link</span>
+            From long URL to
+            <br />
+            <span className={highlightClass}>short link</span>
           </>
         }
         description="Four steps take you from a long web address to a short link you can share anywhere and measure."

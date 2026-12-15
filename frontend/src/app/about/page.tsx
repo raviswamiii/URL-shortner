@@ -44,7 +44,9 @@ export default function AboutPage() {
         eyebrow="About us"
         title={
           <>
-            Links that <span className={highlightClass}>explain themselves</span>
+            Links that
+            <br />
+            <span className={highlightClass}>explain themselves</span>
           </>
         }
         description={`${siteConfig.name} turns long web addresses into short links that are easy to read, easy to share and easy to measure.`}

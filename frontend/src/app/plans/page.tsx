@@ -18,7 +18,9 @@ export default function PlansPage() {
         eyebrow="Plans"
         title={
           <>
-            Pick a plan that <span className={highlightClass}>fits</span>
+            Pick a plan
+            <br />
+            <span className={highlightClass}>that fits</span>
           </>
         }
         description="Start free and upgrade when you need branded domains, longer analytics history or API access."

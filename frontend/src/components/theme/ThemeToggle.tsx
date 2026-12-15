@@ -19,7 +19,7 @@ export function ThemeToggle() {
       aria-label={`Switch to ${nextTheme} theme`}
       title={`Switch to ${nextTheme} theme`}
       onClick={() => setTheme(nextTheme)}
-      className="inline-flex size-10 items-center justify-center rounded-xl border-2 border-line bg-surface text-foreground shadow-hard-sm transition-[transform,box-shadow] hover:-translate-x-px hover:-translate-y-px hover:shadow-hard active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+      className="inline-flex size-10 items-center justify-center rounded-xl text-foreground transition-colors hover:text-muted"
     >
       <MoonIcon className="dark:hidden" />
       <SunIcon className="hidden dark:block" />

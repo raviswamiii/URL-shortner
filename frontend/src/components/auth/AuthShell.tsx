@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { containerClass, dotGridClass } from "@/components/ui/styles";
+import { containerClass, pageTitleClass } from "@/components/ui/styles";
 
 type AuthShellProps = {
   title: string;
@@ -10,15 +10,15 @@ type AuthShellProps = {
   footer: ReactNode;
 };
 
-/** Centered layout shared by the Log in and Sign up pages. */
+/** Centered layout shared by the Log in and Sign up pages, on the same faint grid as page headers. */
 export function AuthShell({ title, description, children, footer }: AuthShellProps) {
   return (
-    <section className="relative isolate overflow-hidden border-b-2 border-line bg-lavender">
-      <div aria-hidden="true" className={dotGridClass} />
-      <div className={`${containerClass} flex justify-center py-14 sm:py-20`}>
-        <div className="w-full max-w-md">
-          <h1 className="text-[2.4rem] font-extrabold leading-tight tracking-[-0.03em]">{title}</h1>
-          <p className="mt-3 text-lg leading-relaxed text-muted">{description}</p>
+    <section className="relative isolate overflow-hidden">
+      <div aria-hidden="true" className="grid-pattern pointer-events-none absolute inset-0 -z-10" />
+      <div className={`${containerClass} flex justify-center pb-24 pt-14 sm:pt-20`}>
+        <div className="w-full max-w-md animate-rise">
+          <h1 className={pageTitleClass}>{title}</h1>
+          <p className="mt-4 text-lg leading-relaxed text-muted">{description}</p>
           <div className="mt-8">{children}</div>
           <p className="mt-6 text-sm">{footer}</p>
         </div>

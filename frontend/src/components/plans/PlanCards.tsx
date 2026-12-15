@@ -2,9 +2,9 @@ import Link from "next/link";
 import { shortenFormHref } from "@/config/navigation";
 import { plans } from "@/content/plans";
 import { CheckList } from "@/components/ui/CheckList";
-import { buttonClass, containerClass } from "@/components/ui/styles";
+import { buttonClass, cardHoverClass, containerClass } from "@/components/ui/styles";
 
-/** One card per plan. The recommended plan is tinted and raised with a hard shadow. */
+/** One card per plan. The recommended plan is tinted and raised with a larger hard shadow. */
 export function PlanCards() {
   return (
     <section aria-label="Plans" className="py-16 sm:py-20">
@@ -13,8 +13,8 @@ export function PlanCards() {
           {plans.map((plan) => (
             <li
               key={plan.name}
-              className={`relative flex flex-col rounded-2xl border-2 border-line p-7 ${
-                plan.recommended ? "bg-lavender shadow-hard-lg" : "bg-surface"
+              className={`reveal relative flex flex-col rounded-3xl border-2 border-line p-7 ${cardHoverClass} ${
+                plan.recommended ? "bg-lavender shadow-hard-lg" : "bg-surface shadow-hard"
               }`}
             >
               {plan.recommended ? (

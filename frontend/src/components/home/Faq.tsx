@@ -1,29 +1,32 @@
 import Link from "next/link";
 import { generalFaqs } from "@/content/faqs";
 import { FaqList } from "@/components/shared/FaqList";
-import { containerClass, eyebrowClass } from "@/components/ui/styles";
+import { ArrowRightIcon } from "@/components/ui/icons";
+import {
+  containerClass,
+  sectionLeadClass,
+  sectionSpacingClass,
+  sectionTitleClass,
+  textLinkClass,
+} from "@/components/ui/styles";
 
 export function Faq() {
   return (
-    <section aria-labelledby="faq-title" className="border-t-2 border-line py-20 sm:py-24">
-      <div className={`${containerClass} grid gap-12 lg:grid-cols-[0.8fr_1.2fr]`}>
-        <div>
-          <p className={eyebrowClass}>FAQ</p>
-          <h2
-            id="faq-title"
-            className="mt-4 text-3xl font-bold leading-tight tracking-tight sm:text-[2.6rem]"
-          >
+    <section aria-labelledby="faq-title" className={`border-t border-line-soft ${sectionSpacingClass}`}>
+      <div className={`${containerClass} grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20`}>
+        <div className="reveal">
+          <h2 id="faq-title" className={sectionTitleClass}>
             Questions, answered
           </h2>
-          <p className="mt-4 leading-relaxed text-muted">
-            <Link href="/faq" className="font-semibold text-foreground underline underline-offset-4">
+          <p className={sectionLeadClass}>The short version of what people ask most.</p>
+          <p className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
+            <Link href="/faq" className={textLinkClass}>
               See all questions
-            </Link>{" "}
-            or{" "}
-            <Link href="/contact" className="font-semibold text-foreground underline underline-offset-4">
-              contact us
+              <ArrowRightIcon width={16} height={16} />
             </Link>
-            .
+            <Link href="/contact" className={textLinkClass}>
+              Contact us
+            </Link>
           </p>
         </div>
 

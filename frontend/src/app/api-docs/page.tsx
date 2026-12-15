@@ -236,7 +236,7 @@ export default function ApiDocsPage() {
         navLabel="API documentation sections"
         sections={sections}
         intro={
-          <p className="mb-10 rounded-xl border-2 border-line bg-pink/40 px-5 py-4 text-sm leading-relaxed">
+          <p className="mb-10 rounded-2xl border-2 border-line bg-pink/40 px-5 py-4 text-sm leading-relaxed dark:bg-pink/15">
             <strong className="font-semibold">Preview.</strong> The API isn&apos;t available yet. Endpoints and fields
             may change before launch.
           </p>

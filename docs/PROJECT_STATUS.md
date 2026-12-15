@@ -19,6 +19,18 @@ Record only functionality that has actually been implemented and verified.
 
 **Design system (2026-12-15):** "Mature Pastel Neo-Brutalism" look, with a light default and a dark theme. The navbar has a sun/moon button that switches between them (ADR-005). It replaced the earlier Settings (gear) menu at the owner's request.
 
+**Design refresh (2026-12-15, ADR-007):** same colours and fonts, applied with a more modern look on every page.
+- **Cards:** bold outlines, hard shadows and a hover lift.
+- **Backdrops:** a faint line grid replaces the lavender header bands; rounded lavender panels replace full-width tinted sections.
+- **Headings:** larger titles, pill-shaped eyebrows and a highlighter mark on key words.
+- **Motion:** sections fade in on scroll.
+
+It was built on Home first and approved by the owner after two rounds of feedback (no blurred glows; no soft, flat cards), then rolled out through the shared components. Home now reuses the shared call to action, FAQ list and step list.
+- Verified:
+  - lint, `tsc --noEmit` and the build pass (21 static routes);
+  - Playwright screenshots of every page type in light mode at 1280px, plus spot checks in dark mode and on mobile;
+  - none of the 15 routes scrolls sideways at 390px, in either theme, and each has one h1.
+
 **Phase 1: public website (2026-12-15).** Pages:
 - **Home:** hero with the URL form, features, analytics showcase, custom domain, FAQ, and a call to action.
 - **Features:** Create, Track, Manage and API groups.
@@ -89,6 +101,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-15 | Design refresh on every page (ADR-007): shared style helpers, restyled shared components, grid backdrops, inset panels, scroll reveal | lint, `tsc --noEmit`, build pass; Playwright screenshots and 390px overflow check on all routes, both themes |
 | 2026-12-15 | Phase 1 completed: How it works, FAQ, API docs, 4 legal pages, Log in, Sign up, 404 and error pages; API added to Features, Home and Plans; Paused status and team members removed; SEO metadata, sharing image, sitemap and robots; shared form components; roadmap and ADR-006 | lint, `tsc --noEmit`, build pass; HTTP checks of all routes; Playwright layout, overflow and form checks |
 | 2026-12-15 | Domain and Resources pages replaced by About us and Contact us | lint, build, `tsc --noEmit` pass; Playwright checks |
 | 2026-12-15 | Features and Plans pages; shared page components and content files | lint, `tsc --noEmit`, build pass; Playwright checks |
@@ -101,7 +114,7 @@ Site-wide:
 2026-12-15, in `frontend/`, after the final changes:
 - `npm run lint`: passed.
 - `npx tsc --noEmit`: passed.
-- `npm run build`: passed, with 20 static routes.
+- `npm run build`: passed, with 21 static routes.
 - `next start` on port 3123: all routes checked as in §2. The server was stopped afterwards.
 - No automated tests exist yet (no testing tool chosen).
 

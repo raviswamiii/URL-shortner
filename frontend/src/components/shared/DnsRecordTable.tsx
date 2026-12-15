@@ -1,7 +1,7 @@
 /** The DNS record a customer adds to connect a branded subdomain (go.yourbrand.com in the examples). */
 export function DnsRecordTable() {
   return (
-    <div className="overflow-hidden rounded-xl border-2 border-line bg-surface text-xs">
+    <div className="overflow-hidden rounded-2xl border-2 border-line bg-surface text-xs shadow-hard-sm">
       <table className="w-full table-fixed">
         <caption className="sr-only">DNS record to add at your domain provider</caption>
         <thead>

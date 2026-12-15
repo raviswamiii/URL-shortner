@@ -1,4 +1,5 @@
 import { siteConfig } from "@/config/site";
+import { ArrowUpIcon, LinkIcon, QrCodeIcon } from "@/components/ui/icons";
 
 /*
  * Illustrative link card for the hero. All values are example data,
@@ -17,48 +18,72 @@ const totals = [
 const dailyClicks = [312, 420, 388, 506, 471, 598, 655, 702, 640, 811, 764, 905, 872, 1040];
 const maxDailyClicks = Math.max(...dailyClicks);
 
+const floatingChipClass =
+  "absolute hidden items-center gap-2 rounded-2xl border-2 border-line bg-surface px-3.5 py-2.5 text-sm font-semibold shadow-hard-sm lg:flex";
+
 export function HeroPreview() {
   return (
-    <figure className="min-w-0 rounded-2xl border-2 border-line bg-surface p-5 shadow-hard-lg sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">Short link</p>
-          <p className="mt-1 truncate font-mono text-lg font-medium">{shortLink}</p>
-        </div>
-        <span className="shrink-0 rounded-full border-2 border-line bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-contrast">
-          Active
-        </span>
-      </div>
-
-      <p className="mt-3 truncate rounded-lg bg-lavender-soft px-3 py-2 font-mono text-xs text-muted">
-        → {destination}
-      </p>
-
-      <dl className="mt-5 grid grid-cols-3 divide-x-2 divide-line rounded-xl border-2 border-line">
-        {totals.map((total) => (
-          <div key={total.label} className="min-w-0 px-3 py-3">
-            <dt className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
-              {total.label}
-            </dt>
-            <dd className="mt-1 truncate font-display text-xl font-bold">{total.value}</dd>
+    <div className="relative min-w-0 animate-rise [animation-delay:120ms]">
+      {/* The hero card keeps the hard offset shadow: the one signature element on the page. */}
+      <figure className="rounded-3xl border-2 border-line bg-surface p-5 shadow-hard-lg sm:p-7">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex size-11 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-contrast">
+            <LinkIcon width={20} height={20} strokeWidth={2.5} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-mono text-lg font-medium">{shortLink}</p>
+            <p className="truncate font-mono text-xs text-muted">{destination}</p>
           </div>
-        ))}
-      </dl>
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent/25 px-2.5 py-1 text-xs font-semibold">
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-accent ring-2 ring-accent/40" />
+            Active
+          </span>
+        </div>
 
-      <p className="mt-5 text-xs font-semibold text-muted">Clicks, last 14 days</p>
-      <div aria-hidden="true" className="mt-3 flex h-32 items-end gap-1.5">
-        {dailyClicks.map((clicks, index) => (
-          <div
-            key={index}
-            className={`flex-1 rounded-t-md border-2 border-line ${
-              index === dailyClicks.length - 1 ? "bg-accent" : "bg-lavender"
-            }`}
-            style={{ height: `${(clicks / maxDailyClicks) * 100}%` }}
-          />
-        ))}
-      </div>
+        <dl className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
+          {totals.map((total) => (
+            <div key={total.label} className="min-w-0 rounded-2xl bg-lavender-soft px-3 py-3 sm:px-4">
+              <dt className="truncate text-xs text-muted">{total.label}</dt>
+              <dd className="mt-1 truncate font-display text-xl font-bold tracking-tight sm:text-2xl">
+                {total.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
 
-      <figcaption className="mt-4 text-xs text-muted">Example data for illustration.</figcaption>
-    </figure>
+        <div className="mt-6 flex items-baseline justify-between">
+          <p className="text-sm font-semibold">Clicks</p>
+          <p className="text-xs text-muted">Last 14 days</p>
+        </div>
+        <div aria-hidden="true" className="mt-3 flex h-36 items-end gap-1.5">
+          {dailyClicks.map((clicks, index) => (
+            <div
+              key={index}
+              className={`flex-1 rounded-t-lg ${
+                index === dailyClicks.length - 1 ? "bg-accent" : "bg-lavender"
+              }`}
+              style={{ height: `${(clicks / maxDailyClicks) * 100}%` }}
+            />
+          ))}
+        </div>
+
+        <figcaption className="mt-4 text-xs text-muted">Example data for illustration.</figcaption>
+      </figure>
+
+      {/* Floating detail chips (example data), shown on wide screens only. */}
+      <p aria-hidden="true" className={`${floatingChipClass} -left-8 -top-5 animate-float`}>
+        <QrCodeIcon width={18} height={18} />
+        QR code ready
+      </p>
+      <p
+        aria-hidden="true"
+        className={`${floatingChipClass} -right-5 -bottom-5 animate-float [animation-delay:-3s]`}
+      >
+        <span className="inline-flex size-6 items-center justify-center rounded-full bg-accent text-accent-contrast">
+          <ArrowUpIcon width={14} height={14} strokeWidth={2.5} />
+        </span>
+        +19% this week
+      </p>
+    </div>
   );
 }

@@ -228,7 +228,7 @@ Option 1:
 **Consequences:**
 
 - Components must use token colors, never raw hex values.
-- Hard shadows are kept for key interactive elements: buttons, the URL input and featured cards.
+- Hard shadows are kept for key interactive elements: buttons, the URL input and featured cards. (Changed by ADR-007: all cards now have them.)
 - New UI must be checked in both themes.
 - CSS Modules are not used. The starter `page.module.css` was removed.
 
@@ -273,6 +273,56 @@ Option 1:
 
 - Phase 1 builds only the public website. Forms validate in the browser and say that nothing is sent yet.
 - The site's public URL comes from `NEXT_PUBLIC_SITE_URL` (see `frontend/.env.example`), used for canonical URLs, the sitemap and sharing tags.
+
+---
+
+### ADR-007: Design refresh across the public website
+
+**Date:** 2026-12-15
+
+**Status:** Accepted. Keeps ADR-005's tokens, fonts and theme switch; changes how they are applied.
+
+**Context:**
+
+The owner said the theme was good but the design looked old. The new look was built on the home page first and changed twice on the owner's feedback:
+- blurred colour glows were rejected and replaced with a faint line grid;
+- soft, flat cards with thin outlines were rejected in favour of bold outlines and hard shadows.
+
+The owner approved the result and asked for it on every page.
+
+**Options Considered:**
+
+1. Restyle the shared components and class helpers, so every page changes together.
+2. Restyle each page separately.
+
+**Decision:**
+
+Option 1:
+- **Class helpers** in `src/components/ui/styles.ts`:
+  - `cardClass` and `cardHoverClass` for cards, and `panelClass` for section panels;
+  - `tintClasses` for pastel fills, `pageTitleClass`, `sectionTitleClass` and `sectionLeadClass` for type;
+  - `sectionSpacingClass` for spacing, and `textLinkClass` for inline links;
+  - an updated `buttonClass`, `eyebrowClass` (a pill) and `highlightClass` (a highlighter mark).
+- **Cards:** every card has a bold outline and a hard offset shadow, and lifts on hover. Thin soft lines (`line-soft`) are used only for dividers.
+- **Page headers:** a faint line grid (`.grid-pattern` in `globals.css`) replaces the lavender band and dot grid.
+- **Tinted bands:** full-width tinted sections become rounded, outlined lavender panels.
+- **Motion:** sections fade in on scroll (`.reveal`, CSS scroll-driven animation), and the hero cards float gently. Both are skipped when reduced motion is preferred.
+
+**Reasoning:**
+
+- Most pages are built from shared components, so restyling those keeps every page consistent and the code in one place.
+- Hard shadows and bold outlines are the brand's most recognisable trait. Using them on all cards gave a clearer look than soft outlines.
+
+**Trade-offs:**
+
+- More elements carry hard shadows than ADR-005 intended, so the look is bolder.
+- `highlightClass` draws its mark at `z-index: -10`, so the heading needs an `isolate` ancestor. `PageHeader` and the home hero have one.
+
+**Consequences:**
+
+- New cards use `cardClass` plus `shadow-hard` or `shadow-hard-lg`; new section groups use `panelClass`.
+- Hover lifts use the `translate` property, not `transform`, so they work together with the `.reveal` animation.
+- The home page now uses the shared `CallToAction`, `FaqList` and `StepList` instead of its own copies.
 
 ---
 

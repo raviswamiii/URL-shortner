@@ -9,7 +9,7 @@ export function InPageNav({ links }: { links: NavLink[] }) {
           <li key={link.href}>
             <a
               href={link.href}
-              className="inline-flex items-center rounded-lg border-2 border-line bg-surface px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-accent hover:text-accent-contrast"
+              className="inline-flex items-center rounded-full border-2 border-line bg-surface px-4 py-1.5 text-sm font-semibold shadow-hard-sm transition-[translate,box-shadow,background-color] duration-150 hover:-translate-y-0.5 hover:bg-accent hover:text-accent-contrast hover:shadow-hard"
             >
               {link.label}
             </a>

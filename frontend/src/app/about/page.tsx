@@ -4,7 +4,7 @@ import { IconCardGrid, type IconItem } from "@/components/shared/IconCardGrid";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { ChartIcon, PencilIcon, RepeatIcon } from "@/components/ui/icons";
-import { containerClass, highlightClass } from "@/components/ui/styles";
+import { containerClass, highlightClass, panelClass } from "@/components/ui/styles";
 import { createPageMetadata } from "@/lib/metadata";
 
 export const metadata = createPageMetadata({
@@ -44,10 +44,10 @@ export default function AboutPage() {
         description={`${siteConfig.name} turns long web addresses into short links that are easy to read, easy to share and easy to measure.`}
       />
 
-      <section aria-labelledby="story-title" className="py-20 sm:py-24">
+      <section aria-labelledby="story-title" className="py-24 sm:py-28">
         <div className={`${containerClass} grid gap-10 lg:grid-cols-2 lg:gap-16`}>
           <SectionHeading id="story-title" eyebrow="Why we exist" title="Long links get in the way" />
-          <div className="space-y-5 text-lg leading-relaxed text-muted lg:pt-10">
+          <div className="reveal space-y-5 text-lg leading-relaxed text-muted lg:pt-12">
             <p>
               A long web address breaks across lines in a message, gets cut off on a slide and is
               impossible to read out loud. Once it has been shared, it also tells you nothing about
@@ -65,21 +65,20 @@ export default function AboutPage() {
         </div>
       </section>
 
-      <section
-        aria-labelledby="principles-title"
-        className="border-y-2 border-line bg-lavender-soft py-20 sm:py-24"
-      >
+      <section aria-labelledby="principles-title">
         <div className={containerClass}>
-          <SectionHeading
-            id="principles-title"
-            eyebrow="What we believe"
-            title="Three ideas behind every feature"
-          />
-          <IconCardGrid items={principles} className="mt-10" />
+          <div className={`${panelClass} px-5 py-14 sm:px-12 lg:py-20`}>
+            <SectionHeading
+              id="principles-title"
+              eyebrow="What we believe"
+              title="Three ideas behind every feature"
+            />
+            <IconCardGrid items={principles} className="mt-12" />
+          </div>
         </div>
       </section>
 
-      <div className="pt-20 sm:pt-24">
+      <div className="pt-24 sm:pt-28">
         <CallToAction
           title="Have a question for us?"
           description="Send us a message, or start by shortening your first link."

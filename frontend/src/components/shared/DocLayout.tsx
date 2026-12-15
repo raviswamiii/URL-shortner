@@ -29,12 +29,12 @@ export function DocLayout({ sections, navLabel, intro }: DocLayoutProps) {
     <div className={`${containerClass} grid gap-10 py-16 sm:py-20 lg:grid-cols-[14rem_1fr] lg:gap-14`}>
       <nav aria-label={navLabel} className="lg:sticky lg:top-24 lg:self-start">
         <p className={eyebrowClass}>On this page</p>
-        <ol className="mt-4 border-l-2 border-line text-sm">
+        <ol className="mt-5 border-l-2 border-line-soft text-sm">
           {sections.map((section) => (
             <li key={section.id}>
               <a
                 href={`#${section.id}`}
-                className="-ml-0.5 block border-l-2 border-transparent py-1.5 pl-4 font-medium text-muted transition-colors hover:border-line hover:text-foreground"
+                className="-ml-0.5 block border-l-2 border-transparent py-1.5 pl-4 font-medium text-muted transition-colors hover:border-accent hover:text-foreground"
               >
                 {section.title}
               </a>
@@ -50,9 +50,9 @@ export function DocLayout({ sections, navLabel, intro }: DocLayoutProps) {
             key={section.id}
             id={section.id}
             aria-labelledby={`${section.id}-title`}
-            className="scroll-mt-24 border-t-2 border-line/10 py-8 first-of-type:border-t-0 first-of-type:pt-0"
+            className="scroll-mt-24 border-t border-line-soft py-10 first-of-type:border-t-0 first-of-type:pt-0"
           >
-            <h2 id={`${section.id}-title`} className="text-2xl font-bold tracking-tight">
+            <h2 id={`${section.id}-title`} className="text-2xl font-bold tracking-[-0.02em] sm:text-[1.75rem]">
               {section.title}
             </h2>
             <div className={proseClass}>{section.content}</div>

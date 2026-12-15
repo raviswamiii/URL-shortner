@@ -19,7 +19,7 @@ function MarkedText({ tone, children }: { tone: "error" | "success"; children: R
     <span className="inline-flex items-start gap-2">
       <span
         aria-hidden="true"
-        className={`mt-1.5 size-2.5 shrink-0 rounded-[3px] border-2 border-line ${
+        className={`mt-1.5 size-2.5 shrink-0 rounded-full border-2 border-line ${
           tone === "error" ? "bg-pink" : "bg-accent"
         }`}
       />
@@ -189,4 +189,4 @@ export function FormStatus({ message }: { message: string | null }) {
 }
 
 /** Outlined card that frames a form; its hard shadow marks it as the page's main interactive element. */
-export const formCardClass = "rounded-2xl border-2 border-line bg-surface p-6 shadow-hard sm:p-8";
+export const formCardClass = "rounded-3xl border-2 border-line bg-surface p-6 shadow-hard-lg sm:p-8";

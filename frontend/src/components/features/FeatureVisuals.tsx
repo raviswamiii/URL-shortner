@@ -14,7 +14,7 @@ type ExamplePanelProps = {
 /** Outlined card frame for the example panels. Every panel is labelled as an example. */
 function ExamplePanel({ title, badge, children }: ExamplePanelProps) {
   return (
-    <figure className="overflow-hidden rounded-2xl border-2 border-line bg-surface">
+    <figure className="reveal overflow-hidden rounded-3xl border-2 border-line bg-surface shadow-hard-lg">
       <div className="flex items-center justify-between gap-3 border-b-2 border-line px-5 py-4">
         <p className="font-display font-bold">{title}</p>
         {badge ? (
@@ -113,7 +113,7 @@ export function ManageVisual() {
 
   return (
     <ExamplePanel title="Link settings">
-      <dl className="divide-y-2 divide-line/10 text-sm">
+      <dl className="divide-y divide-line-soft text-sm">
         <div className={rowClass}>
           <dt className={labelClass}>Short link</dt>
           <dd className="truncate font-mono font-medium">go.yourbrand.com/spring-sale</dd>

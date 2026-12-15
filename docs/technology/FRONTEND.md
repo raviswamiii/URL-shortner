@@ -15,8 +15,12 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
 - **Token colors only:** `background`, `surface`, `lavender`, `lavender-soft`, `line`, `foreground`, `muted`, `accent`, `accent-contrast`, `pink`, `footer*`. Never use raw hex values in components.
 - **Adding a token:** define its value in both `:root` (light) and `.dark` in `globals.css`, then map it in `@theme inline`.
 - **Accent and pink:** `accent` (muted lime) is for primary actions and highlights only. `pink` is used rarely, for example the Expired status.
-- **Outlines and shadows:** outlines are `border-2 border-line`. Hard shadows (`shadow-hard-sm`, `shadow-hard`, `shadow-hard-lg`) go on key interactive elements only: buttons, the URL input, featured cards. Plain cards get an outline without a shadow.
-- **Shared class helpers:** use `buttonClass(variant, size)`, `containerClass` and `eyebrowClass` from `@/components/ui/styles` instead of repeating class lists.
+- **Outlines and shadows (ADR-007):** cards, buttons and inputs use `border-2 border-line` with a hard offset shadow (`shadow-hard-sm`, `shadow-hard` or `shadow-hard-lg`, by size). Thin `line-soft` lines are for dividers only. Do not use blurred shadows or blurred colour glows.
+- **Shared class helpers:** use the helpers in `@/components/ui/styles` instead of repeating class lists:
+  - layout: `containerClass`, `sectionSpacingClass`;
+  - buttons and cards: `buttonClass(variant, size)`, `cardClass` (add a shadow), `cardHoverClass`, `panelClass` for a section panel, `tintClasses` for pastel fills;
+  - text: `eyebrowClass`, `highlightClass`, `pageTitleClass`, `sectionTitleClass`, `sectionLeadClass`, `textLinkClass`.
+- **Backgrounds and motion:** use `.grid-pattern` for a decorative backdrop and `.reveal` to fade a block in on scroll (both in `globals.css`). Hover lifts use `translate` utilities, which work together with `.reveal`. Motion must respect reduced-motion settings.
 - **Icons:** add new icons to `src/components/ui/icons.tsx` using `BaseIcon`. Do not add an icon library.
 - **Fonts:** `font-display` (Outfit) for headings and buttons, `font-sans` (DM Sans) for body text, `font-mono` (DM Mono) for URLs and data.
 - **Theme state:** lives in `src/components/theme/theme.ts`. Light is the default (`DEFAULT_THEME`).

@@ -6,7 +6,15 @@ import { SectionHeading } from "@/components/shared/SectionHeading";
 import { StepList, type Step } from "@/components/shared/StepList";
 import { CheckList } from "@/components/ui/CheckList";
 import { ChartIcon, LinkIcon, PencilIcon, QrCodeIcon, type IconProps } from "@/components/ui/icons";
-import { containerClass, highlightClass } from "@/components/ui/styles";
+import {
+  cardClass,
+  cardHoverClass,
+  containerClass,
+  highlightClass,
+  panelClass,
+  textLinkClass,
+  tintClasses,
+} from "@/components/ui/styles";
 import { siteConfig } from "@/config/site";
 import { createPageMetadata } from "@/lib/metadata";
 
@@ -88,23 +96,27 @@ export default function HowItWorksPage() {
         description="Four steps take you from a long web address to a short link you can share anywhere and measure."
       />
 
-      <section aria-labelledby="journey-title" className="py-20 sm:py-24">
+      <section aria-labelledby="journey-title" className="py-24 sm:py-28">
         <div className={containerClass}>
           <SectionHeading
             id="journey-title"
             eyebrow="Four steps"
             title="Create, customise, share, track"
           />
-          <ol className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ol className="mt-12 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {journey.map(({ title, body, Icon }, index) => (
-              <li key={title} className="flex flex-col rounded-2xl border-2 border-line bg-surface p-6 shadow-hard">
+              <li key={title} className={`reveal flex min-w-0 flex-col p-6 shadow-hard ${cardClass} ${cardHoverClass}`}>
                 <div className="flex items-center justify-between">
-                  <span className="inline-flex size-11 items-center justify-center rounded-xl border-2 border-line bg-lavender">
+                  <span
+                    className={`inline-flex size-12 items-center justify-center rounded-2xl border-2 border-line ${
+                      tintClasses[index % tintClasses.length]
+                    }`}
+                  >
                     <Icon />
                   </span>
                   <span className="font-mono text-sm font-medium text-muted">Step {index + 1}</span>
                 </div>
-                <h3 className="mt-5 text-lg font-bold">{title}</h3>
+                <h3 className="mt-6 text-lg font-bold">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
               </li>
             ))}
@@ -112,36 +124,35 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
-      <section
-        aria-labelledby="redirect-title"
-        className="border-y-2 border-line bg-lavender-soft py-20 sm:py-24"
-      >
-        <div className={`${containerClass} grid gap-12 lg:grid-cols-2 lg:gap-16`}>
-          <div>
-            <SectionHeading
-              id="redirect-title"
-              eyebrow="Behind the link"
-              title="What happens when someone clicks"
-              description="The whole trip takes a fraction of a second."
-            />
-            <StepList steps={redirectSteps} className="mt-10" />
-          </div>
+      <section aria-labelledby="redirect-title">
+        <div className={containerClass}>
+          <div className={`${panelClass} grid gap-12 px-5 py-14 sm:px-12 lg:grid-cols-2 lg:gap-16 lg:py-20`}>
+            <div>
+              <SectionHeading
+                id="redirect-title"
+                eyebrow="Behind the link"
+                title="What happens when someone clicks"
+                description="The whole trip takes a fraction of a second."
+              />
+              <StepList steps={redirectSteps} className="mt-10" />
+            </div>
 
-          <div className="self-start rounded-2xl border-2 border-line bg-surface p-6 shadow-hard sm:p-8">
-            <h3 className="text-xl font-bold">What we record for each click</h3>
-            <CheckList items={recordedDetails} className="mt-6" />
-            <p className="mt-6 text-sm leading-relaxed text-muted">
-              Link owners never see IP addresses. Read the{" "}
-              <Link href="/privacy" className="font-semibold text-foreground underline underline-offset-4">
-                privacy policy
-              </Link>{" "}
-              for details.
-            </p>
+            <div className={`reveal self-start p-6 shadow-hard-lg sm:p-8 ${cardClass}`}>
+              <h3 className="text-xl font-bold">What we record for each click</h3>
+              <CheckList items={recordedDetails} className="mt-6" />
+              <p className="mt-6 text-sm leading-relaxed text-muted">
+                Link owners never see IP addresses. Read the{" "}
+                <Link href="/privacy" className={textLinkClass}>
+                  privacy policy
+                </Link>{" "}
+                for details.
+              </p>
+            </div>
           </div>
         </div>
       </section>
 
-      <div className="pt-20 sm:pt-24">
+      <div className="pt-24 sm:pt-28">
         <CallToAction
           title="Try it with your own link."
           description="Paste a URL to see the four steps in action, or see everything else you can do."

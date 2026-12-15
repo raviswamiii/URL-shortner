@@ -1,6 +1,5 @@
-import { CheckList } from "@/components/ui/CheckList";
-import { StatusPill, type StatusTone } from "@/components/ui/StatusPill";
-import { containerClass, eyebrowClass } from "@/components/ui/styles";
+import { CheckIcon } from "@/components/ui/icons";
+import { cardClass, containerClass, sectionLeadClass, sectionTitleClass } from "@/components/ui/styles";
 
 type LinkStatus = "Active" | "Expired";
 
@@ -13,9 +12,9 @@ type SampleLink = {
   status: LinkStatus;
 };
 
-const statusTones: Record<LinkStatus, StatusTone> = {
-  Active: "positive",
-  Expired: "attention",
+const statusStyles: Record<LinkStatus, { pill: string; dot: string }> = {
+  Active: { pill: "bg-accent text-accent-contrast", dot: "bg-accent-contrast" },
+  Expired: { pill: "bg-pink text-accent-contrast", dot: "bg-accent-contrast" },
 };
 
 // Example data for illustration; labelled in the table footer.
@@ -41,70 +40,79 @@ function formatChange(change: number | null): string {
 
 export function AnalyticsShowcase() {
   return (
-    <section
-      aria-labelledby="analytics-title"
-      className="border-y-2 border-line bg-lavender-soft py-20 sm:py-24"
-    >
-      <div className={`${containerClass} grid items-center gap-12 lg:grid-cols-[0.85fr_1.15fr]`}>
-        <div>
-          <p className={eyebrowClass}>Analytics</p>
-          <h2
-            id="analytics-title"
-            className="mt-4 text-3xl font-bold leading-tight tracking-tight sm:text-[2.6rem]"
-          >
-            See which links are doing the work
-          </h2>
-          <p className="mt-4 text-lg leading-relaxed text-muted">
-            Every link reports its own numbers, so you can tell which channel, campaign or post
-            actually brought people in.
-          </p>
-          <CheckList items={highlights} className="mt-8" />
-        </div>
-
-        <div className="min-w-0 overflow-hidden rounded-2xl border-2 border-line bg-surface">
-          <div className="flex items-center justify-between border-b-2 border-line px-5 py-4">
-            <p className="font-display font-bold">Your links</p>
-            <span className="rounded-lg border-2 border-line px-2 py-0.5 text-xs font-semibold">
-              Last 30 days
-            </span>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-sm">
-              <caption className="sr-only">Example performance of five short links</caption>
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-[0.1em] text-muted">
-                  <th scope="col" className="px-5 py-3 font-semibold">Link</th>
-                  <th scope="col" className="px-5 py-3 text-right font-semibold">Clicks</th>
-                  <th scope="col" className="px-5 py-3 text-right font-semibold">Change</th>
-                  <th scope="col" className="px-5 py-3 font-semibold">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sampleLinks.map((link) => (
-                  <tr key={link.slug} className="border-t-2 border-line/10">
-                    <td className="max-w-[16rem] px-5 py-3.5">
-                      <span className="block font-mono font-medium">{link.slug}</span>
-                      <span className="block truncate text-xs text-muted">{link.destination}</span>
-                    </td>
-                    <td className="px-5 py-3.5 text-right font-mono font-medium">
-                      {link.clicks.toLocaleString("en-US")}
-                    </td>
-                    <td className="px-5 py-3.5 text-right font-mono text-muted">
-                      {formatChange(link.change)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <StatusPill tone={statusTones[link.status]}>{link.status}</StatusPill>
-                    </td>
-                  </tr>
+    <section aria-labelledby="analytics-title" className="pb-24 sm:pb-28">
+      <div className={containerClass}>
+        {/* Rounded inset panel instead of a full-width band. */}
+        <div className="rounded-[2rem] border-2 border-line bg-lavender px-5 py-14 sm:px-12 lg:py-20">
+          <div className="grid items-center gap-12 lg:grid-cols-[0.85fr_1.15fr]">
+            <div className="reveal">
+              <h2 id="analytics-title" className={sectionTitleClass}>
+                See which links are doing the work
+              </h2>
+              <p className={sectionLeadClass}>
+                Every link reports its own numbers, so you can tell which channel, campaign or post
+                actually brought people in.
+              </p>
+              <ul className="mt-8 space-y-3">
+                {highlights.map((highlight) => (
+                  <li key={highlight} className="flex items-start gap-3 font-medium">
+                    <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-contrast">
+                      <CheckIcon width={14} height={14} strokeWidth={3} />
+                    </span>
+                    {highlight}
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </ul>
+            </div>
 
-          <p className="border-t-2 border-line px-5 py-3 text-xs text-muted">
-            Example data for illustration.
-          </p>
+            <div className={`reveal min-w-0 overflow-hidden ${cardClass} shadow-hard-lg`}>
+              <div className="flex items-center justify-between px-6 py-5">
+                <p className="font-display text-lg font-bold">Your links</p>
+                <span className="rounded-full bg-lavender-soft px-3 py-1 text-xs font-semibold text-muted">
+                  Last 30 days
+                </span>
+              </div>
+
+              {/* relative: keeps the sr-only caption inside the scroll area on small screens. */}
+              <div className="relative overflow-x-auto">
+                <table className="w-full min-w-[30rem] text-sm [&_:is(th,td):first-child]:pl-6 [&_:is(th,td):last-child]:pr-6">
+                  <caption className="sr-only">Example performance of five short links</caption>
+                  <thead>
+                    <tr className="border-y border-line-soft text-left text-xs text-muted">
+                      <th scope="col" className="px-4 py-3 font-medium">Link</th>
+                      <th scope="col" className="px-4 py-3 text-right font-medium">Clicks</th>
+                      <th scope="col" className="px-4 py-3 text-right font-medium">Change</th>
+                      <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line-soft">
+                    {sampleLinks.map((link) => (
+                      <tr key={link.slug} className="transition-colors hover:bg-lavender-soft/60">
+                        <td className="max-w-[16rem] px-4 py-4">
+                          <span className="block font-mono font-medium">{link.slug}</span>
+                          <span className="block truncate text-xs text-muted">{link.destination}</span>
+                        </td>
+                        <td className="px-4 py-4 text-right font-mono font-medium">
+                          {link.clicks.toLocaleString("en-US")}
+                        </td>
+                        <td className="px-4 py-4 text-right font-mono text-muted">{formatChange(link.change)}</td>
+                        <td className="px-4 py-4">
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-line px-2.5 py-0.5 text-xs font-semibold ${statusStyles[link.status].pill}`}
+                          >
+                            <span aria-hidden="true" className={`size-1.5 rounded-full ${statusStyles[link.status].dot}`} />
+                            {link.status}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <p className="border-t border-line-soft px-6 py-3 text-xs text-muted">Example data for illustration.</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>

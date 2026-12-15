@@ -18,7 +18,7 @@ type CodeBlockProps = {
 /** Multi-line code sample. Dark in both themes so samples look the same everywhere. */
 export function CodeBlock({ code, label }: CodeBlockProps) {
   return (
-    <figure className="min-w-0 overflow-hidden rounded-xl border-2 border-line bg-footer text-footer-foreground">
+    <figure className="min-w-0 overflow-hidden rounded-2xl border-2 border-line bg-footer text-footer-foreground shadow-hard-sm">
       {label ? (
         <figcaption className="border-b border-footer-muted/30 px-4 py-2 font-mono text-xs text-footer-muted">
           {label}

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { containerClass, dotGridClass, eyebrowClass } from "@/components/ui/styles";
+import { containerClass, eyebrowClass, pageTitleClass } from "@/components/ui/styles";
 
 type PageHeaderProps = {
   eyebrow: string;
@@ -9,17 +9,15 @@ type PageHeaderProps = {
   children?: ReactNode;
 };
 
-/** Lavender header band at the top of every page except home. Holds the page's only h1. */
+/** Header at the top of every page except home: faint grid backdrop, eyebrow, the page's only h1 and a lead. */
 export function PageHeader({ eyebrow, title, description, children }: PageHeaderProps) {
   return (
-    <header className="relative isolate overflow-hidden border-b-2 border-line bg-lavender">
-      <div aria-hidden="true" className={dotGridClass} />
-      <div className={`${containerClass} py-14 sm:py-20`}>
+    <header className="relative isolate overflow-hidden">
+      <div aria-hidden="true" className="grid-pattern pointer-events-none absolute inset-0 -z-10" />
+      <div className={`${containerClass} animate-rise pb-8 pt-14 sm:pb-10 sm:pt-20`}>
         <p className={eyebrowClass}>{eyebrow}</p>
-        <h1 className="mt-5 max-w-3xl text-[2.4rem] font-extrabold leading-[1.06] tracking-[-0.03em] sm:text-[3.4rem]">
-          {title}
-        </h1>
-        <p className="mt-5 max-w-2xl text-lg leading-relaxed text-muted">{description}</p>
+        <h1 className={`mt-6 max-w-4xl ${pageTitleClass}`}>{title}</h1>
+        <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">{description}</p>
         {children ? <div className="mt-8">{children}</div> : null}
       </div>
     </header>

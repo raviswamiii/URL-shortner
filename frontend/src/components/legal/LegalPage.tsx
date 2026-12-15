@@ -26,7 +26,7 @@ export function LegalPage({ title, plainTitle, description, sections }: LegalPag
         navLabel={`${plainTitle} sections`}
         sections={sections}
         intro={
-          <p className="mb-10 rounded-xl border-2 border-line bg-pink/40 px-5 py-4 text-sm leading-relaxed">
+          <p className="mb-10 rounded-2xl border-2 border-line bg-pink/40 px-5 py-4 text-sm leading-relaxed dark:bg-pink/15">
             <strong className="font-semibold">Draft.</strong> This policy will be reviewed before {siteConfig.name}{" "}
             launches, and the final version may differ.
           </p>

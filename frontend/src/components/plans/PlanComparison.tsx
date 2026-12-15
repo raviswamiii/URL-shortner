@@ -21,11 +21,11 @@ function ComparisonCell({ value }: { value: ComparisonValue }) {
 /** Feature-by-feature table of what each plan includes. */
 export function PlanComparison() {
   return (
-    <section aria-labelledby="compare-title" className="border-t-2 border-line py-20 sm:py-24">
+    <section aria-labelledby="compare-title" className="border-t border-line-soft py-24 sm:py-28">
       <div className={containerClass}>
         <SectionHeading id="compare-title" eyebrow="Compare" title="What each plan includes" />
 
-        <div className="mt-10 overflow-hidden rounded-2xl border-2 border-line bg-surface">
+        <div className="reveal mt-10 overflow-hidden rounded-3xl border-2 border-line bg-surface shadow-hard-lg">
           {/* relative: keeps the absolutely positioned sr-only cell labels inside the scroll area. */}
           <div className="relative overflow-x-auto">
             <table className="w-full min-w-[36rem] text-sm">
@@ -47,7 +47,7 @@ export function PlanComparison() {
               </thead>
               <tbody>
                 {comparisonRows.map((row) => (
-                  <tr key={row.feature} className="border-t-2 border-line/10 first:border-t-0">
+                  <tr key={row.feature} className="border-t border-line-soft first:border-t-0">
                     <th scope="row" className="px-5 py-3.5 text-left font-medium">
                       {row.feature}
                     </th>

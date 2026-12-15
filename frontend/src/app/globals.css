@@ -25,6 +25,7 @@
   --footer-foreground: #f5f2ec;
   --footer-muted: #aaa5b9;
   --grain-opacity: 0.05;
+  --line-soft: rgb(31 29 38 / 0.12); /* thin, quiet lines for dividers and the grid pattern */
 }
 
 .dark {
@@ -43,6 +44,7 @@
   --footer-foreground: #efebf6;
   --footer-muted: #8e889e;
   --grain-opacity: 0.07;
+  --line-soft: rgb(201 194 218 / 0.14);
 }
 
 @theme inline {
@@ -59,6 +61,7 @@
   --color-footer: var(--footer);
   --color-footer-foreground: var(--footer-foreground);
   --color-footer-muted: var(--footer-muted);
+  --color-line-soft: var(--line-soft);
 
   --font-sans: var(--font-dm-sans);
   --font-display: var(--font-outfit);
@@ -68,6 +71,60 @@
   --shadow-hard-sm: 2px 2px 0 0 var(--shadow-color);
   --shadow-hard: 4px 4px 0 0 var(--shadow-color);
   --shadow-hard-lg: 6px 6px 0 0 var(--shadow-color);
+
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+}
+
+/* Entrance and floating motion. The reduced-motion rule at the end of this file shortens both. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/*
+ * `.reveal`: fades a section in as it scrolls into view, using CSS scroll-driven animation.
+ * Browsers without support, and people who prefer reduced motion, simply see the content.
+ */
+@layer components {
+  /*
+   * `.grid-pattern`: a faint, crisp line grid that fades out from the top centre.
+   * Used as a decorative backdrop instead of blurred glows, which read as muddy in this flat, hard-edged theme.
+   */
+  .grid-pattern {
+    background-image:
+      linear-gradient(to right, var(--line-soft) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--line-soft) 1px, transparent 1px);
+    background-size: 44px 44px;
+    background-position: center top;
+    mask-image: radial-gradient(ellipse 70% 65% at 50% 0%, #000 35%, transparent 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .reveal {
+        animation: rise linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 35%;
+      }
+    }
+  }
 }
 
 /*

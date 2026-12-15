@@ -1,11 +1,19 @@
-/** Shared class names so page width and button styles stay consistent across the site. */
+/**
+ * Shared class names so spacing, type, cards and buttons look the same on every page.
+ * Design language: bold dark outlines and hard offset shadows on cards and buttons; thin soft
+ * lines only for dividers; pastel fills (lavender, lime, pink) for emphasis.
+ */
 export const containerClass = "mx-auto w-full max-w-6xl px-5 sm:px-8";
 
 type ButtonVariant = "primary" | "secondary";
 type ButtonSize = "md" | "sm";
 
+/*
+ * Hover lifts use the `translate` property (Tailwind 4), not `transform`, so they still work on
+ * elements that also run the `.reveal` scroll animation, which animates `transform`.
+ */
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-xl border-2 border-line font-display font-semibold whitespace-nowrap transition-[transform,box-shadow] duration-150 hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5";
+  "inline-flex items-center justify-center gap-2 rounded-xl border-2 border-line font-display font-semibold whitespace-nowrap shadow-hard-sm transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none";
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent text-accent-contrast",
@@ -13,26 +21,56 @@ const variants: Record<ButtonVariant, string> = {
 };
 
 const sizes: Record<ButtonSize, string> = {
-  md: "h-12 px-6 text-base shadow-hard hover:shadow-hard-lg active:shadow-hard-sm",
-  sm: "h-10 px-4 text-sm shadow-hard-sm hover:shadow-hard active:shadow-none",
+  md: "h-12 px-6 text-base",
+  sm: "h-10 px-4 text-sm",
 };
 
-/** Chunky outlined button with a hard offset shadow that presses in when clicked. */
+/** Chunky outlined button with a hard offset shadow that lifts on hover and presses in when clicked. */
 export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize = "md"): string {
   return `${base} ${variants[variant]} ${sizes[size]}`;
 }
 
+/** Bold outlined card. Add `shadow-hard` or `shadow-hard-lg` where it is used, depending on its size. */
+export const cardClass = "rounded-3xl border-2 border-line bg-surface";
+
+/** Hover lift for cards (see the note on `translate` above). */
+export const cardHoverClass =
+  "transition-[translate,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-hard-lg";
+
+/** Rounded, outlined lavender panel that groups a section, used instead of full-width tinted bands. */
+export const panelClass = "rounded-[2rem] border-2 border-line bg-lavender";
+
 /**
- * Faint dot-grid pattern behind lavender header bands. Put it on an empty decorative div
- * inside a `relative isolate` parent.
+ * Pastel fills for icon tiles and previews, so neighbouring items are easy to tell apart.
+ * Pink and lime are toned down in dark mode, where they would otherwise look muddy.
  */
-export const dotGridClass =
-  "absolute inset-0 -z-10 opacity-[0.12] [background-image:radial-gradient(var(--line)_1px,transparent_1.5px)] [background-size:24px_24px]";
+export const tintClasses = ["bg-lavender", "bg-pink/45 dark:bg-pink/15", "bg-accent/40 dark:bg-accent/15"] as const;
 
-/** Lime outlined highlight for the key phrase in a page heading. */
-export const highlightClass =
-  "whitespace-nowrap rounded-xl border-2 border-line bg-accent px-2.5 text-accent-contrast [box-decoration-break:clone]";
-
-/** Small section label shown above section headings. */
+/** Small outlined pill with a lime dot, shown above page and section headings. */
 export const eyebrowClass =
-  "inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted before:size-2 before:rounded-[3px] before:border-2 before:border-line before:bg-accent";
+  "inline-flex items-center gap-2 rounded-full border-2 border-line bg-surface px-3 py-1 text-xs font-semibold text-foreground before:size-1.5 before:rounded-full before:bg-accent";
+
+/**
+ * Highlighter-pen mark behind the key phrase of a heading (lower part of the line only).
+ * In dark mode the words turn lime instead, which reads better on the dark background.
+ * The mark sits at z-index -10, so the heading needs an `isolate` ancestor (PageHeader and the
+ * home hero have one); without it the mark would slip behind the page background.
+ */
+export const highlightClass =
+  "relative whitespace-nowrap after:absolute after:inset-x-[-0.08em] after:bottom-[0.06em] after:top-[0.52em] after:-z-10 after:rounded-md after:bg-accent dark:text-accent dark:after:hidden";
+
+/** Page h1 (inner pages). The home hero uses a larger size of its own. */
+export const pageTitleClass =
+  "text-balance text-[2.5rem] font-bold leading-[1.04] tracking-[-0.04em] sm:text-[3.5rem] lg:text-[4rem]";
+
+export const sectionTitleClass =
+  "text-balance text-[2rem] font-bold leading-[1.08] tracking-[-0.03em] sm:text-[2.75rem]";
+
+export const sectionLeadClass = "mt-4 text-lg leading-relaxed text-muted";
+
+/** Vertical rhythm shared by page sections. */
+export const sectionSpacingClass = "py-24 sm:py-28";
+
+/** Inline text link with a soft underline that turns lime on hover. */
+export const textLinkClass =
+  "inline-flex items-center gap-1.5 font-semibold text-foreground underline decoration-line-soft decoration-2 underline-offset-[6px] transition-colors hover:decoration-accent";

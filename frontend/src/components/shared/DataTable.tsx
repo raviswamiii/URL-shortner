@@ -13,7 +13,7 @@ type DataTableProps = {
 /** Outlined data table that scrolls horizontally on small screens instead of widening the page. */
 export function DataTable({ caption, columns, rows, minWidth = "32rem" }: DataTableProps) {
   return (
-    <div className="overflow-hidden rounded-xl border-2 border-line bg-surface">
+    <div className="overflow-hidden rounded-2xl border-2 border-line bg-surface shadow-hard">
       {/* relative: keeps any absolutely positioned sr-only text inside the scroll area. */}
       <div className="relative overflow-x-auto">
         <table className="w-full text-left text-sm" style={{ minWidth }}>
@@ -29,7 +29,7 @@ export function DataTable({ caption, columns, rows, minWidth = "32rem" }: DataTa
           </thead>
           <tbody className="text-foreground">
             {rows.map((row, rowIndex) => (
-              <tr key={rowIndex} className="border-t-2 border-line/10 align-top first:border-t-0">
+              <tr key={rowIndex} className="border-t border-line-soft align-top first:border-t-0">
                 {row.map((cell, cellIndex) =>
                   cellIndex === 0 ? (
                     <th key={cellIndex} scope="row" className="px-4 py-3 font-medium">

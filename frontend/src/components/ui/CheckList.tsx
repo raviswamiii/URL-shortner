@@ -3,7 +3,7 @@ import { CheckIcon } from "./icons";
 /** Small lime square with a check, used to mark included items. Decorative unless a label is given. */
 export function CheckMark({ label }: { label?: string }) {
   return (
-    <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-md border-2 border-line bg-accent text-accent-contrast">
+    <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-line bg-accent text-accent-contrast">
       <CheckIcon width={14} height={14} strokeWidth={3} />
       {label ? <span className="sr-only">{label}</span> : null}
     </span>

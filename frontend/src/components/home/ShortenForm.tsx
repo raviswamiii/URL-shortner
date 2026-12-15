@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { ArrowRightIcon } from "@/components/ui/icons";
 import { isShortenableUrl } from "@/lib/url";
+import { buttonClass } from "@/components/ui/styles";
 
 type Status = "idle" | "invalid" | "unavailable";
 
@@ -28,7 +29,12 @@ export function ShortenForm() {
       <label htmlFor={inputId} className="mb-2 block text-sm font-semibold">
         Paste a long URL
       </label>
-      <div className="flex flex-col gap-2 rounded-2xl border-2 border-line bg-surface p-2 shadow-hard transition-shadow focus-within:shadow-hard-lg focus-within:outline-2 focus-within:outline-offset-4 focus-within:outline-foreground sm:flex-row">
+      {/* The input has no outline of its own; the lime ring on this wrapper shows keyboard focus. */}
+      <div
+        className={`flex flex-col gap-2 rounded-2xl border-2 bg-surface p-2 shadow-hard transition-[border-color,box-shadow] focus-within:ring-4 focus-within:ring-accent/50 sm:flex-row ${
+          status === "invalid" ? "border-pink" : "border-line"
+        }`}
+      >
         <input
           id={inputId}
           name="url"
@@ -45,10 +51,7 @@ export function ShortenForm() {
           aria-describedby={status === "idle" ? undefined : messageId}
           className="h-12 min-w-0 flex-1 bg-transparent px-3 font-mono text-sm text-foreground outline-none placeholder:text-muted"
         />
-        <button
-          type="submit"
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-line bg-accent px-6 font-display font-semibold text-accent-contrast transition-transform active:translate-y-px"
-        >
+        <button type="submit" className={buttonClass("primary")}>
           Shorten
           <ArrowRightIcon width={18} height={18} />
         </button>
@@ -58,9 +61,7 @@ export function ShortenForm() {
           <span className="inline-flex items-start gap-2">
             <span
               aria-hidden="true"
-              className={`mt-1.5 size-2.5 shrink-0 rounded-[3px] border-2 border-line ${
-                status === "invalid" ? "bg-pink" : "bg-accent"
-              }`}
+              className={`mt-1.5 size-2 shrink-0 rounded-full ${status === "invalid" ? "bg-pink" : "bg-accent"}`}
             />
             {messages[status]}
           </span>

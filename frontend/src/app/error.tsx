@@ -16,19 +16,21 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
   }, [error]);
 
   return (
-    <PageHeader
-      eyebrow="Something went wrong"
-      title="This page didn't load"
-      description="An unexpected error stopped this page from loading. Try again, or go back to the home page."
-    >
-      <div className="flex flex-wrap gap-4">
-        <button type="button" onClick={() => retry()} className={buttonClass("primary")}>
-          Try again
-        </button>
-        <Link href="/" className={buttonClass("secondary")}>
-          Go to the home page
-        </Link>
-      </div>
-    </PageHeader>
+    <div className="pb-24 sm:pb-32">
+      <PageHeader
+        eyebrow="Something went wrong"
+        title="This page didn't load"
+        description="An unexpected error stopped this page from loading. Try again, or go back to the home page."
+      >
+        <div className="flex flex-wrap gap-4">
+          <button type="button" onClick={() => retry()} className={buttonClass("primary")}>
+            Try again
+          </button>
+          <Link href="/" className={buttonClass("secondary")}>
+            Go to the home page
+          </Link>
+        </div>
+      </PageHeader>
+    </div>
   );
 }

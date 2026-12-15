@@ -6,7 +6,7 @@ import { FaqList } from "@/components/shared/FaqList";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { CheckList } from "@/components/ui/CheckList";
-import { containerClass, highlightClass } from "@/components/ui/styles";
+import { containerClass, highlightClass, textLinkClass } from "@/components/ui/styles";
 import { createPageMetadata } from "@/lib/metadata";
 
 export const metadata = createPageMetadata({
@@ -41,7 +41,7 @@ export default function ContactPage() {
           </div>
 
           <aside aria-labelledby="before-title" className="space-y-6 self-start">
-            <div className="rounded-2xl border-2 border-line bg-lavender p-6 sm:p-7">
+            <div className="rounded-3xl border-2 border-line bg-lavender p-6 shadow-hard sm:p-7">
               <h2 id="before-title" className="text-lg font-bold">
                 Before you write
               </h2>
@@ -49,7 +49,7 @@ export default function ContactPage() {
             </div>
             <p className="text-sm leading-relaxed text-muted">
               Your question might already be answered in the{" "}
-              <a href="#faq" className="font-semibold text-foreground underline underline-offset-4">
+              <a href="#faq" className={textLinkClass}>
                 common questions
               </a>{" "}
               below.
@@ -58,11 +58,11 @@ export default function ContactPage() {
         </div>
       </section>
 
-      <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20 border-t-2 border-line py-20 sm:py-24">
+      <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20 border-t border-line-soft py-24 sm:py-28">
         <div className={`${containerClass} grid gap-12 lg:grid-cols-[0.8fr_1.2fr]`}>
           <div>
             <SectionHeading id="faq-title" eyebrow="FAQ" title="Common questions" />
-            <Link href="/faq" className="mt-6 inline-block font-semibold underline underline-offset-4">
+            <Link href="/faq" className={`mt-6 ${textLinkClass}`}>
               See all questions
             </Link>
           </div>

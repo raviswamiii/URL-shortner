@@ -48,7 +48,7 @@
 │   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page,
 │   │                       not-found.tsx, error.tsx, opengraph-image.tsx, sitemap.ts, robots.ts
 │   ├── src/components/
-│   │   ├── layout/         Navbar, MainNav, MobileMenu, SettingsMenu, Footer
+│   │   ├── layout/         Navbar, MainNav, MobileMenu, Footer
 │   │   ├── shared/         Used by several pages: PageHeader, SectionHeading, InPageNav, CallToAction, FaqList,
 │   │   │                   IconCardGrid, StepList, DnsRecordTable, DocLayout, DataTable
 │   │   ├── forms/          useValidatedForm hook and accessible field components (TextField, SelectField, ...)
@@ -58,7 +58,7 @@
 │   │   ├── features/       Features page: FeatureGroup and its example panels
 │   │   ├── plans/          Plans page: PlanCards, PlanComparison
 │   │   ├── contact/        ContactForm
-│   │   ├── theme/          Theme state helpers and the Light/Dark toggle
+│   │   ├── theme/          Theme state helpers and ThemeToggle (sun/moon navbar button)
 │   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, Code (InlineCode, CodeBlock), styles.ts
 │   ├── src/content/        Copy shared between pages: faqs.ts (grouped FAQ), plans.ts (placeholder prices)
 │   ├── src/config/

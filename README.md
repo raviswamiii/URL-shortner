@@ -25,7 +25,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. Switch between light and dark themes from the Settings (gear) button in the navbar.
+Open http://localhost:3000. Switch between light and dark themes with the sun/moon button in the navbar.
 
 ### Configuration
 

@@ -3,8 +3,8 @@ import { loginHref, registerHref } from "@/config/navigation";
 import { Logo } from "@/components/ui/Logo";
 import { buttonClass, containerClass } from "@/components/ui/styles";
 import { MainNav } from "./MainNav";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { MobileMenu } from "./MobileMenu";
-import { SettingsMenu } from "./SettingsMenu";
 
 export function Navbar() {
   return (
@@ -19,7 +19,7 @@ export function Navbar() {
         </div>
 
         <div className="flex items-center gap-3">
-          <SettingsMenu />
+          <ThemeToggle />
           {/* Wrapper controls visibility so it never conflicts with the button's own display class. */}
           <div className="hidden items-center gap-3 sm:flex">
             <Link

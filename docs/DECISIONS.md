@@ -216,7 +216,7 @@ Option 1:
 
 **Reasoning:**
 
-- The owner wants light as the default, with a theme switch inside a Settings menu, so the system preference alone (Option 2) is not enough.
+- The owner wants light as the default, with a manual theme switch, so the system preference alone (Option 2) is not enough. The switch was first a Settings menu. On 2026-12-15 the owner replaced it with a single sun/moon toggle button in the navbar.
 - The switch is about 30 lines of code, so a dependency (Option 3) is not justified.
 - Keeping every color in tokens guarantees the two themes stay consistent.
 

@@ -17,7 +17,7 @@ Record only functionality that has actually been implemented and verified.
 - Next.js 16.5.1 + TypeScript frontend in `frontend/` (ADR-002) with Tailwind CSS 4 (ADR-003).
 - Application named SHRTO9, defined once in `frontend/src/config/site.ts` (ADR-004).
 
-**Design system (2026-12-15):** "Mature Pastel Neo-Brutalism" look, with a light default and a dark theme switched from the Settings menu (ADR-005).
+**Design system (2026-12-15):** "Mature Pastel Neo-Brutalism" look, with a light default and a dark theme. The navbar has a sun/moon button that switches between them (ADR-005). It replaced the earlier Settings (gear) menu at the owner's request.
 
 **Phase 1: public website (2026-12-15).** Pages:
 - **Home:** hero with the URL form, features, analytics showcase, custom domain, FAQ, and a call to action.

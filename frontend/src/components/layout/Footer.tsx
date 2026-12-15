@@ -56,6 +56,7 @@ export async function Footer() {
           <p>
             © {year} {siteConfig.name}. All rights reserved.
           </p>
+          {/* No element has id="top", so browsers scroll to the top of the page (HTML spec). */}
           <a
             href="#top"
             className="inline-flex items-center gap-1.5 font-medium transition-colors hover:text-footer-foreground"

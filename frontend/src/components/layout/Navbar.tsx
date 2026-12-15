@@ -9,7 +9,6 @@ import { MobileMenu } from "./MobileMenu";
 export function Navbar() {
   return (
     <header
-      id="top"
       className="sticky top-0 z-40 border-b-2 border-line bg-background/90 backdrop-blur-md"
     >
       <div className={`${containerClass} flex h-[4.25rem] items-center justify-between gap-4`}>

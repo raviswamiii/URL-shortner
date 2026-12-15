@@ -1,39 +1,38 @@
 # Project Architecture
 
-> **Implementation status (2026-12-15):** The frontend in `frontend/` has the Home, Features, Plans, About us and Contact us pages, a shared navbar and footer, and light/dark theming (ADR-005). The pages are presentational only: no links are shortened or stored. No backend or database exists. Sections are marked **Not yet decided** until the relevant decision is approved and recorded in DECISIONS.md.
+> **Implementation status (2026-12-15):** Phase 1 (public website) is built in `frontend/`. The site has 14 pages plus 404 and error pages, a shared navbar and footer, light/dark theming (ADR-005), and SEO and social-sharing metadata. Forms validate in the browser but nothing is sent or stored: the FastAPI backend and PostgreSQL database (ADR-006) are approved but not built yet.
 
 ## 1. Project Overview
 
 **Project Name:** SHRTO9 (ADR-004). In code, the name comes from `frontend/src/config/site.ts`. The repository folder is still named "URL Shortner".
 
-**Project Type:** URL shortening service (inferred from the project name; scope not yet approved).
+**Project Type:** URL shortening service with link management, click analytics, branded domains, QR codes and a public API.
 
-**Purpose:** Not yet defined. Proposed purpose is in DEVELOPMENT_PLAN.md, pending approval.
+**Purpose:** Turn long URLs into short links that are easy to share, customise and measure (from the owner's project document).
 
-**Target Users:** Not yet defined.
+**Target Users:** People and teams who share links, such as marketers, creators and small businesses, and developers who use the API.
 
 ## 2. Technology Stack
 
-Frontend technology is selected (ADR-002). All other layers are undecided.
-
-| Layer | Technology | Version |
-|---|---|---|
-| Frontend | Next.js (App Router, Turbopack) + React | Next.js 16.5.1, React 19.3.1 |
-| Frontend language | TypeScript (`strict: true`) | ^5 |
-| Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 |
-| Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme, Tailwind utilities only (ADR-005) | Tailwind 4.3.5 |
-| Package manager | npm | 11.13.0 (Node.js 24.16.0 used for setup) |
-| Backend | Not yet decided | — |
-| Backend language | Not yet decided | — |
-| Database | Not yet decided | — |
-| Authentication | Not yet decided (may not be required) | — |
-| Caching | Not yet decided (may not be required) | — |
-| Deployment | Not yet decided | — |
-| Testing | Not yet decided | — |
+| Layer | Technology | Version | Status |
+|---|---|---|---|
+| Frontend | Next.js (App Router, Turbopack) + React | Next.js 16.5.1, React 19.3.1 | Implemented (ADR-002) |
+| Frontend language | TypeScript (`strict: true`) | ^5 | Implemented |
+| Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 | Implemented |
+| Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme (ADR-005) | Tailwind 4.3.5 | Implemented |
+| Package manager | npm | 11.13.0 (Node.js 24.16.0) | Implemented |
+| Backend | FastAPI (Python) | — | Approved, not built (ADR-006) |
+| Database | PostgreSQL | — | Approved, not built (ADR-006) |
+| Cache | Redis, only when needed | — | Approved, not built (ADR-006) |
+| Authentication | Accounts from Phase 3 | — | Not built; `/login` and `/register` are UI only |
+| Deployment | Not yet decided | — | — |
+| Testing | Not yet decided | — | — |
 
 ## 3. High-Level Architecture
 
-Not yet designed.
+**Planned (ADR-006):** the Next.js website and third-party clients call a FastAPI REST API, which stores links and clicks in PostgreSQL. Short links redirect through the backend. Redis is added only if measurements show it is needed.
+
+**Implemented:** only the Next.js website, which is fully static. It makes no API calls.
 
 ## 4. Actual Folder Structure
 
@@ -45,21 +44,27 @@ Not yet designed.
 ├── .gitignore
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
-│   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page (features/, plans/, about/, contact/)
+│   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL
+│   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page,
+│   │                       not-found.tsx, error.tsx, opengraph-image.tsx, sitemap.ts, robots.ts
 │   ├── src/components/
 │   │   ├── layout/         Navbar, MainNav, MobileMenu, SettingsMenu, Footer
-│   │   ├── shared/         Building blocks used by several pages (PageHeader, SectionHeading, InPageNav, CallToAction, FaqList, IconCardGrid, StepList, DnsRecordTable)
-│   │   ├── home/           Home page sections (Hero, HeroPreview, ShortenForm, Features, AnalyticsShowcase, CustomDomain, Faq)
+│   │   ├── shared/         Used by several pages: PageHeader, SectionHeading, InPageNav, CallToAction, FaqList,
+│   │   │                   IconCardGrid, StepList, DnsRecordTable, DocLayout, DataTable
+│   │   ├── forms/          useValidatedForm hook and accessible field components (TextField, SelectField, ...)
+│   │   ├── auth/           AuthShell, LoginForm, RegisterForm (UI only until Phase 3)
+│   │   ├── legal/          LegalPage: shared layout for the four policies
+│   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
 │   │   ├── plans/          Plans page: PlanCards, PlanComparison
-│   │   ├── contact/        Contact page: ContactForm (client-side validation only)
+│   │   ├── contact/        ContactForm
 │   │   ├── theme/          Theme state helpers and the Light/Dark toggle
-│   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, class helpers (styles.ts)
-│   ├── src/content/        Copy shared between pages: faqs.ts, plans.ts (placeholder prices and limits)
+│   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, Code (InlineCode, CodeBlock), styles.ts
+│   ├── src/content/        Copy shared between pages: faqs.ts (grouped FAQ), plans.ts (placeholder prices)
 │   ├── src/config/
-│   │   ├── site.ts         Global site configuration (application name and description)
-│   │   └── navigation.ts   Navbar and footer links
-│   ├── src/lib/url.ts      URL validation helper
+│   │   ├── site.ts         Site name, description and public URL (from NEXT_PUBLIC_SITE_URL)
+│   │   └── navigation.ts   Navbar, footer, legal and auth links
+│   ├── src/lib/            url.ts and email.ts validation helpers; metadata.ts (createPageMetadata)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
@@ -67,104 +72,113 @@ Not yet designed.
 │   └── package.json        Frontend scripts and dependencies
 └── docs/
     ├── ARCHITECTURE.md     System architecture (this file)
-    ├── DEVELOPMENT_PLAN.md Roadmap and milestones
+    ├── DEVELOPMENT_PLAN.md 11-phase roadmap and milestones
     ├── PROJECT_STATUS.md   Current progress and handoff notes
     ├── DECISIONS.md        Architectural decision records
     ├── AI_WORKFLOW.md      Step-by-step AI development workflow
-    └── technology/         Technology-independent engineering guidelines
-        ├── FRONTEND.md
-        ├── BACKEND.md
-        ├── DATABASE.md
-        ├── LANGUAGE.md
-        └── TESTING.md
+    └── technology/         Engineering guidelines per area (FRONTEND, BACKEND, DATABASE, LANGUAGE, TESTING)
 ```
 
 No backend or test directories exist yet.
 
 ## 5. Frontend Architecture
 
-**Implemented:**
-- **Routes:** Next.js App Router under `frontend/src/app/`. All are statically prerendered.
-  - `/` (home), `/features`, `/plans`, `/about` and `/contact` are built. Each non-home page sets its own `metadata` title and description.
-  - The footer also links to `/privacy` and `/terms`. These pages are not built and return 404.
-- **Page structure:** every non-home page is `PageHeader` (the page's only h1, optionally with an `InPageNav` of jump links), then its sections, then `CallToAction`.
-  - **Features:** three `FeatureGroup` sections (Create, Track, Manage), each with an example panel.
-  - **Plans:** `PlanCards` and `PlanComparison`, both driven by `src/content/plans.ts`.
-  - **About us:** why the product exists, and three principles shown with `IconCardGrid`.
-  - **Contact us:** `ContactForm`, a "Before you write" tips card, and the full FAQ (`generalFaqs` + `moreFaqs`).
-    - The form validates name, email (`src/lib/email.ts`) and message length on submit, and moves focus to the first invalid field.
-    - With no backend, a valid form shows a message that nothing was sent.
-  - **Shared content:** FAQ copy lives in `src/content/faqs.ts`, so the home page and Contact us show the same answers.
-- **Navigation** (`src/config/navigation.ts`):
-  - The navbar shows the Product links (Features, Plans) and the Company links (About us, Contact us).
-  - The footer groups them as Product, Company and Legal.
-- **Root layout** (`layout.tsx`) renders, in order:
-  - a skip link;
-  - the sticky `Navbar` (logo, main nav, Settings menu, "Shorten a link" button, mobile menu);
-  - `<main>`;
-  - the `Footer` (link groups, copyright year, back-to-top link).
-- **Home page** (`page.tsx`) composes the sections in `src/components/home/`. Hero (with the URL form and a preview card), Features, AnalyticsShowcase, CustomDomain, Faq and CallToAction.
-  - The analytics numbers and table rows are hard-coded examples and are labelled "Example data for illustration."
-- **URL form** (`ShortenForm`, client component): validates input with `isShortenableUrl` from `src/lib/url.ts`, which accepts only absolute http(s) URLs with a dotted hostname.
-  - A valid URL shows a message that shortening is not live yet.
-  - There is no API call.
-- **Theming (ADR-005):**
-  - Design tokens are CSS variables in `globals.css`: `:root` holds the light values and `.dark` the dark values. `@theme inline` exposes them as Tailwind utilities (`bg-surface`, `border-line`, `shadow-hard`, etc.).
-  - The `dark` variant is class-based.
-  - `src/components/theme/theme.ts` holds the default theme (light), the inline init script that prevents a flash of the wrong theme, and the read/subscribe/set helpers.
-  - `ThemeToggle`, inside `SettingsMenu`, uses `useSyncExternalStore`. The choice persists in `localStorage["theme"]`.
-- **Fonts:** Outfit (display), DM Sans (body), DM Mono (URLs/data) via `next/font/google`.
-- **Shared styling:** helpers in `src/components/ui/styles.ts`. Icons are inline SVG components in `src/components/ui/icons.tsx`, with no icon dependency.
+**Routes** (all statically prerendered):
+
+| Route | Page |
+|---|---|
+| `/` | Home |
+| `/features` | Features: Create, Track, Manage and API groups |
+| `/how-it-works` | Four-step journey, what happens on a click, what is recorded |
+| `/plans` | Plan cards and comparison (placeholder prices) |
+| `/api-docs` | API documentation, marked as a preview |
+| `/about`, `/contact` | About us; contact form, tips and a short FAQ |
+| `/faq` | All questions, grouped by topic |
+| `/privacy`, `/terms`, `/cookies`, `/acceptable-use` | Legal policies, marked as drafts |
+| `/login`, `/register` | Auth forms, UI only, `noindex` |
+| `/sitemap.xml`, `/robots.txt`, `/opengraph-image` | SEO files generated by Next.js |
+| any other path | `not-found.tsx` (HTTP 404) |
+
+**Page structure:**
+- Every non-home page starts with `PageHeader`, which holds the page's only h1, and usually ends with `CallToAction`.
+- Long documents (FAQ, API docs, legal pages) use `DocLayout`: a sticky "On this page" list beside the sections.
+- Legal pages go through `LegalPage`, which adds the "Last updated" date and the draft notice.
+- Tables use `DataTable`, which scrolls sideways on small screens instead of widening the page.
+
+**Forms:**
+- Contact, Log in and Sign up use `useValidatedForm` and the field components in `components/forms/`.
+- On submit, the hook validates the fields, shows each error under its field with `aria-invalid` and `aria-describedby`, and moves focus to the first invalid field.
+- A valid form shows a `role="status"` message saying that nothing was sent, because there is no backend yet.
+- The home URL form (`ShortenForm`) validates with `isShortenableUrl` from `src/lib/url.ts`.
+
+**Navigation** (`src/config/navigation.ts`):
+- **Navbar:** Features, How it works, Plans, API docs, About us and Contact us, plus Log in and Sign up.
+- **Breakpoint:** the full nav shows from `xl` (1280px). Below that, the mobile menu holds the links.
+- **Footer:** groups the links as Product, Company (with FAQ) and Legal.
+
+**SEO and sharing:**
+- The root layout sets `metadataBase` from `siteConfig.url`, the default and template titles, Open Graph and Twitter tags.
+- Every page builds its metadata with `createPageMetadata` (`src/lib/metadata.ts`), which provides:
+  - title and description;
+  - canonical URL;
+  - Open Graph and Twitter tags;
+  - the generated sharing image.
+- The helper is needed because Next.js merges metadata shallowly: a page's `openGraph` replaces the layout's whole object.
+- `sitemap.ts` lists the home page and every footer link, and leaves out the auth pages. `robots.ts` allows all crawlers and points to the sitemap.
+- `siteConfig.url` reads `NEXT_PUBLIC_SITE_URL` and defaults to `http://localhost:3000`. Set the variable in production so canonical and sitemap URLs are correct.
+
+**Theming (ADR-005):**
+- Design tokens are CSS variables in `globals.css` (`:root` for light, `.dark` for dark), exposed to Tailwind through `@theme inline`.
+- The `dark` variant is class-based. The theme choice persists in `localStorage["theme"]` and is applied by an inline script before first paint.
+
+**Other:**
+- **Fonts:** Outfit (display), DM Sans (body) and DM Mono (URLs, data and code), loaded with `next/font/google`.
+- **Icons:** inline SVG components in `src/components/ui/icons.tsx`; there is no icon dependency.
 - **Footer year:** Cache Components forbids `new Date()` during prerender, so `Footer` reads the year through a `"use cache"` function with `cacheLife("max")`.
-- **Navigation links:** defined once in `src/config/navigation.ts`.
-- **Site name and description:** come from `siteConfig` in `src/config/site.ts`. The root layout uses it for metadata: default title "SHRTO9", title template `%s | SHRTO9` for child pages, description and `application-name`.
-- **`next.config.ts`:** enables `cacheComponents` and `partialPrefetching` and runs `@tailwindcss/turbopack` on `*.css` files.
+- **Error page:** `error.tsx` receives `{ error, retry }` (this Next.js version's prop names) and offers "Try again".
 - **Import alias:** `@/*` points to `frontend/src/*`.
 
-**Not yet decided:** global state management, API communication, data fetching.
-
-Note: this Next.js version ships its own docs in `frontend/node_modules/next/dist/docs/`. Check them before writing Next.js code, because APIs may differ from older versions.
+Note: this Next.js version ships its own docs in `frontend/node_modules/next/dist/docs/`. Check them before writing Next.js code.
 
 ## 6. Backend Architecture
 
-Not yet decided.
+Approved: FastAPI (ADR-006). Not built. The planned endpoints are previewed on `/api-docs`.
 
 ## 7. Database Architecture
 
-Not yet decided.
+Approved: PostgreSQL (ADR-006). Not built; no schema yet.
 
 ## 8. Authentication and Security
 
-Not yet decided. Whether user accounts are required is an open question (see DEVELOPMENT_PLAN.md).
+Accounts are planned for Phase 3. Today `/login` and `/register` validate input in the browser only and send nothing. No secrets are used by the frontend; `NEXT_PUBLIC_SITE_URL` is public configuration.
 
 ## 9. Data Flow
 
-Not yet designed.
+None yet: the website is static and calls no API.
 
 ## 10. External Integrations
 
-None.
+Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 
 ## 11. Architectural Constraints
 
 - All work follows AGENTS.md.
-- Technology must not be assumed; it must be selected and recorded in DECISIONS.md before implementation.
+- Technology must be recorded in DECISIONS.md before implementation.
+- Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
 
+2026-12-15: Phase 1 public website completed (new pages, forms, legal pages, SEO). Backend stack recorded (ADR-006).
+
 2026-12-15: Domain and Resources pages replaced by About us and Contact us, at the project owner's request.
 
-2026-12-15: Features, Plans, Domain and Resources pages added; shared page building blocks in `components/shared/`; shared copy in `src/content/`.
+2026-12-15: Features, Plans, Domain and Resources pages added; shared building blocks and content files.
 
 2026-12-15: Home page, navbar, footer and light/dark theming added (ADR-005).
 
-2026-12-14: Application named SHRTO9; global site config added (ADR-004).
+2026-12-14: App named SHRTO9 (ADR-004); Tailwind CSS (ADR-003); Next.js + TypeScript scaffold (ADR-002).
 
-2026-12-14: Tailwind CSS added to the frontend (ADR-003).
-
-2026-12-14: Basic Next.js + TypeScript frontend scaffold added in `frontend/` (ADR-002).
-
-2026-12-14: Initialized during the documentation audit. Recorded the actual (documentation-only) folder structure.
+2026-12-14: Initialized during the documentation audit.
 
 IMPORTANT:
 Only document architecture that actually exists or has been formally approved. Clearly distinguish planned architecture from implemented architecture.

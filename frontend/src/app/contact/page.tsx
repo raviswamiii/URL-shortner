@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { generalFaqs, moreFaqs } from "@/content/faqs";
+import Link from "next/link";
+import { generalFaqs } from "@/content/faqs";
 import { ContactForm } from "@/components/contact/ContactForm";
 import { CallToAction } from "@/components/shared/CallToAction";
 import { FaqList } from "@/components/shared/FaqList";
@@ -7,11 +7,13 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { CheckList } from "@/components/ui/CheckList";
 import { containerClass, highlightClass } from "@/components/ui/styles";
+import { createPageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata = createPageMetadata({
   title: "Contact us",
   description: "Ask about plans, branded domains or a link that isn't working, or report a harmful short link.",
-};
+  path: "/contact",
+});
 
 const beforeYouWrite = [
   "Include the short link you are asking about, if there is one.",
@@ -58,8 +60,13 @@ export default function ContactPage() {
 
       <section id="faq" aria-labelledby="faq-title" className="scroll-mt-20 border-t-2 border-line py-20 sm:py-24">
         <div className={`${containerClass} grid gap-12 lg:grid-cols-[0.8fr_1.2fr]`}>
-          <SectionHeading id="faq-title" eyebrow="FAQ" title="Common questions" />
-          <FaqList items={[...generalFaqs, ...moreFaqs]} />
+          <div>
+            <SectionHeading id="faq-title" eyebrow="FAQ" title="Common questions" />
+            <Link href="/faq" className="mt-6 inline-block font-semibold underline underline-offset-4">
+              See all questions
+            </Link>
+          </div>
+          <FaqList items={generalFaqs} />
         </div>
       </section>
 

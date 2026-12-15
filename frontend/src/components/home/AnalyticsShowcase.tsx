@@ -2,7 +2,7 @@ import { CheckList } from "@/components/ui/CheckList";
 import { StatusPill, type StatusTone } from "@/components/ui/StatusPill";
 import { containerClass, eyebrowClass } from "@/components/ui/styles";
 
-type LinkStatus = "Active" | "Paused" | "Expired";
+type LinkStatus = "Active" | "Expired";
 
 type SampleLink = {
   slug: string;
@@ -15,7 +15,6 @@ type SampleLink = {
 
 const statusTones: Record<LinkStatus, StatusTone> = {
   Active: "positive",
-  Paused: "neutral",
   Expired: "attention",
 };
 
@@ -24,14 +23,15 @@ const sampleLinks: SampleLink[] = [
   { slug: "/launch", destination: "yourstore.example.com/collections/autumn", clicks: 8214, change: 12, status: "Active" },
   { slug: "/spring-menu", destination: "cafe.example.com/menu/spring", clicks: 3902, change: 4, status: "Active" },
   { slug: "/podcast-42", destination: "podcast.example.com/episodes/42", clicks: 2118, change: 22, status: "Active" },
-  { slug: "/hiring", destination: "careers.example.com/open-roles", clicks: 1377, change: -3, status: "Paused" },
+  { slug: "/hiring", destination: "careers.example.com/open-roles", clicks: 1377, change: -3, status: "Active" },
   { slug: "/webinar-0412", destination: "events.example.com/webinars/0412", clicks: 642, change: null, status: "Expired" },
 ];
 
 const highlights = [
   "Clicks and unique visitors for every link",
   "Trends by day, week and month",
-  "Referrers, countries and devices at a glance",
+  "Referrers, locations, languages and devices",
+  "The days and times people click most",
 ];
 
 function formatChange(change: number | null): string {

@@ -9,7 +9,7 @@ export function MainNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Main" className="hidden lg:block">
+    <nav aria-label="Main" className="hidden xl:block">
       <ul className="flex items-center gap-1">
         {mainNav.map((link) => {
           const isActive = pathname === link.href;

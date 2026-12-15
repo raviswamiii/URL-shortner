@@ -2,9 +2,9 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 1: Discovery and Foundation (marketing site UI done)
+**Current Phase:** Phase 1: Public website and marketing pages (built; awaiting owner review)
 
-**Overall Status:** The Home, Features, Plans, About us and Contact us pages exist. No URL-shortening functionality is implemented (no backend).
+**Overall Status:** All Phase 1 pages from the owner's project document are built and verified. No URL-shortening functionality exists yet. The FastAPI backend and PostgreSQL database (ADR-006) start in Phase 2.
 
 **Last Updated:** 2026-12-15
 
@@ -12,103 +12,96 @@
 
 Record only functionality that has actually been implemented and verified.
 
-- Engineering constitution and documentation system (AGENTS.md, CLAUDE.md, docs/). Verified: read in full during the initial audit.
-- Git repository initialized (one commit on `main`).
-- Basic Next.js 16.5.1 + TypeScript frontend scaffold in `frontend/` (ADR-002). Verified: lint, type check and production build pass; production server returned HTTP 200 for `/`.
-- Application named SHRTO9 with a global site config in `frontend/src/config/site.ts` (ADR-004). Root layout metadata uses it. Verified: lint, type check and build pass; served page has `<title>SHRTO9</title>`, description and application-name meta tags.
-- Tailwind CSS 4.3.5 added to the frontend (ADR-003). Verified: lint, type check and build pass; built CSS contains Tailwind's layers and Preflight; `/` returns HTTP 200.
+**Foundation (2026-12-14):**
+- Engineering constitution and documentation system (AGENTS.md, CLAUDE.md, docs/).
+- Next.js 16.5.1 + TypeScript frontend in `frontend/` (ADR-002) with Tailwind CSS 4 (ADR-003).
+- Application named SHRTO9, defined once in `frontend/src/config/site.ts` (ADR-004).
 
-- Home page, navbar, footer and light/dark theming in the "Mature Pastel Neo-Brutalism" style (ADR-005). Light is the default theme.
-  - **Navbar:** Features, Plans, About us and Contact us links; a Settings menu holding the Light/Dark toggle; a mobile menu.
-  - **Home sections:** Hero with URL form and preview card, Features, Analytics showcase, Custom domain, FAQ, Call to action.
-  - **Footer:** link groups, copyright year, back-to-top link.
-  - **Verified:**
-    - lint, `tsc --noEmit` and the production build pass.
-    - Browser checks at 1280px: the light default and the dark switch both look consistent.
-    - The URL form shows the invalid-URL and "shortening isn't live yet" messages.
-    - Browser checks at 390px: the mobile menu opens with all links, there is no horizontal overflow, and the theme choice persists after reload.
+**Design system (2026-12-15):** "Mature Pastel Neo-Brutalism" look, with a light default and a dark theme switched from the Settings menu (ADR-005).
 
-- Navbar pages built in the same style. Home sections now reuse shared building blocks (`components/shared/`, `src/content/`).
-  - **Features:** Create, Track and Manage groups, each with an example panel.
-  - **Plans:** three plan cards and a comparison table.
-  - **About us:** why SHRTO9 exists, and three principles.
-  - **Contact us:** a contact form (name, email, topic, message), a "Before you write" tips card, and a full FAQ with 8 questions.
-  - The Domain and Resources pages were built first, then replaced by About us and Contact us at the owner's request.
-  - **Verified for About us and Contact us:**
-    - lint, build and `tsc --noEmit` pass; `/about` and `/contact` return HTTP 200, and `/domain` and `/resources` return 404.
-    - An empty submit shows three errors and focuses Name. An invalid email focuses Email. A valid form shows "sending isn't live yet".
-    - At 390px none of the 5 pages has horizontal overflow. The dark-mode error states were checked.
-  - **Verified:**
-    - lint, `tsc --noEmit` and the production build pass; all 5 routes are static and return HTTP 200.
-    - Browser checks at 1280px: full-page screenshots of every page in light mode, and of Plans in dark mode.
-    - The navbar highlights the current page.
-    - At 390px no page has horizontal overflow. A Plans table overflow was found and fixed.
-    - The browser console shows no errors.
+**Phase 1: public website (2026-12-15).** Pages:
+- **Home:** hero with the URL form, features, analytics showcase, custom domain, FAQ, and a call to action.
+- **Features:** Create, Track, Manage and API groups.
+  - The analytics copy covers clicks over time, popular times, referrers, location, language, device type, OS and browser.
+  - Expiry options are listed: never, 90 days or a custom date.
+- **How it works:** four steps, what happens when someone clicks, and what is recorded.
+- **Plans:** placeholder prices. "Team members" was replaced with "API access".
+- **API docs:** marked as a preview. Covers authentication, endpoints, create-link and statistics examples, the link object, errors and rate limits.
+- **About us** and **Contact us:** the contact page has a form, tips, a short FAQ and a link to the full FAQ.
+- **FAQ:** 15 questions in 5 groups.
+- **Legal:** Privacy policy, Terms and conditions, Cookie policy and Acceptable use policy, each marked as a draft.
+- **Log in** and **Sign up:** UI only, `noindex`.
+- **Error pages:** a designed 404 page and an error page with "Try again".
 
-The URL form and the contact form validate input but do not shorten or send anything: there is no backend yet. Every "Start with …" plan button and every "Shorten a link" button goes to the home page URL form.
+Site-wide:
+- **Navbar:** six links plus Log in and Sign up. The full nav shows from 1280px; below that, the mobile menu holds the links.
+- **Footer:** Product, Company and Legal groups.
+- **SEO:** canonical URLs, Open Graph and Twitter tags on every page, a generated 1200×630 sharing image, `sitemap.xml` and `robots.txt`. The site URL comes from `NEXT_PUBLIC_SITE_URL`.
+- **Forms:** a shared validation hook and accessible field components, used by Contact, Log in and Sign up.
+
+**Verified (2026-12-15):**
+- **Checks:** `npm run lint`, `npx tsc --noEmit` and `npm run build` pass. The build has 20 static routes.
+- **HTTP status:** with `next start`, every page returns 200 and an unknown path returns 404. `/sitemap.xml` (12 URLs), `/robots.txt` and `/opengraph-image` (PNG) are served.
+- **Metadata:** every page has a canonical URL, `og:image` and `twitter:image`. `/login` has `noindex`.
+- **Screenshots** (Playwright): Features and API docs (light, 1280px); Privacy (light); FAQ (dark); How it works (dark, mobile); 404 and the mobile menu (dark, 1024px).
+- **390px:** none of the 14 pages or the 404 page scrolls sideways. Wide tables and code scroll inside their own boxes.
+- **Sign up:** an empty submit shows 4 errors and focuses Name. A bad email focuses Email. A valid form shows "Creating accounts isn't available yet. Nothing was saved."
+- **Log in:** an empty submit shows 2 errors and focuses Email. A valid form shows "Signing in isn't available yet. Nothing was sent."
+- **Contact:** an empty submit shows 3 errors and focuses Name. A valid form shows the "isn't live yet" message.
+- **Console:** no errors except the expected 404 for the test URL.
 
 ## 3. Work In Progress
 
-- Nothing in progress. Waiting for the project owner's next instruction.
+- Nothing in progress. Waiting for the project owner's review of Phase 1.
 
 ## 4. Pending Work
 
-1. Project owner decides the next step. Open questions are in DEVELOPMENT_PLAN.md §1.
-2. Backend technology and database not yet chosen. Shortening, redirects and real analytics depend on them.
-3. Footer pages `/privacy` and `/terms` are linked but not built. They need real legal text from the project owner.
-4. Plan prices and limits in `frontend/src/content/plans.ts` are placeholders. The project owner must confirm them before launch.
-5. Testing tools not yet chosen; no automated tests exist.
-6. `frontend/README.md` is still the create-next-app default. The site has no custom favicon or social preview image.
+1. Owner review: draft legal text, placeholder plan prices, and API details on `/api-docs`.
+2. Phase 2 (core shortener with FastAPI and PostgreSQL) when the owner says to start.
+3. Testing tools not yet chosen; no automated tests exist.
+4. `frontend/README.md` is still the create-next-app default. No custom favicon yet.
 
 ## 5. Known Issues and Bugs
 
-- The `/privacy` and `/terms` footer links return 404 until those pages exist.
-- Analytics figures, tables and link settings on the Home and Features pages are hard-coded examples, labelled "Example data for illustration."
+- Forms (shorten, contact, log in, sign up) validate but send nothing: there is no backend.
+- The API base URL on `/api-docs` is a placeholder (`https://api.example.com/v1`).
+- Legal pages are drafts and need legal review before launch.
+- Analytics figures and tables on the Home and Features pages are examples, labelled "Example data for illustration."
 - `npm install` printed `ERESOLVE overriding peer dependency` warnings. Install and build succeeded, and `npm audit` reported 0 vulnerabilities.
 
 ## 6. Important Technical Context
 
 - Frontend: Next.js 16.5.1, React 19.3.1, TypeScript 5 (strict), ESLint 10, Tailwind CSS 4.3.5, App Router, `src/` directory, npm.
-- Tailwind runs through the `@tailwindcss/turbopack` loader in `next.config.ts`, not PostCSS. There is no `postcss.config.mjs`. Plain CSS in `globals.css` must be inside `@layer base` or `@layer components`, otherwise it overrides Tailwind utilities.
-- This Next.js version may differ from older Next.js knowledge. Read `frontend/node_modules/next/dist/docs/` before writing Next.js code (as `frontend/AGENTS.md` says).
+- Tailwind runs through the `@tailwindcss/turbopack` loader in `next.config.ts`, not PostCSS. Plain CSS in `globals.css` must be inside `@layer base` or `@layer components`.
+- This Next.js version may differ from older Next.js knowledge. Read `frontend/node_modules/next/dist/docs/` before writing Next.js code. Examples: `error.tsx` receives `retry`, not `reset`, and metadata objects merge shallowly. That is why every page uses `createPageMetadata`.
+- `next.config.ts` enables `cacheComponents`, so `new Date()` cannot run during prerender. See `Footer.tsx`.
 - `frontend/AGENTS.md` is generated by Next.js and re-added by `next dev`. Keep it.
-- `next.config.ts` enables `cacheComponents` and `partialPrefetching` (template defaults).
-- No backend or database. Do not assume one.
-- Root `.gitignore` ignores `.env`, `node_modules` and `.claude/*.local.json` only. Other `.claude/` files, including agent log files, are tracked by git. `frontend/.gitignore` also ignores `.next/`, `.env*` and build output.
-- GEMINI.md was in the planned structure but is not in the repository. Add it only if Gemini will be used.
-- Application name: SHRTO9. In code, always use `siteConfig.name` from `@/config/site`; never hard-code it. The repository folder is still named "URL Shortner".
+- Root `.gitignore` ignores `.env`, `node_modules` and `.claude/*.local.json` only. Other `.claude/` files, including agent log files, are tracked by git. `frontend/.gitignore` ignores `.env*` except `.env.example`.
+- Application name: always use `siteConfig.name` from `@/config/site`; never hard-code it.
 
 ## 7. Recent Changes
 
 | Date | Change | Verification |
 |---|---|---|
-| 2026-12-15 | Domain and Resources pages replaced by About us and Contact us (with contact form); footer split into Product, Company and Legal | lint, build, `tsc --noEmit` pass; Playwright form and layout checks |
-| 2026-12-15 | Features, Plans, Domain, Resources pages; shared page components and content files | lint, `tsc --noEmit`, build pass; Playwright checks of all pages at 1280px and 390px |
-| 2026-12-15 | Home page, navbar, footer, light/dark theme (ADR-005); starter page, `page.module.css` and template SVGs removed | lint, `tsc --noEmit`, build pass; Playwright browser checks at 1280px and 390px in both themes |
-| 2026-12-14 | App named SHRTO9; global site config `frontend/src/config/site.ts` | lint, `tsc --noEmit`, build pass; served `<title>SHRTO9</title>` |
-| 2026-12-14 | Tailwind CSS added to the frontend | lint, `tsc --noEmit`, build pass; Tailwind layers present in built CSS; `next start` → HTTP 200 |
-| 2026-12-14 | Next.js + TypeScript frontend scaffold in `frontend/` | `npm run lint` pass, `tsc --noEmit` pass, `npm run build` pass, `next start` → HTTP 200 |
-| 2026-12-14 | Initial documentation audit; docs and README initialized | Contents reviewed manually |
-| 2026-12-14 | Documentation system created by the project owner | Files read in full |
+| 2026-12-15 | Phase 1 completed: How it works, FAQ, API docs, 4 legal pages, Log in, Sign up, 404 and error pages; API added to Features, Home and Plans; Paused status and team members removed; SEO metadata, sharing image, sitemap and robots; shared form components; roadmap and ADR-006 | lint, `tsc --noEmit`, build pass; HTTP checks of all routes; Playwright layout, overflow and form checks |
+| 2026-12-15 | Domain and Resources pages replaced by About us and Contact us | lint, build, `tsc --noEmit` pass; Playwright checks |
+| 2026-12-15 | Features and Plans pages; shared page components and content files | lint, `tsc --noEmit`, build pass; Playwright checks |
+| 2026-12-15 | Home page, navbar, footer, light/dark theme (ADR-005) | lint, `tsc --noEmit`, build pass; Playwright checks |
+| 2026-12-14 | App named SHRTO9; Tailwind CSS; Next.js + TypeScript scaffold | lint, `tsc --noEmit`, build pass; `next start` → HTTP 200 |
+| 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
 
-2026-12-15, in `frontend/`:
-- `npm run lint`: passed, no issues.
+2026-12-15, in `frontend/`, after the final changes:
+- `npm run lint`: passed.
 - `npx tsc --noEmit`: passed.
-- `npm run build`: passed (routes `/`, `/features`, `/plans`, `/about`, `/contact` and `/_not-found`, all static).
-- `next start` smoke test: `GET /` returned HTTP 200.
-- Playwright checks:
-  - 1280px light (default) and dark full-page screenshots reviewed.
-  - Form messages checked for an empty input and for a valid URL.
-  - 390px mobile menu checked.
-  - No horizontal overflow.
-  - Theme persists after reload.
+- `npm run build`: passed, with 20 static routes.
+- `next start` on port 3123: all routes checked as in §2. The server was stopped afterwards.
 - No automated tests exist yet (no testing tool chosen).
 
 ## 9. Next Recommended Task
 
-Wait for the project owner's instruction. Likely next steps are to confirm plan prices and limits, add the legal pages, or choose the backend and database so that shortening works.
+Owner reviews Phase 1 (legal text, prices, API preview). Then start Phase 2: set up the FastAPI backend and PostgreSQL, and make the home page form create real short links.
 
 ## 10. Instructions for Continuing
 

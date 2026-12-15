@@ -16,9 +16,12 @@ export function Faq() {
             Questions, answered
           </h2>
           <p className="mt-4 leading-relaxed text-muted">
-            Something else on your mind?{" "}
+            <Link href="/faq" className="font-semibold text-foreground underline underline-offset-4">
+              See all questions
+            </Link>{" "}
+            or{" "}
             <Link href="/contact" className="font-semibold text-foreground underline underline-offset-4">
-              Contact us
+              contact us
             </Link>
             .
           </p>

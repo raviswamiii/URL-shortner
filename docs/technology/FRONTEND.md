@@ -25,7 +25,8 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
 Layout and navigation:
 - Navbar and footer links are defined in `src/config/navigation.ts`. Change links there, not in components.
 - **Component folders:**
-  - Page-specific sections go in `src/components/<page>/`: home, features, plans, contact.
+  - Page-specific sections go in `src/components/<page>/`: home, features, plans, contact, auth, legal.
+  - Form building blocks go in `src/components/forms/`.
   - Pieces used by more than one page go in `src/components/shared/`.
   - Small primitives go in `src/components/ui/`.
   - Site-wide layout goes in `src/components/layout/`.
@@ -40,7 +41,25 @@ Layout and navigation:
 - Page titles: set only the page-specific part (e.g. `title: "Dashboard"`). The root layout's template adds the suffix " | SHRTO9".
 - Before writing Next.js code, check the version-matched docs in `frontend/node_modules/next/dist/docs/`. This Next.js version may differ from older conventions.
 
-State management and API communication conventions are not yet decided. Record them here when they are.
+Page metadata and SEO:
+- **Every page** exports `metadata = createPageMetadata({ title, description, path })` from `@/lib/metadata`. It sets the canonical URL, Open Graph and Twitter tags, and the sharing image.
+- **Do not set `openGraph` by hand.** Next.js merges metadata shallowly, so a partial `openGraph` drops the layout's values.
+- **Pages that must not be indexed** (such as auth pages) spread the helper's result and add `robots: { index: false }`.
+- **Sitemap:** new public pages appear in `sitemap.xml` automatically once they are in `footerNav`.
+- **Site URL:** `siteConfig.url` comes from `NEXT_PUBLIC_SITE_URL` (see `frontend/.env.example`).
+
+Forms:
+- **Hook:** build forms with `useValidatedForm(validate, fieldOrder)` from `@/components/forms/useValidatedForm`. `validate` takes `FormData` and returns an errors object; use `readField` to get trimmed values. Do not trim passwords.
+- **Fields:** use `TextField`, `TextAreaField`, `SelectField` and `CheckboxField` from `@/components/forms/fields`. They wire up the label, hint, error, `aria-invalid` and `aria-describedby`.
+- **Feedback:** show the outcome with `FormStatus` (a polite live region). Until the backend exists, a valid submit must say that nothing was sent.
+- **Validation helpers:** reuse `isValidEmail` (`@/lib/email`) and `isShortenableUrl` (`@/lib/url`).
+
+Long documents and data:
+- **Long documents:** use `DocLayout` (sections plus an "On this page" list) for FAQ, legal and documentation pages. Legal pages use `LegalPage`, which adds the last-updated date and the draft notice.
+- **Tables:** use `DataTable`, which scrolls sideways on small screens and makes the first cell of each row its header.
+- **Code:** use `InlineCode` for code inside running text and `CodeBlock` for samples. Code blocks are dark in both themes.
+
+State management and API communication conventions are not yet decided. Record them here when they are (Phase 2).
 
 ## 1. Technology Detection
 

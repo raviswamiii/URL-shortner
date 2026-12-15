@@ -234,17 +234,55 @@ Option 1:
 
 ---
 
+### ADR-006: Backend stack and roadmap from the owner's project document
+
+**Date:** 2026-12-15
+
+**Status:** Accepted
+
+**Context:**
+
+The project owner provided a project document. It describes the product (short links, accounts, link management, click tracking, analytics, branded domains, QR codes and a public API) and an 11-phase roadmap. It names the technology for each layer.
+
+**Options Considered:**
+
+1. Follow the stack the owner's document names.
+2. Keep the backend inside Next.js (route handlers) with a JavaScript ORM.
+
+**Decision:**
+
+Option 1:
+- **Frontend:** Next.js + TypeScript (unchanged, ADR-002).
+- **Backend:** FastAPI (Python), as a separate service.
+- **Database:** PostgreSQL.
+- **Cache:** Redis, added only when it is needed (for example, if redirect lookups need caching or rate limiting needs shared counters).
+- **Interface:** both a web UI and a public REST API.
+- **Accounts:** yes, from Phase 3.
+
+**Reasoning:**
+
+- It is the owner's stated choice.
+- A separate API service fits the requirement for a public REST API used by both the website and third parties.
+
+**Trade-offs:**
+
+- Two languages (TypeScript and Python) and two deployable services.
+- The website and the API need a shared contract; the Phase 1 API documentation page is a preview of it and must be updated when the API is built (Phase 9).
+
+**Consequences:**
+
+- Phase 1 builds only the public website. Forms validate in the browser and say that nothing is sent yet.
+- The site's public URL comes from `NEXT_PUBLIC_SITE_URL` (see `frontend/.env.example`), used for canonical URLs, the sitemap and sharing tags.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:
 
-- Backend technology, and whether it is separate from Next.js or uses Next.js API routes.
-- Database.
-- Testing tools.
-- Interface: API, web UI or both.
-- Whether user accounts and authentication are required.
-- Short-code generation strategy.
-- Deployment target.
+- Testing tools (frontend and backend).
+- Short-code generation strategy (Phase 2).
+- Deployment target and production short domain.
 
 ## Rules
 

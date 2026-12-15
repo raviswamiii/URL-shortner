@@ -16,6 +16,8 @@ type FeatureGroupProps = {
   tinted?: boolean;
   /** Put the visual on the left on wide screens. */
   reversed?: boolean;
+  /** Optional link under the feature list, such as "Read the API docs". */
+  action?: ReactNode;
 };
 
 /** One group of related features on the Features page: heading, feature list and an example panel. */
@@ -28,6 +30,7 @@ export function FeatureGroup({
   visual,
   tinted = false,
   reversed = false,
+  action,
 }: FeatureGroupProps) {
   const headingId = `${id}-title`;
 
@@ -53,6 +56,7 @@ export function FeatureGroup({
               </li>
             ))}
           </ul>
+          {action ? <div className="mt-8">{action}</div> : null}
         </div>
 
         <div className={`min-w-0 ${reversed ? "lg:order-first" : ""}`}>{visual}</div>

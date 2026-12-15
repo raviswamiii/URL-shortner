@@ -43,7 +43,7 @@ export const plans: Plan[] = [
       "10,000 short links a month",
       "2 years of click analytics",
       "5 branded domains",
-      "Up to 10 team members",
+      "API access",
     ],
   },
 ];
@@ -64,5 +64,5 @@ export const comparisonRows: ComparisonRow[] = [
   { feature: "Editable destinations", values: { Free: false, Pro: true, Business: true } },
   { feature: "Link expiry", values: { Free: false, Pro: true, Business: true } },
   { feature: "Branded domains", values: { Free: false, Pro: "1", Business: "5" } },
-  { feature: "Team members", values: { Free: "1", Pro: "1", Business: "Up to 10" } },
+  { feature: "API access", values: { Free: false, Pro: true, Business: true } },
 ];

@@ -1,32 +1,39 @@
-import type { Metadata } from "next";
+import Link from "next/link";
 import type { NavLink } from "@/config/navigation";
 import { FeatureGroup } from "@/components/features/FeatureGroup";
-import { CreateVisual, ManageVisual, TrackVisual } from "@/components/features/FeatureVisuals";
+import { ApiVisual, CreateVisual, ManageVisual, TrackVisual } from "@/components/features/FeatureVisuals";
 import { CallToAction } from "@/components/shared/CallToAction";
 import type { IconItem } from "@/components/shared/IconCardGrid";
 import { InPageNav } from "@/components/shared/InPageNav";
 import { PageHeader } from "@/components/shared/PageHeader";
 import {
   ChartIcon,
-  CheckIcon,
   ClockIcon,
+  CodeIcon,
+  DeviceIcon,
   GlobeIcon,
+  KeyIcon,
   LinkIcon,
   PencilIcon,
   QrCodeIcon,
   RepeatIcon,
+  TagIcon,
 } from "@/components/ui/icons";
-import { highlightClass } from "@/components/ui/styles";
+import { buttonClass, highlightClass } from "@/components/ui/styles";
+import { createPageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata = createPageMetadata({
   title: "Features",
-  description: "Create readable short links, see how each one performs, and update them after they are shared.",
-};
+  description:
+    "Create branded short links and QR codes, track every click, manage links after sharing and automate it all with the API.",
+  path: "/features",
+});
 
 const sections: NavLink[] = [
   { label: "Create", href: "#create" },
   { label: "Track", href: "#track" },
   { label: "Manage", href: "#manage" },
+  { label: "API", href: "#api" },
 ];
 
 const createItems: IconItem[] = [
@@ -49,8 +56,8 @@ const createItems: IconItem[] = [
 
 const trackItems: IconItem[] = [
   {
-    title: "Clicks and unique visitors",
-    body: "See total clicks and the people behind them, by day, week or month.",
+    title: "Clicks over time",
+    body: "See clicks by day, week or month for up to 2 years, and the days and times people click most.",
     Icon: ChartIcon,
   },
   {
@@ -59,9 +66,14 @@ const trackItems: IconItem[] = [
     Icon: LinkIcon,
   },
   {
-    title: "Countries and devices",
-    body: "Know where your visitors are and whether they clicked on a phone or a computer.",
+    title: "Location and language",
+    body: "See the approximate country and city of each click and the language set on the device.",
     Icon: GlobeIcon,
+  },
+  {
+    title: "Devices",
+    body: "Know whether people clicked on a phone, tablet or computer, and which operating system and browser they used.",
+    Icon: DeviceIcon,
   },
 ];
 
@@ -73,13 +85,31 @@ const manageItems: IconItem[] = [
   },
   {
     title: "Link expiry",
-    body: "Set an end date so campaign links stop working when the campaign does.",
+    body: "Choose when a link stops working: never, after 90 days, or on a date you pick.",
     Icon: ClockIcon,
   },
   {
-    title: "Status at a glance",
-    body: "Every link shows whether it is active, paused or expired.",
-    Icon: CheckIcon,
+    title: "Tags and search",
+    body: "Tag links by campaign or channel, then search, filter and sort to find any link fast.",
+    Icon: TagIcon,
+  },
+];
+
+const apiItems: IconItem[] = [
+  {
+    title: "Create and manage links",
+    body: "Create, update and delete short links from your own apps and scripts.",
+    Icon: CodeIcon,
+  },
+  {
+    title: "Read click statistics",
+    body: "Pull the same numbers you see in the dashboard into your own reports.",
+    Icon: ChartIcon,
+  },
+  {
+    title: "Secure API keys",
+    body: "Authenticate with API keys you can create and revoke at any time.",
+    Icon: KeyIcon,
   },
 ];
 
@@ -120,12 +150,29 @@ export default function FeaturesPage() {
         id="manage"
         eyebrow="Manage"
         title="Change course without a new link"
-        description="Update a link after it has been shared, and keep track of which links are still live."
+        description="Update a link after it has been shared, and keep a growing list of links organised."
         items={manageItems}
         visual={<ManageVisual />}
       />
+      <FeatureGroup
+        id="api"
+        eyebrow="API"
+        title="Automate it with the API"
+        description="Everything you do in the dashboard, available from your own code."
+        items={apiItems}
+        visual={<ApiVisual />}
+        tinted
+        reversed
+        action={
+          <Link href="/api-docs" className={buttonClass("secondary", "sm")}>
+            Read the API docs
+          </Link>
+        }
+      />
 
-      <CallToAction />
+      <div className="pt-20 sm:pt-24">
+        <CallToAction />
+      </div>
     </>
   );
 }

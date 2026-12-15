@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { mainNav, shortenFormHref } from "@/config/navigation";
+import { loginHref, mainNav, registerHref } from "@/config/navigation";
 import { CloseIcon, MenuIcon } from "@/components/ui/icons";
 import { buttonClass } from "@/components/ui/styles";
 
 const MENU_ID = "mobile-menu";
 
-/** Collapsible navigation for screens narrower than the desktop nav breakpoint. */
+/** Collapsible navigation for screens narrower than the desktop nav breakpoint (xl). */
 export function MobileMenu() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -28,7 +28,7 @@ export function MobileMenu() {
   const close = () => setOpen(false);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         aria-label={open ? "Close menu" : "Open menu"}
@@ -43,10 +43,10 @@ export function MobileMenu() {
       {open && (
         <div
           id={MENU_ID}
-          className="absolute inset-x-0 top-full border-b-2 border-line bg-background px-5 pb-6 pt-3 sm:px-8"
+          className="absolute inset-x-0 top-full max-h-[calc(100dvh-4.25rem)] overflow-y-auto border-b-2 border-line bg-background px-5 pb-6 pt-3 sm:px-8"
         >
           <nav aria-label="Mobile">
-            <ul className="flex flex-col gap-1">
+            <ul className="grid gap-1 sm:grid-cols-2">
               {mainNav.map((link) => {
                 const isActive = pathname === link.href;
                 return (
@@ -66,13 +66,15 @@ export function MobileMenu() {
               })}
             </ul>
           </nav>
-          <Link
-            href={shortenFormHref}
-            onClick={close}
-            className={`${buttonClass("primary")} mt-4 w-full sm:hidden`}
-          >
-            Shorten a link
-          </Link>
+          {/* The navbar shows these from the sm breakpoint up, so the menu only repeats them on phones. */}
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:hidden">
+            <Link href={loginHref} onClick={close} className={`${buttonClass("secondary")} w-full`}>
+              Log in
+            </Link>
+            <Link href={registerHref} onClick={close} className={`${buttonClass("primary")} w-full`}>
+              Sign up
+            </Link>
+          </div>
         </div>
       )}
     </div>

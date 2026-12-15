@@ -2,7 +2,7 @@ import Link from "next/link";
 import { IconCardGrid, type IconItem } from "@/components/shared/IconCardGrid";
 import {
   ChartIcon,
-  ClockIcon,
+  CodeIcon,
   GlobeIcon,
   PencilIcon,
   QrCodeIcon,
@@ -18,7 +18,7 @@ const features: IconItem[] = [
   },
   {
     title: "Click analytics",
-    body: "See clicks, unique visitors, referrers, countries and devices for every link.",
+    body: "See clicks, referrers, locations, languages, devices and the times people click most.",
     Icon: ChartIcon,
   },
   {
@@ -32,13 +32,13 @@ const features: IconItem[] = [
     Icon: QrCodeIcon,
   },
   {
-    title: "Link expiry",
-    body: "Set an end date so campaign links stop working when the campaign does.",
-    Icon: ClockIcon,
+    title: "Developer API",
+    body: "Create links and read click statistics from your own apps with an API key.",
+    Icon: CodeIcon,
   },
   {
     title: "Editable destinations",
-    body: "Change where a link points without reprinting or reposting it.",
+    body: "Change where a link points, or set it to expire after 90 days or on a date you pick.",
     Icon: RepeatIcon,
   },
 ];

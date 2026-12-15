@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowRightIcon, QrCodeIcon } from "@/components/ui/icons";
+import { CodeBlock } from "@/components/ui/Code";
 import { StatusPill } from "@/components/ui/StatusPill";
 
 const labelClass = "text-xs font-semibold uppercase tracking-[0.12em] text-muted";
@@ -129,12 +130,42 @@ export function ManageVisual() {
           <dd className="font-mono">31 Aug 2027</dd>
         </div>
         <div className={rowClass}>
+          <dt className={labelClass}>Tags</dt>
+          <dd className="flex flex-wrap gap-1.5">
+            <StatusPill tone="neutral">newsletter</StatusPill>
+            <StatusPill tone="neutral">spring</StatusPill>
+          </dd>
+        </div>
+        <div className={rowClass}>
           <dt className={labelClass}>Status</dt>
           <dd>
             <StatusPill tone="positive">Active</StatusPill>
           </dd>
         </div>
       </dl>
+    </ExamplePanel>
+  );
+}
+
+const apiRequest = `POST /v1/links
+Authorization: Bearer YOUR_API_KEY
+
+{ "url": "https://shop.example.com/sale",
+  "alias": "spring-sale" }`;
+
+const apiResponse = `201 Created
+
+{ "short_url": "go.yourbrand.com/spring-sale",
+  "tags": [], "expires_at": null }`;
+
+/** "API" group: a create-link request and its response. */
+export function ApiVisual() {
+  return (
+    <ExamplePanel title="Create a link" badge="REST API">
+      <div className="space-y-4 p-5">
+        <CodeBlock label="Request" code={apiRequest} />
+        <CodeBlock label="Response" code={apiResponse} />
+      </div>
     </ExamplePanel>
   );
 }

@@ -10,14 +10,34 @@ const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"] });
 const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
 const dmMono = DM_Mono({ variable: "--font-dm-mono", subsets: ["latin"], weight: ["400", "500"] });
 
+const homeTitle = `${siteConfig.name}: short links with built-in analytics`;
+
+/**
+ * Site-wide defaults. Pages override them through `createPageMetadata` (src/lib/metadata.ts).
+ * The social preview image comes from `opengraph-image.tsx` in this folder.
+ */
 export const metadata: Metadata = {
+  metadataBase: new URL(siteConfig.url),
   title: {
-    default: siteConfig.name,
+    default: homeTitle,
     // Child pages that set their own title get the site name appended, e.g. "Plans | SHRTO9".
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
+  openGraph: {
+    type: "website",
+    siteName: siteConfig.name,
+    locale: "en_US",
+    url: "/",
+    title: homeTitle,
+    description: siteConfig.description,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: homeTitle,
+    description: siteConfig.description,
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

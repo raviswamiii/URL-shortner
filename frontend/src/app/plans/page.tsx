@@ -1,14 +1,15 @@
-import type { Metadata } from "next";
 import { PlanCards } from "@/components/plans/PlanCards";
 import { PlanComparison } from "@/components/plans/PlanComparison";
 import { CallToAction } from "@/components/shared/CallToAction";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { highlightClass } from "@/components/ui/styles";
+import { createPageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata = createPageMetadata({
   title: "Plans",
   description: "Compare the Free, Pro and Business plans and what each one includes.",
-};
+  path: "/plans",
+});
 
 export default function PlansPage() {
   return (
@@ -20,7 +21,7 @@ export default function PlansPage() {
             Pick a plan that <span className={highlightClass}>fits</span>
           </>
         }
-        description="Start free and upgrade when you need branded domains, longer analytics history or a team."
+        description="Start free and upgrade when you need branded domains, longer analytics history or API access."
       />
       <PlanCards />
       <PlanComparison />

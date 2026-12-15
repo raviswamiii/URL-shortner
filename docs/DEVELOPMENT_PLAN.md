@@ -1,107 +1,114 @@
 # Development Plan
 
-> **Status: DRAFT, awaiting approval (2026-12-14).**
-> No project requirements have been approved yet. Everything below is proposed and must be confirmed before implementation begins. Items marked "Open question" need a decision from the project owner.
+> **Source:** The project owner's documentation (received 2026-12-15) sets out an 11-phase roadmap. This plan follows that roadmap. The owner directs when each phase starts.
 
 ## 1. Project Goals
 
-Proposed:
-- Let a user submit a long URL and receive a short link.
-- Redirect anyone who opens the short link to the original URL.
+- Shorten long URLs into short links that redirect reliably.
+- Let users customise links (aliases, branded domains, tags, expiry) and manage them after sharing.
+- Track clicks and show analytics for up to 2 years.
+- Provide QR codes and a public REST API.
 - Keep the system simple, secure and maintainable, following AGENTS.md.
 
-### Open questions (must be answered before Phase 1 is complete)
+**Technology (from the owner's document, ADR-006):** Next.js + TypeScript frontend, FastAPI (Python) backend, PostgreSQL database, Redis only when it is needed.
 
-1. **Interface:** API only, web UI only, or both?
-2. **Users:** Anonymous use, or user accounts with sign-in?
-3. **Custom aliases:** Can users choose their own short code?
-4. **Analytics:** Should clicks be counted? If so, which data (count only, or time, referrer, location)?
-5. **Expiry:** Should links expire or be deletable?
-6. **Abuse protection:** Rate limiting, URL validation, blocking malicious domains?
-7. **Technology stack:** Frontend decided: Next.js + TypeScript (ADR-002) with Tailwind CSS (ADR-003). Backend, database and testing tools still open.
-8. **Deployment target:** Where will it run (local only, a cloud provider, a container)?
-9. **Short domain:** Is there a dedicated short domain?
+### Open questions
+
+1. Plan names, prices and limits (the values in `frontend/src/content/plans.ts` are placeholders).
+2. Final legal text for the four policies (current text is a draft).
+3. Production short domain and the public site URL (`NEXT_PUBLIC_SITE_URL`).
+4. Deployment target.
+5. Testing tools for the frontend and backend.
 
 ## 2. Development Phases
 
-### Phase 1: Discovery and Foundation
-- [ ] Finalize requirements (answer the open questions above).
-- [ ] Identify target users.
-- [ ] Finalize technology stack and record it in DECISIONS.md.
-- [ ] Establish architecture in ARCHITECTURE.md.
-- [x] Set up repository (git repository initialized).
-- [x] Document coding standards (AGENTS.md, CLAUDE.md, docs/).
-- [x] Frontend linting (ESLint) and type checking (TypeScript strict) configured.
-- [ ] Configure formatting (no formatter chosen yet).
-- [ ] Configure linting and type checking for the backend (once chosen).
-- [ ] Configure the testing framework for the chosen stack.
+### Phase 1: Public website and marketing pages (current)
+- [x] Home / landing page.
+- [x] Features page: link management, branded links, QR codes, tracking, analytics, API.
+- [x] How it works page.
+- [x] About us page.
+- [x] Contact us page (form validates; sending needs the backend).
+- [x] FAQ page.
+- [x] API documentation page (preview; the API is built in Phase 9).
+- [x] Privacy policy, Terms and conditions, Cookie policy and Acceptable use policy (draft text).
+- [x] 404 Not Found page (and an error page).
+- [x] Responsive layouts.
+- [x] Consistent navbar and footer.
+- [x] SEO and social-sharing metadata (canonical URLs, Open Graph, Twitter cards, sharing image, sitemap, robots.txt).
+- [x] Clear navigation, Log in / Sign up links and calls to action (the auth pages are UI only until Phase 3).
+- [x] Accessible forms and navigation with loading and error states.
+- [ ] Owner review of draft legal text and placeholder plan prices.
 
-### Phase 2: Core Infrastructure
-- [ ] Project scaffolding for the chosen stack.
-- [ ] Environment configuration (`.env` handling, example file).
-- [ ] Database setup and first migration.
-- [ ] Backend application setup.
-- [x] Frontend setup: basic Next.js + TypeScript scaffold in `frontend/` (2026-12-14).
-- [x] Home page UI with navbar, footer and light/dark theme (2026-12-15, ADR-005). Presentational only; the URL form is not connected to a backend.
-- [x] Navbar pages: Features, Plans, About us, Contact us (2026-12-15). Plan prices and limits are placeholders awaiting approval. The Domain and Resources pages were built, then replaced by About us and Contact us at the owner's request.
-- [ ] Contact form sending (needs the backend).
-- [ ] Legal pages: Privacy policy, Terms of service (need real legal text).
-- [ ] Consistent error handling and input validation.
-- [ ] Authentication infrastructure (only if user accounts are approved).
-
-### Phase 3: Core Features (proposed)
-- [ ] Create a short link from a valid long URL.
+### Phase 2: Core URL shortener
+- [ ] FastAPI backend and PostgreSQL setup.
+- [ ] Validate submitted URLs.
 - [ ] Generate unique, collision-safe short codes.
-- [ ] Redirect from a short code to the original URL.
-- [ ] Return a clear "not found" response for unknown codes.
-- [ ] Validate submitted URLs (reject invalid or unsafe schemes).
+- [ ] Store links in PostgreSQL.
+- [ ] Redirect from a short code to the original URL; clear message for unknown codes.
+- [ ] Connect the home page form; copy-to-clipboard button.
 
-### Phase 4: Optional Features (each requires approval)
+### Phase 3: Authentication
+- [ ] Register, log in, log out (connect the existing `/login` and `/register` pages).
+- [ ] Secure password storage and sessions.
+
+### Phase 4: Link management
 - [ ] Custom aliases.
-- [ ] Click counting and analytics.
-- [ ] Link expiry and deletion.
-- [ ] User accounts and per-user link management.
-- [ ] Rate limiting and abuse protection.
+- [ ] Tags, search, filtering.
+- [ ] Edit destination; delete links.
+- [ ] Expiry: never, 90 days, custom date.
 
-### Phase 5: Quality Assurance
-- [ ] Unit tests for short-code generation and URL validation.
-- [ ] Integration and API tests for create and redirect flows.
-- [ ] End-to-end tests (if a web UI exists).
-- [ ] Security review (open redirect, injection, abuse).
-- [ ] Performance review of the redirect path.
-- [ ] Accessibility review (if a web UI exists).
+### Phase 5: Click tracking
+- [ ] Record clicks with timestamp, referrer, approximate location, device language, device type, OS and browser.
+- [ ] Popular days and times.
 
-### Phase 6: Production and Deployment
-- [ ] Production configuration.
-- [ ] Environment and secret configuration.
-- [ ] Deployment.
+### Phase 6: Analytics dashboard
+- [ ] Charts and tables for each link, up to 2 years of history.
+- [ ] Date range filters.
+
+### Phase 7: Branded domains
+- [ ] Add a domain; DNS verification.
+- [ ] HTTPS for branded domains.
+
+### Phase 8: QR codes
+- [ ] Generate and download a QR code for each link.
+
+### Phase 9: Public API
+- [ ] API keys (create, revoke).
+- [ ] Link CRUD and statistics endpoints.
+- [ ] Rate limiting.
+- [ ] Final API documentation (replace the Phase 1 preview).
+
+### Phase 10: Performance and security
+- [ ] Fast redirect path (Redis caching only if measurements show it is needed).
+- [ ] Abuse protection (phishing, malware, spam) and security review.
+
+### Phase 11: Deployment and testing
+- [ ] Automated tests (unit, integration, end-to-end).
+- [ ] Production configuration, secrets and deployment.
 - [ ] Monitoring and logging.
-- [ ] Final verification.
 
 ## 3. Milestones
 
 | Milestone | Completion criteria | Status |
 |---|---|---|
 | M0: Documentation system | Engineering rules and docs exist and are audited | Done (2026-12-14) |
-| M1: Requirements and stack approved | Open questions answered; stack recorded in DECISIONS.md | Pending |
-| M2: Project skeleton runs | App starts locally; lint, type check and test commands run | Pending |
-| M3: Shorten and redirect work | Core features implemented and tested | Pending |
-| M4: Approved optional features | Each approved Phase 4 item implemented and tested | Pending |
-| M5: Deployed | Running in the agreed environment and verified | Pending |
+| M1: Public website | Phase 1 pages built and verified | Done (2026-12-15), pending owner review of legal text and prices |
+| M2: Shorten and redirect | Phase 2 working end to end | Pending |
+| M3: Accounts and link management | Phases 3 and 4 | Pending |
+| M4: Tracking and analytics | Phases 5 and 6 | Pending |
+| M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
+| M6: Production | Phases 10 and 11 | Pending |
 
 ## 4. Dependencies and Risks
 
-- **Blocker:** Requirements and technology stack are not yet approved. No implementation can start until M1.
-- **Risk:** Open redirect and phishing abuse are inherent to URL shorteners. Validation and abuse protection must be considered early.
+- **Risk:** Open redirects and phishing are built into what a URL shortener does. URL validation and abuse protection must come early (Phase 2), not only in Phase 10.
 - **Risk:** Short-code collisions. The generation strategy must guarantee uniqueness.
+- **Dependency:** Branded domains (Phase 7) need DNS and certificate automation decided at deployment (Phase 11).
 
 ## 5. Development Rules
 
-- Prioritize work based on dependencies and business value.
+- Work one phase at a time, as the owner directs.
 - Break large features into manageable tasks.
 - Do not mark incomplete tasks as completed.
 - Update this document when project scope changes.
-- Do not implement unrelated features simultaneously.
 - Verify important milestones before moving forward.
-
-The AI must keep this roadmap synchronized with approved project requirements.

@@ -164,6 +164,41 @@ export function CheckIcon(props: IconProps) {
   );
 }
 
+export function DeviceIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <rect x="6" y="2" width="12" height="20" rx="2" />
+      <path d="M11 18h2" />
+    </BaseIcon>
+  );
+}
+
+export function CodeIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16" />
+    </BaseIcon>
+  );
+}
+
+export function TagIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z" />
+      <circle cx="7.5" cy="7.5" r="1.5" />
+    </BaseIcon>
+  );
+}
+
+export function KeyIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2" />
+    </BaseIcon>
+  );
+}
+
 export function CopyIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>

@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { siteConfig } from "@/config/site";
 import { CallToAction } from "@/components/shared/CallToAction";
 import { IconCardGrid, type IconItem } from "@/components/shared/IconCardGrid";
@@ -6,11 +5,13 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { SectionHeading } from "@/components/shared/SectionHeading";
 import { ChartIcon, PencilIcon, RepeatIcon } from "@/components/ui/icons";
 import { containerClass, highlightClass } from "@/components/ui/styles";
+import { createPageMetadata } from "@/lib/metadata";
 
-export const metadata: Metadata = {
+export const metadata = createPageMetadata({
   title: "About us",
   description: `Why ${siteConfig.name} exists and the ideas behind every feature.`,
-};
+  path: "/about",
+});
 
 const principles: IconItem[] = [
   {

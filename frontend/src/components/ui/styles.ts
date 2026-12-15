@@ -3,7 +3,13 @@
  * Design language: bold dark outlines and hard offset shadows on cards and buttons; thin soft
  * lines only for dividers; pastel fills (lavender, lime, pink) for emphasis.
  */
-export const containerClass = "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10";
+/**
+ * Page width for every section, the navbar and the footer. 80rem (1280px) up to 1536px screens,
+ * then wider on big screens so the sides don't sit empty: 84rem (1344px) from 1536px and
+ * 92rem (1472px) from 1800px. The breakpoint is written in rem so Tailwind orders it after `2xl`.
+ */
+export const containerClass =
+  "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10 2xl:max-w-[84rem] min-[112.5rem]:max-w-[92rem]";
 
 type ButtonVariant = "primary" | "secondary";
 type ButtonSize = "md" | "sm";

@@ -44,7 +44,7 @@ Record only functionality that has actually been implemented and verified.
   - On tall screens, the log-in and sign-up forms are centered between the navbar and footer, instead of leaving a large gap below. Their titles use a smaller size of their own (28–44px), so "Create your account" stays on one line from 320px up.
   - The home Features header and the About "Why we exist" section now align their two columns at the top.
 - **404 page:** centered between the navbar and footer. It shows a large "404" (96–192px) with the highlighter mark, then a smaller title, a short description and two buttons. It no longer uses PageHeader. The error page ("Something went wrong") is unchanged.
-- **Width:** page content can now be up to 80rem (1280px) wide, up from 72rem (1152px), so it stops looking narrow on large screens.
+- **Width:** page content (and the navbar and footer) can be up to 80rem (1280px) wide, up from 72rem (1152px). It grows on big screens so the sides don't sit empty: 84rem (1344px) from 1536px and 92rem (1472px) from 1800px (`containerClass` in `components/ui/styles.ts`).
 - **Smooth scrolling** (`components/layout/SmoothScroll.tsx`, rendered once in the root layout): mouse-wheel scrolling now eases to each new position on every page, with no extra library.
   - Touch, keyboard and scrollbar scrolling stay native.
   - Anchor links keep the existing CSS smooth scrolling.

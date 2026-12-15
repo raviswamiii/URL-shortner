@@ -3,7 +3,7 @@
  * Design language: bold dark outlines and hard offset shadows on cards and buttons; thin soft
  * lines only for dividers; pastel fills (lavender, lime, pink) for emphasis.
  */
-export const containerClass = "mx-auto w-full max-w-6xl px-5 sm:px-8";
+export const containerClass = "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10";
 
 type ButtonVariant = "primary" | "secondary";
 type ButtonSize = "md" | "sm";

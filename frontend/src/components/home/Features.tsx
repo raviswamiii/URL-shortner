@@ -1,15 +1,6 @@
 import Link from "next/link";
-import type { ComponentType, ReactNode } from "react";
-import {
-  ArrowRightIcon,
-  ChartIcon,
-  CodeIcon,
-  GlobeIcon,
-  PencilIcon,
-  QrCodeIcon,
-  RepeatIcon,
-  type IconProps,
-} from "@/components/ui/icons";
+import type { ReactNode } from "react";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import {
   AliasVisual,
   AnalyticsVisual,
@@ -30,65 +21,51 @@ import {
 type FeatureTile = {
   title: string;
   body: string;
-  Icon: ComponentType<IconProps>;
   visual: ReactNode;
-  /** Grid span classes: tiles have different sizes so the most important features stand out. */
-  spanClass: string;
-  /** Pastel background for the preview, so neighbouring tiles are easy to tell apart. */
+  /** Pastel background for the preview. The second row is offset so no column repeats a colour. */
   tintClass: string;
-  /** Wide tiles put the text beside the preview instead of under it. */
-  wide?: boolean;
 };
+
+const lavender = "bg-lavender";
+const pink = "bg-pink/45 dark:bg-pink/15";
+const lime = "bg-accent/40 dark:bg-accent/15";
 
 const tiles: FeatureTile[] = [
   {
     title: "Click analytics",
     body: "See clicks over time, referrers, locations, languages, devices and the times people click most.",
-    Icon: ChartIcon,
     visual: <AnalyticsVisual />,
-    tintClass: "bg-lavender",
-    spanClass: "sm:col-span-2 lg:col-span-4",
+    tintClass: lavender,
   },
   {
     title: "Custom back-halves",
     body: "Replace random codes with words people can read and remember.",
-    Icon: PencilIcon,
     visual: <AliasVisual />,
-    tintClass: "bg-pink/45 dark:bg-pink/15",
-    spanClass: "lg:col-span-2",
+    tintClass: pink,
   },
   {
     title: "QR codes",
     body: "Download a QR code for any link, ready for print, packaging and slides.",
-    Icon: QrCodeIcon,
     visual: <QrVisual />,
-    tintClass: "bg-accent/40 dark:bg-accent/15",
-    spanClass: "lg:col-span-2",
+    tintClass: lime,
   },
   {
     title: "Branded domains",
     body: "Use your own domain so every short link carries your name.",
-    Icon: GlobeIcon,
     visual: <DomainVisual />,
-    tintClass: "bg-lavender",
-    spanClass: "lg:col-span-2",
+    tintClass: pink,
   },
   {
     title: "Editable destinations",
     body: "Change where a link points, or set it to expire after 90 days or on a date you pick.",
-    Icon: RepeatIcon,
     visual: <EditVisual />,
-    tintClass: "bg-pink/45 dark:bg-pink/15",
-    spanClass: "lg:col-span-2",
+    tintClass: lime,
   },
   {
     title: "Developer API",
     body: "Create links and read click statistics from your own apps with an API key.",
-    Icon: CodeIcon,
     visual: <ApiVisual />,
-    tintClass: "bg-accent/40 dark:bg-accent/15",
-    spanClass: "sm:col-span-2 lg:col-span-6",
-    wide: true,
+    tintClass: lavender,
   },
 ];
 
@@ -117,34 +94,27 @@ export function Features() {
           </div>
         </div>
 
-        <ul className="mt-14 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
-          {tiles.map(({ title, body, Icon, visual, tintClass, spanClass, wide }) => (
+        <ul className="mt-16 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {tiles.map(({ title, body, visual, tintClass }) => (
             <li
               key={title}
-              className={`reveal flex min-w-0 flex-col gap-6 p-3 shadow-hard ${cardClass} ${cardHoverClass} ${spanClass} ${
-                wide ? "lg:flex-row lg:items-center" : ""
-              }`}
+              className={`reveal flex min-w-0 flex-col overflow-hidden shadow-hard ${cardClass} ${cardHoverClass}`}
             >
               <div
                 aria-hidden="true"
-                // flex-1 lets the preview fill the tile, so tiles in one row line up whatever their preview height.
-                className={`flex min-w-0 flex-1 flex-col justify-center rounded-2xl border-2 border-line p-5 ${tintClass} ${
-                  wide ? "lg:order-last lg:w-1/2 lg:flex-none" : ""
-                }`}
+                // A fixed preview height keeps every title in a row on the same line.
+                className={`flex h-52 shrink-0 flex-col justify-center border-b-2 border-line p-6 ${tintClass}`}
               >
                 {visual}
               </div>
-              <div className={`px-3 pb-3 ${wide ? "lg:flex-1 lg:px-6" : ""}`}>
-                <h3 className="flex items-center gap-2 text-lg font-bold">
-                  <Icon width={18} height={18} className="shrink-0 text-muted" />
-                  {title}
-                </h3>
+              <div className="p-6">
+                <h3 className="text-lg font-bold">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-muted">{body}</p>
               </div>
             </li>
           ))}
         </ul>
-        <p className="mt-4 text-xs text-muted">Previews show example data.</p>
+        <p className="mt-5 text-xs text-muted">Previews show example data.</p>
       </div>
     </section>
   );

@@ -24,6 +24,7 @@ Record only functionality that has actually been implemented and verified.
 - **Backdrops:** a faint line grid replaces the lavender header bands; rounded lavender panels replace full-width tinted sections.
 - **Headings:** larger titles, pill-shaped eyebrows and a highlighter mark on key words.
 - **Motion:** sections fade in on scroll.
+- **Home features grid:** six equal cards in three columns. Each card has a tinted preview across its top and the text below. This replaced the earlier mixed-size tiles with a box inside each card, which the owner found cluttered.
 - **Width:** page content can now be up to 80rem (1280px) wide, up from 72rem (1152px), so it stops looking narrow on large screens.
 - **Navigation:** in the desktop navbar, the current page and a hovered link get a lime underline, which replaced the outlined box. In the mobile menu, the current page gets a lavender fill with the same underline, and hovered links get a soft fill.
 

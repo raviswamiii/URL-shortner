@@ -28,7 +28,7 @@ export function MobileMenu() {
   const close = () => setOpen(false);
 
   return (
-    <div className="xl:hidden">
+    <div className="lg:hidden">
       <button
         type="button"
         aria-label={open ? "Close menu" : "Open menu"}

@@ -20,8 +20,11 @@ const about: NavLink = { label: "About us", href: "/about" };
 const contact: NavLink = { label: "Contact us", href: "/contact" };
 const faq: NavLink = { label: "FAQ", href: "/faq" };
 
-/** Links in the navbar and mobile menu. FAQ is reachable from the footer and from FAQ sections. */
-export const mainNav: NavLink[] = [features, howItWorks, plans, apiDocs, about, contact];
+/**
+ * Links in the navbar and mobile menu, kept short so the bar stays uncluttered.
+ * How it works, API docs and FAQ are in the footer and linked from related page sections.
+ */
+export const mainNav: NavLink[] = [features, plans, about, contact];
 
 export const legalLinks: NavLink[] = [
   { label: "Privacy policy", href: "/privacy" },

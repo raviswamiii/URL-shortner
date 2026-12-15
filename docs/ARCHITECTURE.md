@@ -112,8 +112,12 @@ No backend or test directories exist yet.
 - The home URL form (`ShortenForm`) validates with `isShortenableUrl` from `src/lib/url.ts`.
 
 **Navigation** (`src/config/navigation.ts`):
-- **Navbar:** Features, How it works, Plans, API docs, About us and Contact us, plus Log in and Sign up.
-- **Breakpoint:** the full nav shows from `xl` (1280px). Below that, the mobile menu holds the links.
+- **Navbar:** Features, Plans, About us and Contact us, plus Log in and Sign up. The navbar is kept short on purpose.
+- **Secondary pages:** How it works, API docs and FAQ are reached from the footer and from related sections:
+  - "How it works" next to "See all features" on the home page;
+  - "Read the API docs" in the API section of Features;
+  - "See all questions" in the home and Contact FAQ sections.
+- **Breakpoint:** the full nav shows from `lg` (1024px). Below that, the mobile menu holds the links.
 - **Footer:** groups the links as Product, Company (with FAQ) and Legal.
 
 **SEO and sharing:**

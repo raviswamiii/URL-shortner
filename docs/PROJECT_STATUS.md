@@ -34,7 +34,9 @@ Record only functionality that has actually been implemented and verified.
 - **Error pages:** a designed 404 page and an error page with "Try again".
 
 Site-wide:
-- **Navbar:** six links plus Log in and Sign up. The full nav shows from 1280px; below that, the mobile menu holds the links.
+- **Navbar:** Features, Plans, About us and Contact us, plus Log in and Sign up. The full nav shows from 1024px; below that, the mobile menu holds the links.
+  - How it works and API docs were taken out of the navbar at the owner's request. They are now in the footer and linked from related sections: home Features, and the API section of Features.
+  - Verified: lint, build and `tsc` pass. At 1024px and 1280px the navbar shows 4 links with no overlap; at 390px the menu button shows. There is no horizontal overflow.
 - **Footer:** Product, Company and Legal groups.
 - **SEO:** canonical URLs, Open Graph and Twitter tags on every page, a generated 1200×630 sharing image, `sitemap.xml` and `robots.txt`. The site URL comes from `NEXT_PUBLIC_SITE_URL`.
 - **Forms:** a shared validation hook and accessible field components, used by Contact, Log in and Sign up.

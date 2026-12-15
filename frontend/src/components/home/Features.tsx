@@ -62,12 +62,14 @@ export function Features() {
               Shortening is the first step. The rest is knowing what happened next and changing
               course without starting over.
             </p>
-            <Link
-              href="/features"
-              className="mt-3 inline-block font-semibold underline underline-offset-4"
-            >
-              See all features
-            </Link>
+            <p className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+              <Link href="/features" className="font-semibold underline underline-offset-4">
+                See all features
+              </Link>
+              <Link href="/how-it-works" className="font-semibold underline underline-offset-4">
+                How it works
+              </Link>
+            </p>
           </div>
         </div>
 

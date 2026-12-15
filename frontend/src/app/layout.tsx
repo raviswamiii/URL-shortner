@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Mono, DM_Sans, Outfit } from "next/font/google";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { DEFAULT_THEME, themeInitScript } from "@/components/theme/theme";
 import { siteConfig } from "@/config/site";
 import "./globals.css";
@@ -47,6 +48,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${outfit.variable} ${dmSans.variable} ${dmMono.variable} ${DEFAULT_THEME}`}
       style={{ colorScheme: DEFAULT_THEME }}
+      // Tells Next.js the page uses CSS smooth scrolling, so it switches it off while changing
+      // pages. Without it, a new page slowly scrolls up from the old position and stops short.
+      data-scroll-behavior="smooth"
       suppressHydrationWarning
     >
       <head>
@@ -65,6 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <Footer />
+        <SmoothScroll />
       </body>
     </html>
   );

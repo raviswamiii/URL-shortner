@@ -45,6 +45,13 @@ Record only functionality that has actually been implemented and verified.
   - The home Features header and the About "Why we exist" section now align their two columns at the top.
 - **404 page:** centered between the navbar and footer. It shows a large "404" (96–192px) with the highlighter mark, then a smaller title, a short description and two buttons. It no longer uses PageHeader. The error page ("Something went wrong") is unchanged.
 - **Width:** page content can now be up to 80rem (1280px) wide, up from 72rem (1152px), so it stops looking narrow on large screens.
+- **Smooth scrolling** (`components/layout/SmoothScroll.tsx`, rendered once in the root layout): mouse-wheel scrolling now eases to each new position on every page, with no extra library.
+  - Touch, keyboard and scrollbar scrolling stay native.
+  - Anchor links keep the existing CSS smooth scrolling.
+  - Scroll areas inside the page (code blocks, the mobile menu) scroll on their own.
+  - It turns off for visitors who ask for reduced motion.
+  - The page's own scrollbar is hidden (`globals.css`); scroll areas inside the page keep theirs.
+  - `data-scroll-behavior="smooth"` on `<html>` lets Next.js turn CSS smooth scrolling off during page changes. Before, a new page slowly scrolled up from the old position and stopped 70px short of the top.
 - **Navigation:** in the desktop navbar, the current page and a hovered link get a lime underline, which replaced the outlined box. In the mobile menu, the current page gets a lavender fill, with no underline. Hovered links only darken their text, so the fill always marks the current page.
 
 It was built on Home first and approved by the owner after two rounds of feedback (no blurred glows; no soft, flat cards), then rolled out through the shared components. Home now reuses the shared call to action, FAQ list and step list.

@@ -135,8 +135,17 @@
  * Unlayered CSS would beat every utility class regardless of specificity.
  */
 @layer base {
+  /*
+   * The page's own scrollbar is hidden; the page still scrolls by wheel, touch and keyboard.
+   * `scrollbar-width` is not inherited, so scroll areas inside the page keep their scrollbars.
+   */
   html {
     scroll-behavior: smooth;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
   }
 
   body {

@@ -9,8 +9,9 @@ import {
 } from "react";
 import { ChevronDownIcon } from "@/components/ui/icons";
 
-const labelClass = "block text-sm font-semibold";
-const controlClass =
+/** Exported for custom controls (tag input, alias checker) that must match these fields. */
+export const labelClass = "block text-sm font-semibold";
+export const controlClass =
   "mt-2 w-full rounded-xl border-2 border-line bg-surface px-4 py-3 text-base text-foreground placeholder:text-muted transition-shadow focus:shadow-hard-sm aria-invalid:bg-pink/20";
 
 /** Square marker + text, shared by error and result messages. */
@@ -123,7 +124,8 @@ export function SelectField({
   className,
   ...selectProps
 }: Omit<FieldBaseProps, "error" | "hint"> & {
-  options: readonly string[];
+  /** Plain strings are both value and label; use { value, label } when they differ. */
+  options: readonly (string | { value: string; label: string })[];
 } & Omit<SelectHTMLAttributes<HTMLSelectElement>, "name" | "className">) {
   const { id } = useFieldIds(name);
   return (
@@ -133,9 +135,15 @@ export function SelectField({
       </label>
       <div className="relative">
         <select id={id} name={name} className={`${controlClass} appearance-none pr-12`} {...selectProps}>
-          {options.map((option) => (
-            <option key={option}>{option}</option>
-          ))}
+          {options.map((option) =>
+            typeof option === "string" ? (
+              <option key={option}>{option}</option>
+            ) : (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ),
+          )}
         </select>
         <ChevronDownIcon
           width={18}

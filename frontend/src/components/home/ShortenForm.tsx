@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { BreakableUrl } from "@/components/ui/BreakableUrl";
 import { ArrowRightIcon, CheckIcon, CopyIcon } from "@/components/ui/icons";
 import { buttonClass } from "@/components/ui/styles";
-import { ApiError } from "@/lib/api";
 import { createShortLink, type ShortenedLink } from "@/lib/links";
 import { isShortenableUrl } from "@/lib/url";
 
@@ -17,16 +16,11 @@ type FormState =
 const INVALID_URL_MESSAGE =
   "Enter a full web address that starts with http:// or https://, like https://example.com/page.";
 
-type ShortenFormProps = {
-  onCreated?: (link: ShortenedLink) => void;
-  /** Save links to the signed-in account only; an expired session fails instead of going anonymous. */
-  requireAccount?: boolean;
-  /** Called when the backend reports the session expired (401), instead of showing an inline error. */
-  onSessionExpired?: () => void;
-};
-
-/** The URL shortening form, connected to the FastAPI backend. */
-export function ShortenForm({ onCreated, requireAccount = false, onSessionExpired }: ShortenFormProps = {}) {
+/**
+ * The home page's quick URL shortening form, connected to the FastAPI backend. Signed-in users
+ * get the link saved to their account; the dashboard has its own form with aliases, tags and expiry.
+ */
+export function ShortenForm() {
   const [url, setUrl] = useState("");
   const [state, setState] = useState<FormState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
@@ -60,15 +54,9 @@ export function ShortenForm({ onCreated, requireAccount = false, onSessionExpire
     setState({ kind: "submitting" });
 
     try {
-      const link = await createShortLink(trimmed, { requireAccount });
+      const link = await createShortLink(trimmed);
       setState({ kind: "success", link });
-      onCreated?.(link);
     } catch (error) {
-      if (onSessionExpired && error instanceof ApiError && error.status === 401) {
-        setState({ kind: "idle" });
-        onSessionExpired();
-        return;
-      }
       const message =
         error instanceof Error ? error.message : "Couldn't shorten that link right now. Please try again.";
       setState({ kind: "error", message });

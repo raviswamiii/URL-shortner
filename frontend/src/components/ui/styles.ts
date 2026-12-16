@@ -11,7 +11,7 @@
 export const containerClass =
   "mx-auto w-full max-w-7xl px-5 sm:px-8 lg:px-10 2xl:max-w-[84rem] min-[112.5rem]:max-w-[92rem]";
 
-type ButtonVariant = "primary" | "secondary";
+type ButtonVariant = "primary" | "secondary" | "danger";
 type ButtonSize = "md" | "sm";
 
 /*
@@ -24,6 +24,8 @@ const base =
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent text-accent-contrast",
   secondary: "bg-surface text-foreground",
+  /** Destructive actions such as deleting a link. */
+  danger: "bg-pink text-accent-contrast",
 };
 
 const sizes: Record<ButtonSize, string> = {

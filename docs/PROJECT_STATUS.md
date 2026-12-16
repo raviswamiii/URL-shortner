@@ -2,15 +2,65 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 3: Authentication and Authorization (complete and audited; Phase 4 next)
+**Current Phase:** Phase 4: Link management (complete; Phase 5 next)
 
-**Overall Status:** Phases 1–3 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or register/log in via HttpOnly cookies + CSRF protection, create owned links, and view their saved links on `/dashboard`. Contact form remains UI-only; link editing, aliases, tags, and expiry start in Phase 4.
+**Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
+- Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
+- On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates. They can also search, filter, sort, page, edit, rename and delete their links, and set a default expiration.
+- Expired and deleted short links answer `410` with their own page.
+- The contact form remains UI-only.
 
 **Last Updated:** 2026-12-16
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 4: Link management (2026-12-16, ADR-012):**
+- **Database:** Alembic `0003_link_management`.
+  - `links.short_code` widened to 64 characters.
+  - New columns `links.tags` (`VARCHAR(32)[]` with a GIN index), `links.expires_at`, `links.deleted_at` and `links.updated_at`.
+  - New column `users.default_expiry_days` (null or 1–3650, check constraint).
+  - Applied to the dev database; existing links kept their data and got the defaults.
+- **Backend:**
+  - Alias rules: 3–50 characters `[A-Za-z0-9_-]`, starting and ending with a letter or digit, plus reserved words.
+  - Tag normalization; link status (active, expired or deleted).
+  - New and changed endpoints:
+    - `GET /api/v1/links` with search, filters, sort and paging, returning `{items, total, page, page_size}`;
+    - `GET /api/v1/links/availability` and `GET /api/v1/tags`;
+    - `PATCH` and `DELETE /api/v1/links/{id}` (owner-only, CSRF; delete is soft);
+    - `PATCH /api/v1/account/preferences`.
+  - `POST /api/v1/links` accepts `alias`, `tags` and `expires_at` (signed in only) and applies the account default.
+  - Redirects send `Cache-Control: no-store`. Expired and deleted links get a `410` HTML or JSON response (`app/pages.py`).
+  - CORS allows `PATCH` and `DELETE`.
+- **Frontend (`components/dashboard/`):**
+  - `CreateLinkForm`, `LinkFilters`, `LinkCard`, `Pagination`, `LinkEditorDialog`, `DeleteLinkDialog` and `ExpiryDefaultsCard`.
+  - Shared fields: `AliasField` (live availability check), `TagInput` and `ExpiryField`.
+  - `ui/Dialog` (native `<dialog>`) and a `danger` button variant.
+  - `lib/links.ts` was extended; `lib/account.ts` and `lib/expiry.ts` were added.
+  - `DashboardClient` was rewritten to orchestrate filters, paging, editing and deleting. Every `401` sends the user to log in.
+  - `ShortenForm` lost its dashboard-only props; it is now used only on the home page.
+- **Tests:**
+  - `tests/conftest.py`: rate-limiter reset, plus PostgreSQL fixtures that run each test in a transaction and roll it back.
+  - `tests/test_link_management.py`: 8 integration tests covering aliases, availability, default expiry, listing, update, delete and expired links.
+  - Unit tests for alias and tag rules.
+  - The tests run against a separate `shrto9_test` database (`TEST_DATABASE_URL`); they are skipped when it is unset.
+- **Also:** dropped the `browsing-topics` directive from the website's `Permissions-Policy`. Chrome no longer recognizes it and logged a warning on every page.
+- **Verified:**
+  - Migration: upgrade, downgrade and upgrade again on `shrto9_test`.
+  - Backend: `ruff check .` and `ruff format --check .` pass; `pytest` 59 passed (integration tests included, none skipped). `shrto9_test` is empty afterwards.
+  - Frontend: `npm run lint`, `npx tsc --noEmit` and `npm run build` pass.
+  - Playwright against the dev servers, with a synthetic user:
+    - create with alias, tags and custom expiry;
+    - taken, reserved and badly formatted aliases rejected inline (including a `409` on submit);
+    - 25 extra links: paging (20 + 6), search, tag filter, alias sort, expiring sort and the expired filter;
+    - edit destination, rename (old URL `404`, new URL `302` with `no-store`) and tags; Esc closes the editor;
+    - account default of 90 days applied to a new link; invalid custom days rejected; setting kept after reload;
+    - delete gives `410` "deleted" and the alias stays taken;
+    - expiry set in the past in the DB gives `410` "expired"; setting it to "never" in the editor restores the `302`;
+    - 390px in light and dark: no horizontal scrolling.
+  - Console: only the expected `409` and `410` responses.
+  - The synthetic user and its 27 links were deleted afterwards.
 
 **Phase 1–3 audit fixes (2026-12-16, ADR-011):**
 - **Expired session on the dashboard:** `POST /api/v1/links?require_auth=true` returns `401` without a valid session. The dashboard form sends it and, on `401`, expires the session and redirects to `/login` ("Your session expired"). Before, the link was silently created without an owner.
@@ -142,18 +192,18 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–3 are implemented and audited; ready for Phase 4 (Link management) when the owner directs.
+- Nothing in progress. Phases 1–4 are implemented; ready for Phase 5 (Click tracking) when the owner directs.
+- The Phase 1–3 audit fixes and Phase 4 are not committed to git yet.
 
 ## 4. Pending Work
 
-1. Phase 4 (Link management: custom aliases, tags, search/filtering, edit destination, delete links, expiry) when the owner says to start.
+1. Phase 5 (Click tracking) when the owner says to start.
 2. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
 3. Frontend testing tools not yet chosen.
 4. Phase 10 security items from the audit:
    - Redis-backed, proxy-aware rate limits;
    - server-side session revocation on logout;
-   - abuse checks for links to private or internal addresses;
-   - pagination for `GET /api/v1/links`.
+   - abuse checks for links to private or internal addresses.
 5. Install `pip-audit` and `mypy` for backend dependency scanning and type checks (not installed yet).
 
 ## 5. Known Issues and Bugs
@@ -163,7 +213,10 @@ Site-wide:
 - Logout clears cookies but a copied JWT stays valid until it expires (60 minutes).
 - Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
 - Links to private or internal addresses (e.g. `127.0.0.1`, `192.168.x.x`) are accepted. The server never fetches them, but abuse checks are deferred to Phase 10.
-- `GET /api/v1/links` has no pagination yet.
+- Deleted links are kept as rows (soft delete) with no purge job yet.
+- Dashboard filters, sort and page live in component state, not the URL, so a reload or a shared link resets them (ADR-012).
+- Renaming an alias frees the old one; someone else can then claim it (the editor warns before saving).
+- Integration tests need the `shrto9_test` database and `TEST_DATABASE_URL`; without them those 8 tests are skipped (see README).
 - Production must set `COOKIE_SECURE=true` and `ENABLE_API_DOCS=false` in `backend/.env`.
 - Local performance (one Uvicorn worker): redirect p50 ~4 ms one at a time; ~350–400 redirects/s with 20–50 concurrent clients; link creation p50 ~12 ms; login ~60 ms (Argon2).
 - Locally on this machine, port `5432` was occupied by an unrelated container (`pms-db-1`), so local `.env` and `backend/.env` use `POSTGRES_PORT=5434` (`.env.example` keeps `5432`).
@@ -187,6 +240,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Phase 4 link management (ADR-012): aliases with availability check, rename, tags, server-side search/filter/sort/paging, edit, soft delete, account default and per-link expiry, `410` pages, PostgreSQL integration tests | migration up/down/up on `shrto9_test`; `ruff check`, `ruff format --check`, `pytest` (59 passed); `npm run lint`, `npx tsc --noEmit`, `npm run build`; Playwright E2E of every Phase 4 flow, 390px both themes |
 | 2026-12-16 | Phase 1–3 audit fixes (ADR-011): dashboard `require_auth`, login/sign-up rate limits, constant-time login, `404` for foreign links, HTML 404 page for unknown short links, API and Next.js security headers, API docs toggle, self-link variants, localhost-only PostgreSQL | `ruff check`, `ruff format --check`, `pytest` (34 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build`; live headers; Playwright expired-session flow; 404 page in browser |
 | 2026-12-16 | Phase 3: HttpOnly JWT cookie auth + CSRF protection, Argon2 passwords, `users` table + `links.user_id` migration, anonymous rate limiting, `/login` & `/register` API wiring, navbar auth actions, and protected `/dashboard` (ADR-010) | `alembic upgrade head`, `ruff check .`, `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 routes), live cookie/CSRF/ownership round-trip against PostgreSQL |
 | 2026-12-16 | Phase 2 Step 3: connected `ShortenForm` to `POST /api/v1/links` via `src/lib/links.ts`, added `NEXT_PUBLIC_API_URL` config and copy-to-clipboard result card | `npm run lint`, `npx tsc --noEmit`, `npm run build` (21 static routes), live `GET :3000`, CORS preflight, `POST /api/v1/links`, and `302` redirect |
@@ -201,6 +255,8 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-16 (Phase 4): see the "Verified" list under Phase 4 in §2.
 
 2026-12-16 (Phase 3):
 - **Backend:** `alembic upgrade head` (`0002_users_and_owner`), `ruff check .` (0 errors), `pytest -v` (22 passed across `test_auth.py` and `test_links.py`).
@@ -224,7 +280,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Start **Phase 4 (Link management: custom aliases, tags, search, editing, deleting, and expiration)**.
+Commit the Phase 1–3 audit fixes and Phase 4 when the owner says so, then start **Phase 5 (Click tracking)**.
 
 ## 10. Instructions for Continuing
 

@@ -1,6 +1,9 @@
+import re
 import secrets
 import string
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from datetime import datetime
+from typing import Literal
 from urllib.parse import urlsplit
 
 from sqlalchemy.exc import IntegrityError
@@ -13,11 +16,90 @@ BASE62_ALPHABET = string.digits + string.ascii_lowercase + string.ascii_uppercas
 SHORT_CODE_LENGTH = 7
 MAX_GENERATION_ATTEMPTS = 5
 MAX_URL_LENGTH = 2048
-RESERVED_CODES = frozenset({"health", "docs", "redoc", "openapi.json", "api"})
+# Paths the API serves itself, plus words likely to be confused with the product's own pages.
+# Compared case-insensitively, for generated codes and custom aliases alike.
+RESERVED_CODES = frozenset(
+    {
+        "health",
+        "docs",
+        "redoc",
+        "openapi.json",
+        "api",
+        "admin",
+        "account",
+        "dashboard",
+        "login",
+        "logout",
+        "register",
+        "signup",
+        "settings",
+        "static",
+        "assets",
+        "favicon.ico",
+        "robots.txt",
+        "sitemap.xml",
+    }
+)
+
+MIN_ALIAS_LENGTH = 3
+MAX_ALIAS_LENGTH = 50
+# Letters, digits, "-" and "_", starting and ending with a letter or digit.
+ALIAS_PATTERN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9_-]*[A-Za-z0-9])?$")
+
+MAX_TAGS_PER_LINK = 10
+MAX_TAG_LENGTH = 32
+TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9 _-]*$")
+
+LinkStatus = Literal["active", "expired", "deleted"]
 
 
 class ShortCodeGenerationError(RuntimeError):
     """Raised when a unique short code cannot be allocated after retries."""
+
+
+class AliasTakenError(ValueError):
+    """Raised when a requested custom alias already belongs to another link."""
+
+
+def validate_alias(raw_alias: str) -> str:
+    """Validate a custom alias and return it trimmed. Aliases are case-sensitive."""
+    alias = raw_alias.strip()
+    if not MIN_ALIAS_LENGTH <= len(alias) <= MAX_ALIAS_LENGTH:
+        raise ValueError(f"Alias must be {MIN_ALIAS_LENGTH}–{MAX_ALIAS_LENGTH} characters long.")
+    if not ALIAS_PATTERN.match(alias):
+        raise ValueError(
+            "Use letters, numbers, hyphens and underscores, "
+            "starting and ending with a letter or number."
+        )
+    if alias.lower() in RESERVED_CODES:
+        raise ValueError("That alias is reserved. Choose another one.")
+    return alias
+
+
+def normalize_tags(raw_tags: Iterable[str]) -> list[str]:
+    """Trim, lowercase and de-duplicate tags (keeping their order), enforcing the tag rules."""
+    tags: list[str] = []
+    for raw_tag in raw_tags:
+        tag = " ".join(raw_tag.split()).lower()
+        if not tag or tag in tags:
+            continue
+        if len(tag) > MAX_TAG_LENGTH:
+            raise ValueError(f"Tags must be {MAX_TAG_LENGTH} characters or fewer.")
+        if not TAG_PATTERN.match(tag):
+            raise ValueError("Tags may use letters, numbers, spaces, hyphens and underscores.")
+        tags.append(tag)
+    if len(tags) > MAX_TAGS_PER_LINK:
+        raise ValueError(f"Add up to {MAX_TAGS_PER_LINK} tags per link.")
+    return tags
+
+
+def link_status(link: Link, now: datetime) -> LinkStatus:
+    """Return whether a link is active, expired or deleted at the given moment."""
+    if link.deleted_at is not None:
+        return "deleted"
+    if link.expires_at is not None and link.expires_at <= now:
+        return "expired"
+    return "active"
 
 
 def validate_destination_url(
@@ -76,10 +158,39 @@ async def create_short_link(
     original_url: str,
     user_id: int | None = None,
     code_generator: Callable[[], str] = generate_short_code,
+    *,
+    alias: str | None = None,
+    tags: list[str] | None = None,
+    expires_at: datetime | None = None,
 ) -> Link:
-    """Persist a Link with a unique short code, retrying if a code collides."""
+    """Persist a Link with a unique short code.
+
+    A custom alias is used as-is and raises AliasTakenError if it exists; generated codes are
+    retried when they collide.
+    """
+
+    def build(short_code: str) -> Link:
+        return Link(
+            short_code=short_code,
+            original_url=original_url,
+            user_id=user_id,
+            tags=list(tags or []),
+            expires_at=expires_at,
+        )
+
+    if alias is not None:
+        link = build(alias)
+        db.add(link)
+        try:
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            raise AliasTakenError("That alias is already taken. Choose another one.") from exc
+        await db.refresh(link)
+        return link
+
     for _ in range(MAX_GENERATION_ATTEMPTS):
-        link = Link(short_code=code_generator(), original_url=original_url, user_id=user_id)
+        link = build(code_generator())
         db.add(link)
         try:
             await db.commit()

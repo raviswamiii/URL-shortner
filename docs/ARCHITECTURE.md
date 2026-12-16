@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-16):** Phases 1–3 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection, create owned links, and view their saved links on `/dashboard`. Contact form remains UI-only; link editing, aliases, tags, and expiry arrive in Phase 4.
+> **Implementation status (2026-12-16):** Phases 1–4 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The contact form remains UI-only; click tracking arrives in Phase 5.
 
 ## 1. Project Overview
 
@@ -51,7 +51,7 @@
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
@@ -60,9 +60,12 @@
 │   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
 │   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
-│   │   ├── shortener.py   URL validation, Base62 short-code generator, collision retry
-│   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`), `/health`, and `/{short_code}`
-│   └── tests/             Backend unit & API tests (`test_links.py`, `test_auth.py`)
+│   │   ├── shortener.py   URL validation, Base62 short-code generator, collision retry, alias and tag rules, link status
+│   │   ├── link_queries.py  Search/filter/sort clauses for the link list, distinct-tags query
+│   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
+│   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
+│   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
+│                          (`test_link_management.py`; fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
 │   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL and NEXT_PUBLIC_API_URL
@@ -74,19 +77,21 @@
 │   │   │                   IconCardGrid, StepList, DnsRecordTable, DocLayout, DataTable
 │   │   ├── forms/          useValidatedForm hook and accessible field components (TextField, SelectField, ...)
 │   │   ├── auth/           AuthProvider, AuthShell, LoginForm, RegisterForm
-│   │   ├── dashboard/      DashboardClient (protected saved-links view)
+│   │   ├── dashboard/      DashboardClient (orchestrates the protected dashboard), CreateLinkForm, LinkFilters,
+│   │   │                   LinkCard, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard,
+│   │   │                   and the shared fields AliasField, TagInput, ExpiryField
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
 │   │   ├── plans/          Plans page: PlanCards, PlanComparison
 │   │   ├── contact/        ContactForm
 │   │   ├── theme/          Theme state helpers and ThemeToggle (sun/moon navbar button)
-│   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, Code (InlineCode, CodeBlock), styles.ts
+│   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, Code (InlineCode, CodeBlock), Dialog, styles.ts
 │   ├── src/content/        Copy shared between pages: faqs.ts (grouped FAQ), plans.ts (placeholder prices)
 │   ├── src/config/
 │   │   ├── site.ts         Site name, description, public URL (`NEXT_PUBLIC_SITE_URL`), backend API URL (`NEXT_PUBLIC_API_URL`)
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
-│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, metadata.ts (createPageMetadata)
+│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, expiry.ts, metadata.ts (createPageMetadata)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
@@ -130,7 +135,18 @@
 - On submit, the hook validates the fields, shows each error under its field with `aria-invalid` and `aria-describedby`, and moves focus to the first invalid field.
 - A valid Contact form shows a `role="status"` message saying that nothing was sent, because there is no contact endpoint.
 - `LoginForm` and `RegisterForm` authenticate against `/api/v1/auth/login` and `/api/v1/auth/register`, store session state via `AuthProvider` (backed by HttpOnly cookies, no `localStorage`), and redirect to `/dashboard`.
-- The URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
+- The home page URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
+
+**Dashboard (Phase 4, ADR-012):**
+- `DashboardClient` holds the filters (`q`, `tag`, `status`, `sort`), the page, and which link is being edited or deleted. It loads one page of links from `GET /api/v1/links` and the tag list from `GET /api/v1/tags`.
+- Loading is derived: the list shows "loading" until a response for the current request arrives, and earlier results stay on screen, dimmed.
+- `CreateLinkForm` sends `?require_auth=true` plus the optional alias, tags and expiration. The "Account default" choice leaves `expires_at` out so the backend applies `default_expiry_days`.
+- `AliasField` asks `GET /api/v1/links/availability` 400 ms after typing stops and shows the backend's reason.
+- `TagInput` adds tags on Enter or comma, and suggests the user's existing tags through a `<datalist>`.
+- `ExpiryField` offers keep / never / 90 days / custom date. A custom date means the end of that day in the user's time zone (`src/lib/expiry.ts`).
+- `LinkEditorDialog` and `DeleteLinkDialog` are built on `ui/Dialog` (native `<dialog>` with `showModal()`). The editor sends only the fields that changed and warns before a rename frees the old alias.
+- `ExpiryDefaultsCard` saves the account default with `PATCH /api/v1/account/preferences` and updates `AuthProvider`.
+- Every `401` from these calls goes through one handler, which expires the session and redirects to `/login`.
 
 **Navigation** (`src/config/navigation.ts`):
 - **Navbar:** Features, Plans, About us and Contact us, plus Log in and Sign up. The navbar is kept short on purpose.
@@ -167,13 +183,16 @@ Note: this Next.js version ships its own docs in `frontend/node_modules/next/dis
 
 ## 6. Backend Architecture
 
-Implemented for Phases 2–3 in `backend/` (FastAPI 0.168.1, Python 3.11):
+Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
 - **Auth endpoints:** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
 - **Link endpoints:**
-  - `POST /api/v1/links`: optional owner. Anonymous requests are rate-limited per IP; authenticated cookie requests are CSRF-checked. With `?require_auth=true`, a request without a valid session gets `401` instead of creating an unowned link.
-  - `GET /api/v1/links`: the owner's links.
-  - `GET /api/v1/links/{id}`: owner-only; another user's link answers `404`.
-  - `GET /{short_code}`: `302` redirect. An unknown code gets an HTML "not found" page for browsers and a JSON `404` otherwise.
+  - `POST /api/v1/links`: optional owner. Anonymous requests are rate-limited per IP; authenticated cookie requests are CSRF-checked. With `?require_auth=true`, a request without a valid session gets `401` instead of creating an unowned link. Optional `alias`, `tags` and `expires_at` need a session (`401` otherwise); a taken alias answers `409`.
+  - `GET /api/v1/links`: one page of the owner's non-deleted links, with `q`, `tag`, `status`, `sort`, `page` and `page_size`. Returns `{items, total, page, page_size}`.
+  - `GET /api/v1/links/availability?alias=`: `{alias, available, reason}` (signed in).
+  - `GET /api/v1/tags`: the owner's distinct tags.
+  - `GET /api/v1/links/{id}`, `PATCH /api/v1/links/{id}` and `DELETE /api/v1/links/{id}`: owner-only. Another user's link and deleted links answer `404`. `PATCH` and `DELETE` need CSRF for cookie sessions; `DELETE` is a soft delete (`204`).
+  - `PATCH /api/v1/account/preferences`: `{default_expiry_days}` (null or 1–3650).
+  - `GET /{short_code}`: `302` redirect with `Cache-Control: no-store`. An unknown code answers `404`; an expired or deleted link answers `410`. Each gets an HTML page for browsers and JSON otherwise (`app/pages.py`).
   - `GET /health`: `SELECT 1`.
 - **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (`app/rate_limit.py`).
 - **CORS:** Configured from `CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`) with `allow_credentials=True`.
@@ -182,8 +201,14 @@ Implemented for Phases 2–3 in `backend/` (FastAPI 0.168.1, Python 3.11):
 ## 7. Database Architecture
 
 PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data`) and is accessed asynchronously via SQLAlchemy 2.0 + `asyncpg`. Schema changes are managed with Alembic (`backend/alembic/`).
-- **`users` table (`0002_users_and_owner`):** `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`, unique indexed), `password_hash` (`VARCHAR(255)`), `created_at` (`TIMESTAMPTZ`).
-- **`links` table (`0001_create_links`, `0002_users_and_owner`):** `id` (`BIGINT` PK), `short_code` (`VARCHAR(16)`, unique indexed), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`).
+- **`users` table (`0002_users_and_owner`, `0003_link_management`):**
+  - `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`, unique indexed), `password_hash` (`VARCHAR(255)`), `created_at` (`TIMESTAMPTZ`);
+  - `default_expiry_days` (`INTEGER` nullable, check 1–3650).
+- **`links` table (`0001_create_links`, `0002_users_and_owner`, `0003_link_management`):**
+  - `id` (`BIGINT` PK), `short_code` (`VARCHAR(64)`, unique indexed), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`);
+  - `tags` (`VARCHAR(32)[]`, default `'{}'`, GIN index `ix_links_tags`);
+  - `expires_at`, `deleted_at` and `updated_at` (`TIMESTAMPTZ`, nullable).
+- **Test database:** integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), migrated with Alembic. Each test's changes are rolled back.
 
 ## 8. Authentication and Security
 
@@ -198,7 +223,15 @@ Implemented in Phase 3 (ADR-010):
 
 ## 9. Data Flow
 
-`AuthProvider` loads session state via `GET /api/v1/auth/me` with `credentials: "include"`. `ShortenForm` sends `POST /api/v1/links` (with CSRF when signed in, setting `user_id`, or anonymously under per-IP rate limiting). On `/dashboard` the form adds `?require_auth=true`; a `401` expires the session and redirects to `/login`. `/dashboard` fetches `GET /api/v1/links` for the signed-in user. Visiting `GET /{short_code}` redirects (`302`) to `original_url`.
+- `AuthProvider` loads session state via `GET /api/v1/auth/me` with `credentials: "include"`.
+- `ShortenForm` (home page) sends `POST /api/v1/links`: with CSRF when signed in, which sets `user_id`, or anonymously under per-IP rate limiting.
+- On `/dashboard`:
+  - `CreateLinkForm` sends `POST /api/v1/links?require_auth=true` with the optional alias, tags and expiration.
+  - The list is a page from `GET /api/v1/links?q&tag&status&sort&page&page_size`.
+  - Edits go through `PATCH /api/v1/links/{id}`, deletes through `DELETE /api/v1/links/{id}`, and the default expiration through `PATCH /api/v1/account/preferences`.
+  - After each change the dashboard reloads the current page and the tag list.
+  - Any `401` expires the session and redirects to `/login`.
+- Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`), "expired" (`410`) or "deleted" (`410`) page.
 
 ## 10. External Integrations
 
@@ -211,6 +244,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-16: Implemented Phase 4 link management (custom aliases with availability checks, tags, per-link and default expiration, search/filter/sort/paging, edit and soft delete, `410` pages for expired and deleted links, PostgreSQL integration tests; ADR-012).
 
 2026-12-16: Security hardening after the Phase 1–3 audit (dashboard `require_auth`, login/sign-up rate limits, HTML 404 for unknown short links, security headers, docs toggle, localhost-only PostgreSQL; ADR-011).
 

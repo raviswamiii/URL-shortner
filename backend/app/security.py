@@ -170,6 +170,21 @@ async def get_current_user(
     return user
 
 
+async def get_current_user_for_write(
+    request: Request,
+    user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """Require a signed-in user for a state-changing request.
+
+    Browser sessions (cookie) must also pass the CSRF check; Bearer tokens can't be sent by
+    another site automatically, so they skip it.
+    """
+    _, from_cookie = _extract_token(request)
+    if from_cookie:
+        verify_csrf(request)
+    return user
+
+
 async def get_optional_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],

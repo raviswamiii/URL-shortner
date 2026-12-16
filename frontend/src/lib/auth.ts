@@ -4,6 +4,8 @@ export interface AuthUser {
   id: number;
   name: string;
   email: string;
+  /** Days until new links expire; null means new links never expire. */
+  default_expiry_days: number | null;
   created_at: string;
 }
 

@@ -54,13 +54,15 @@
 - [x] Expired sessions handled: the dashboard sends the user to log in instead of saving an unowned link.
 - [x] Login and sign-up rate limits per IP; security headers on the API and website (ADR-011).
 
-### Phase 4: Link management (next)
-- [ ] Custom aliases.
-- [ ] Tags, search, filtering.
-- [ ] Edit destination; delete links.
-- [ ] Expiry: never, 90 days, custom date.
+### Phase 4: Link management (completed)
+- [x] View all links, with server-side search, tag and status filters, sorting and paging (ADR-012).
+- [x] Custom aliases: availability check while typing, uniqueness, reserved words; rename existing aliases.
+- [x] Tags (up to 10 per link), with a tag filter and suggestions.
+- [x] Edit destinations; delete links (soft delete, alias stays reserved).
+- [x] Expiry: account default (Never, 90 days or Custom days) and per-link expiry (Never, 90 days or a custom date).
+- [x] Expired and deleted short links show their own page (`410`).
 
-### Phase 5: Click tracking
+### Phase 5: Click tracking (next)
 - [ ] Record clicks with timestamp, referrer, approximate location, device language, device type, OS and browser.
 - [ ] Popular days and times.
 
@@ -97,7 +99,7 @@
 | M0: Documentation system | Engineering rules and docs exist and are audited | Done (2026-12-14) |
 | M1: Public website | Phase 1 pages built and verified | Done (2026-12-15), pending owner review of legal text and prices |
 | M2: Shorten and redirect | Phase 2 working end to end | Done (2026-12-16) |
-| M3: Accounts and link management | Phase 3 (auth & dashboard) done; Phase 4 (link editor) pending | In progress (Phase 3 done) |
+| M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
 | M4: Tracking and analytics | Phases 5 and 6 | Pending |
 | M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
 | M6: Production | Phases 10 and 11 | Pending |

@@ -2,7 +2,6 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 
 import jwt
-import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.exc import IntegrityError
 
@@ -113,18 +112,6 @@ async def _make_client(session: FakeAuthSession) -> AsyncIterator[AsyncClient]:
     app.dependency_overrides[get_db] = override_get_db
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost:8000") as c:
         yield c
-
-
-RATE_LIMITERS = (anon_rate_limiter, login_rate_limiter, register_rate_limiter)
-
-
-@pytest.fixture(autouse=True)
-def _reset_rate_limiter() -> None:
-    for limiter in RATE_LIMITERS:
-        limiter.reset()
-    yield
-    for limiter in RATE_LIMITERS:
-        limiter.reset()
 
 
 def test_argon2_password_hashing_and_verification() -> None:
@@ -278,10 +265,8 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
         owned_a_id = owned_a.json()["id"]
         assert owned_a.json()["user_id"] == user_a_id
 
-        # User A sees only their own link, and cannot read anonymous link.
-        listed = await client_a.get("/api/v1/links")
-        assert listed.status_code == 200
-        assert [item["id"] for item in listed.json()] == [owned_a_id]
+        # User A can read their own link but not the anonymous one. (Listing, with its search
+        # and paging, is covered by the PostgreSQL integration tests.)
         assert (await client_a.get(f"/api/v1/links/{owned_a_id}")).status_code == 200
         # Links the user doesn't own answer like missing ones (404), so IDs reveal nothing.
         assert (await client_a.get(f"/api/v1/links/{anon_id}")).status_code == 404
@@ -298,20 +283,19 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
                 "terms_accepted": True,
             },
         )
-        assert (await client_b.get("/api/v1/links")).json() == []
         assert (await client_b.get(f"/api/v1/links/{owned_a_id}")).status_code == 404
 
-    # Future Bearer token compatibility works on /api/v1/links.
+    # Future Bearer token compatibility works on owner-only link endpoints.
     async for bearer_client in _make_client(session):
         from app.security import create_access_token
 
         token = create_access_token(user_a_id)
         res = await bearer_client.get(
-            "/api/v1/links",
+            f"/api/v1/links/{owned_a_id}",
             headers={"Authorization": f"Bearer {token}"},
         )
         assert res.status_code == 200
-        assert [item["id"] for item in res.json()] == [owned_a_id]
+        assert res.json()["id"] == owned_a_id
 
 
 async def test_anonymous_shorten_rate_limit() -> None:

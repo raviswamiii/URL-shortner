@@ -7,7 +7,7 @@ import { createPageMetadata } from "@/lib/metadata";
 export const metadata = {
   ...createPageMetadata({
     title: "Dashboard",
-    description: `Create and view your saved ${siteConfig.name} short links.`,
+    description: `Create, search, edit and organize your saved ${siteConfig.name} short links.`,
     path: "/dashboard",
   }),
   robots: { index: false },
@@ -24,7 +24,7 @@ export default function DashboardPage() {
             <span className={highlightClass}>short links</span>
           </>
         }
-        description="Create new short links tied to your account and copy any link you've saved."
+        description="Create links with your own aliases, tags and expiration dates, then search, edit or delete them any time."
       />
       <DashboardClient />
     </>

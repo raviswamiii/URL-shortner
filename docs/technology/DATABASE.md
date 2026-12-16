@@ -8,7 +8,9 @@ Selected in ADR-006 and ADR-009:
 - PostgreSQL 16 (`postgres:16-alpine`) via root `docker-compose.yml` with persistent volume `postgres_data` and `pg_isready` healthcheck.
 - SQLAlchemy 2.0 async engine + `asyncpg` in `backend/app/database.py`.
 - Models in `backend/app/models.py` (`User` → `users` table, `Link` → `links` table with nullable `user_id` FK).
-- Migrations managed by Alembic (`backend/alembic/`); run `.venv\Scripts\python.exe -m alembic upgrade head` inside `backend/`.
+- Migrations managed by Alembic (`backend/alembic/`); run `.venv\Scripts\python.exe -m alembic upgrade head` inside `backend/`. Every migration has a working `downgrade()`; test both directions on `shrto9_test` before applying to the dev database.
+- Links are soft-deleted (`deleted_at`); every list and owner query must filter `deleted_at IS NULL`. Tags are a `VARCHAR(32)[]` column with a GIN index, queried with `@>` (`Link.tags.contains([...])`) (ADR-012).
+- Integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), never the dev database.
 
 ## 1. Technology Detection
 

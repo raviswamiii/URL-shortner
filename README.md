@@ -4,7 +4,12 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–3 (public website, core URL shortener, and user authentication + dashboard) are built across [`frontend/`](frontend/) and [`backend/`](backend/). Visitors can shorten URLs anonymously (rate-limited) or register/log in to save and view their links on `/dashboard`. Link editing, analytics, branded domains, QR codes, and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> **Status:** Phases 1–4 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, and link management.
+> - Visitors can shorten URLs anonymously (rate-limited).
+> - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
+> - Expired and deleted short links show a clear page instead of redirecting.
+>
+> Click analytics, branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -64,6 +69,27 @@ cd backend
 ```
 
 Verify with `http://127.0.0.1:8000/health` (or interactive API docs at `http://127.0.0.1:8000/docs`). Run backend checks inside `backend/`: `.venv/Scripts/python.exe -m ruff check .` and `.venv/Scripts/python.exe -m pytest`.
+
+### Backend integration tests
+
+Some tests (search, tags, expiry, delete) need a real PostgreSQL database. They use a separate `shrto9_test` database and are skipped when `TEST_DATABASE_URL` is not set. Each test's changes are rolled back. To enable them:
+
+1. Create the test database in the running container, using the database user from your root `.env`:
+
+   ```bash
+   docker exec shrto9-postgres createdb -U <postgres_user> -O <postgres_user> shrto9_test
+   ```
+
+2. Add `TEST_DATABASE_URL` to `backend/.env`. It is your `DATABASE_URL` with the database name changed to `shrto9_test`. Never point it at the development database: the tests refuse to run if the two match.
+3. Migrate the test database from inside `backend/` (Git Bash shown):
+
+   ```bash
+   DATABASE_URL="<your TEST_DATABASE_URL>" .venv/Scripts/python.exe -m alembic upgrade head
+   ```
+
+4. Run `.venv/Scripts/python.exe -m pytest` as usual.
+
+Run step 3 again after every new migration.
 
 PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
 

@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     enable_api_docs: bool = True
+    # Separate, disposable database for the PostgreSQL integration tests (never the dev database).
+    test_database_url: str | None = None
 
     @property
     def normalized_short_base_url(self) -> str:

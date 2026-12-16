@@ -1,23 +1,35 @@
-import html
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
+from app.link_queries import (
+    LinkSort,
+    LinkStatusFilter,
+    link_list_filters,
+    link_list_order,
+    user_tags_query,
+)
 from app.models import Link, User
+from app.pages import short_link_status_page
 from app.rate_limit import SlidingWindowRateLimiter, get_client_ip
 from app.schemas import (
+    AliasAvailabilityResponse,
     AuthSessionResponse,
     HealthResponse,
     LinkCreateRequest,
+    LinkListResponse,
     LinkResponse,
+    LinkUpdateRequest,
     LoginRequest,
+    PreferencesUpdateRequest,
     RegisterRequest,
     UserResponse,
 )
@@ -28,17 +40,26 @@ from app.security import (
     create_access_token,
     generate_csrf_token,
     get_current_user,
+    get_current_user_for_write,
     get_optional_current_user,
     hash_password,
     set_auth_cookies,
     verify_csrf,
     verify_password,
 )
-from app.shortener import ShortCodeGenerationError, build_short_url, create_short_link
+from app.shortener import (
+    AliasTakenError,
+    ShortCodeGenerationError,
+    build_short_url,
+    create_short_link,
+    link_status,
+    validate_alias,
+)
 
 logger = logging.getLogger(__name__)
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
+WriteUser = Annotated[User, Depends(get_current_user_for_write)]
 OptionalAuth = Annotated[tuple[User | None, bool], Depends(get_optional_current_user)]
 
 anon_rate_limiter = SlidingWindowRateLimiter(
@@ -72,46 +93,26 @@ def _enforce_rate_limit(limiter: SlidingWindowRateLimiter, request: Request, mes
         )
 
 
-def _short_link_not_found_page() -> HTMLResponse:
-    """Plain HTML page for visitors who open an unknown short link in a browser."""
-    home_url = html.escape(settings.normalized_frontend_url, quote=True)
-    page = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Short link not found | SHRTO9</title>
-<style>
-  /* Colors mirror the frontend light/dark theme tokens in frontend/src/app/globals.css. */
-  :root {{ --bg: #f5f2ec; --surface: #fffdf9; --line: #1f1d26; --fg: #1f1d26; --muted: #5c5869;
-    --accent: #c4de6f; --accent-fg: #1f1d26; color-scheme: light dark; }}
-  @media (prefers-color-scheme: dark) {{
-    :root {{ --bg: #16141b; --surface: #1f1c26; --line: #c9c2da; --fg: #efebf6; --muted: #a29db1;
-      --accent: #b8d36a; --accent-fg: #16141b; }}
-  }}
-  body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px;
-    box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    background: var(--bg); color: var(--fg); }}
-  main {{ max-width: 32rem; padding: 32px; border: 2px solid var(--line); border-radius: 20px;
-    background: var(--surface); box-shadow: 6px 6px 0 var(--line); }}
-  h1 {{ margin: 0 0 12px; font-size: 1.75rem; line-height: 1.2; }}
-  p {{ margin: 0 0 24px; line-height: 1.6; color: var(--muted); }}
-  a {{ display: inline-block; padding: 12px 20px; border: 2px solid var(--line);
-    border-radius: 999px; background: var(--accent); color: var(--accent-fg);
-    font-weight: 700; text-decoration: none; }}
-  a:focus-visible {{ outline: 3px solid var(--fg); outline-offset: 3px; }}
-</style>
-</head>
-<body>
-<main>
-  <h1>This short link doesn't exist</h1>
-  <p>Check the address for typos, or create a new short link on SHRTO9.</p>
-  <a href="{home_url}">Go to SHRTO9</a>
-</main>
-</body>
-</html>"""
-    return HTMLResponse(content=page, status_code=status.HTTP_404_NOT_FOUND)
+# What visitors see when a short link can't redirect: (title, message).
+NOT_FOUND_PAGE = (
+    "This short link doesn't exist",
+    "Check the address for typos, or create a new short link on SHRTO9.",
+)
+UNAVAILABLE_PAGES = {
+    "expired": (
+        "This short link has expired",
+        "Its owner set it to stop working after a certain date. "
+        "Ask whoever shared it for an updated link.",
+    ),
+    "deleted": (
+        "This short link was deleted",
+        "Its owner removed it. Ask whoever shared it for an updated link.",
+    ),
+}
+
+
+def _wants_html(request: Request) -> bool:
+    return "text/html" in request.headers.get("accept", "")
 
 
 def _to_user_response(user: User) -> UserResponse:
@@ -119,19 +120,48 @@ def _to_user_response(user: User) -> UserResponse:
         id=user.id,
         name=user.name,
         email=user.email,
+        default_expiry_days=user.default_expiry_days,
         created_at=user.created_at,
     )
 
 
-def _to_link_response(link: Link) -> LinkResponse:
+def _to_link_response(link: Link, now: datetime | None = None) -> LinkResponse:
     return LinkResponse(
         id=link.id,
         short_code=link.short_code,
         short_url=build_short_url(link.short_code),
         url=link.original_url,
         user_id=link.user_id,
+        tags=list(link.tags or []),
+        expires_at=link.expires_at,
+        status=link_status(link, now or datetime.now(UTC)),
         created_at=link.created_at,
+        updated_at=link.updated_at,
     )
+
+
+def _database_unavailable(exc: Exception, action: str, detail: str) -> HTTPException:
+    """Log a database failure and return the 503 to raise, without leaking internals."""
+    logger.exception("Database error while %s: %s", action, type(exc).__name__)
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
+
+
+async def _get_owned_link(db: AsyncSession, link_id: int, user: User) -> Link:
+    """Load a non-deleted link owned by `user`; anything else answers 404, revealing nothing."""
+    try:
+        result = await db.execute(select(Link).where(Link.id == link_id))
+        link = result.scalar_one_or_none()
+    except (SQLAlchemyError, OSError) as exc:
+        raise _database_unavailable(
+            exc, "fetching link", "Unable to load short link right now."
+        ) from exc
+
+    if link is None or link.user_id != user.id or link.deleted_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Short link not found.",
+        )
+    return link
 
 
 def _issue_session_response(response: Response, user: User) -> AuthSessionResponse:
@@ -287,6 +317,9 @@ async def create_link(
     expired, the request fails with 401 instead of silently creating a link with no owner.
     """
     user, from_cookie = auth
+    uses_account_features = (
+        payload.alias is not None or bool(payload.tags) or "expires_at" in payload.model_fields_set
+    )
     if user is not None:
         if from_cookie:
             verify_csrf(request)
@@ -296,6 +329,11 @@ async def create_link(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session expired. Please log in again.",
         )
+    elif uses_account_features:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Log in to use custom aliases, tags and expiration dates.",
+        )
     else:
         _enforce_rate_limit(
             anon_rate_limiter,
@@ -304,8 +342,24 @@ async def create_link(
         )
         user_id = None
 
+    now = datetime.now(UTC)
+    expires_at = payload.expires_at
+    # Not sent at all means "use my account default"; an explicit null means "never".
+    if user is not None and "expires_at" not in payload.model_fields_set:
+        if user.default_expiry_days is not None:
+            expires_at = now + timedelta(days=user.default_expiry_days)
+
     try:
-        link = await create_short_link(db, payload.url, user_id=user_id)
+        link = await create_short_link(
+            db,
+            payload.url,
+            user_id=user_id,
+            alias=payload.alias,
+            tags=payload.tags,
+            expires_at=expires_at,
+        )
+    except AliasTakenError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except ShortCodeGenerationError as exc:
         logger.error("Short code generation failed after retries.")
         raise HTTPException(
@@ -313,33 +367,92 @@ async def create_link(
             detail=str(exc),
         ) from exc
     except (SQLAlchemyError, OSError) as exc:
-        logger.exception("Database error while creating link: %s", type(exc).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to save short link right now.",
+        raise _database_unavailable(
+            exc, "creating link", "Unable to save short link right now."
         ) from exc
 
-    return _to_link_response(link)
+    return _to_link_response(link, now)
 
 
-@router.get("/api/v1/links", response_model=list[LinkResponse])
-async def list_my_links(current_user: CurrentUser, db: DbSession) -> list[LinkResponse]:
-    """List short links owned by the authenticated user."""
+@router.get("/api/v1/links", response_model=LinkListResponse)
+async def list_my_links(
+    current_user: CurrentUser,
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=200)] = None,
+    tag: Annotated[str | None, Query(max_length=64)] = None,
+    status_filter: Annotated[LinkStatusFilter, Query(alias="status")] = "all",
+    sort: LinkSort = "newest",
+    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> LinkListResponse:
+    """List one page of the user's links (deleted links excluded).
+
+    `q` searches the alias and destination; `tag` filters by one tag; `status` is all, active or
+    expired; `sort` is newest, oldest, alias or expiring (soonest first).
+    """
+    now = datetime.now(UTC)
+    conditions = link_list_filters(current_user.id, now, search=q, tag=tag, status=status_filter)
     try:
+        total = await db.scalar(select(func.count()).select_from(Link).where(*conditions))
         result = await db.execute(
             select(Link)
-            .where(Link.user_id == current_user.id)
-            .order_by(Link.created_at.desc(), Link.id.desc())
+            .where(*conditions)
+            .order_by(*link_list_order(sort))
+            .offset((page - 1) * page_size)
+            .limit(page_size)
         )
         links = result.scalars().all()
     except (SQLAlchemyError, OSError) as exc:
-        logger.exception("Database error while listing links: %s", type(exc).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to load your links right now.",
+        raise _database_unavailable(
+            exc, "listing links", "Unable to load your links right now."
         ) from exc
 
-    return [_to_link_response(link) for link in links]
+    return LinkListResponse(
+        items=[_to_link_response(link, now) for link in links],
+        total=total or 0,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/api/v1/links/availability", response_model=AliasAvailabilityResponse)
+async def check_alias_availability(
+    alias: Annotated[str, Query(max_length=100)],
+    current_user: CurrentUser,
+    db: DbSession,
+) -> AliasAvailabilityResponse:
+    """Say whether a custom alias is valid and free. Deleted links keep their alias reserved."""
+    try:
+        clean_alias = validate_alias(alias)
+    except ValueError as exc:
+        return AliasAvailabilityResponse(alias=alias, available=False, reason=str(exc))
+
+    try:
+        existing = await db.scalar(select(Link.id).where(Link.short_code == clean_alias))
+    except (SQLAlchemyError, OSError) as exc:
+        raise _database_unavailable(
+            exc, "checking alias", "Unable to check that alias right now."
+        ) from exc
+
+    if existing is not None:
+        return AliasAvailabilityResponse(
+            alias=clean_alias,
+            available=False,
+            reason="That alias is already taken. Choose another one.",
+        )
+    return AliasAvailabilityResponse(alias=clean_alias, available=True)
+
+
+@router.get("/api/v1/tags", response_model=list[str])
+async def list_my_tags(current_user: CurrentUser, db: DbSession) -> list[str]:
+    """Every tag the user has on a non-deleted link, alphabetically (for the filter menu)."""
+    try:
+        result = await db.execute(user_tags_query(current_user.id))
+    except (SQLAlchemyError, OSError) as exc:
+        raise _database_unavailable(
+            exc, "listing tags", "Unable to load your tags right now."
+        ) from exc
+    return list(result.scalars().all())
 
 
 @router.get("/api/v1/links/{link_id}", response_model=LinkResponse)
@@ -349,23 +462,86 @@ async def get_my_link(
     db: DbSession,
 ) -> LinkResponse:
     """Return a single link only if owned by the authenticated user."""
+    link = await _get_owned_link(db, link_id, current_user)
+    return _to_link_response(link)
+
+
+@router.patch("/api/v1/links/{link_id}", response_model=LinkResponse)
+async def update_link(
+    link_id: int,
+    payload: LinkUpdateRequest,
+    current_user: WriteUser,
+    db: DbSession,
+) -> LinkResponse:
+    """Change an owned link's destination, alias, tags or expiration.
+
+    Renaming the alias frees the old one, so the old short URL stops working.
+    """
+    link = await _get_owned_link(db, link_id, current_user)
+    changes = payload.model_fields_set
+    if "url" in changes and payload.url is not None:
+        link.original_url = payload.url
+    if "alias" in changes and payload.alias is not None:
+        link.short_code = payload.alias
+    if "tags" in changes and payload.tags is not None:
+        link.tags = payload.tags
+    if "expires_at" in changes:
+        link.expires_at = payload.expires_at
+
+    now = datetime.now(UTC)
+    link.updated_at = now
     try:
-        result = await db.execute(select(Link).where(Link.id == link_id))
-        link = result.scalar_one_or_none()
-    except (SQLAlchemyError, OSError) as exc:
-        logger.exception("Database error while fetching link: %s", type(exc).__name__)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to load short link right now.",
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That alias is already taken. Choose another one.",
+        ) from exc
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise _database_unavailable(
+            exc, "updating link", "Unable to save your changes right now."
         ) from exc
 
-    # Another user's link answers exactly like a missing one, so IDs reveal nothing.
-    if link is None or link.user_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Short link not found.",
-        )
-    return _to_link_response(link)
+    await db.refresh(link)
+    return _to_link_response(link, now)
+
+
+@router.delete("/api/v1/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_link(link_id: int, current_user: WriteUser, db: DbSession) -> Response:
+    """Soft-delete an owned link: it leaves the dashboard and its short URL answers 410."""
+    link = await _get_owned_link(db, link_id, current_user)
+    now = datetime.now(UTC)
+    link.deleted_at = now
+    link.updated_at = now
+    try:
+        await db.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise _database_unavailable(
+            exc, "deleting link", "Unable to delete that link right now."
+        ) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.patch("/api/v1/account/preferences", response_model=UserResponse)
+async def update_preferences(
+    payload: PreferencesUpdateRequest,
+    current_user: WriteUser,
+    db: DbSession,
+) -> UserResponse:
+    """Update account preferences, currently the default expiration for new links."""
+    current_user.default_expiry_days = payload.default_expiry_days
+    try:
+        await db.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise _database_unavailable(
+            exc, "updating preferences", "Unable to save your preferences right now."
+        ) from exc
+    await db.refresh(current_user)
+    return _to_user_response(current_user)
 
 
 @router.get("/{short_code}", status_code=status.HTTP_302_FOUND, response_model=None)
@@ -376,24 +552,33 @@ async def redirect_to_original(
 ) -> RedirectResponse | HTMLResponse:
     """Redirect a short code to its original URL.
 
-    Unknown codes get a readable HTML page in browsers and a JSON 404 for API clients.
+    Unknown codes answer 404; expired and deleted links answer 410. Browsers get a readable HTML
+    page and API clients get JSON.
     """
     try:
         result = await db.execute(select(Link).where(Link.short_code == short_code))
         link = result.scalar_one_or_none()
     except (SQLAlchemyError, OSError) as exc:
-        logger.exception("Database error during redirect lookup: %s", type(exc).__name__)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Unable to look up short link right now.",
+        raise _database_unavailable(
+            exc, "looking up redirect", "Unable to look up short link right now."
         ) from exc
 
     if link is None:
-        if "text/html" in request.headers.get("accept", ""):
-            return _short_link_not_found_page()
+        if _wants_html(request):
+            return short_link_status_page(*NOT_FOUND_PAGE, status.HTTP_404_NOT_FOUND)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Short link not found.",
         )
 
-    return RedirectResponse(url=link.original_url, status_code=status.HTTP_302_FOUND)
+    state = link_status(link, datetime.now(UTC))
+    if state != "active":
+        title, message = UNAVAILABLE_PAGES[state]
+        if _wants_html(request):
+            return short_link_status_page(title, message, status.HTTP_410_GONE)
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=f"{title}.")
+
+    response = RedirectResponse(url=link.original_url, status_code=status.HTTP_302_FOUND)
+    # Edits, expiry and deletion must take effect on the very next visit.
+    response.headers["Cache-Control"] = "no-store"
+    return response

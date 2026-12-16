@@ -47,4 +47,4 @@ Conventions are in [docs/technology/FRONTEND.md](../docs/technology/FRONTEND.md)
 
 ## Current state
 
-Phases 1–3 (public website, home page shortener, authentication, and `/dashboard`) are wired to `backend/`. The Contact form validates in the browser only.
+Phases 1–4 (public website, home page shortener, authentication, and the `/dashboard` link manager with aliases, tags, expiration, search, editing and deleting) are wired to `backend/`. The Contact form validates in the browser only.

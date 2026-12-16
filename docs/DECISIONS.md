@@ -496,6 +496,66 @@ Option 2:
 
 ---
 
+### ADR-012: Link management — aliases, tags, expiration and soft delete
+
+**Date:** 2026-12-16
+
+**Status:** Accepted
+
+**Context:** Phase 4 of the owner's project document requires users to:
+
+- view, search, filter, sort and organize their links;
+- choose custom aliases, rename them, and check whether an alias is available;
+- add tags and edit a link's destination;
+- delete links;
+- set a default expiration (Never, 90 days or Custom) and per-link expiration dates;
+- have expired and deleted links handled appropriately.
+
+**Decision:**
+
+- **Soft delete.** `DELETE /api/v1/links/{id}` sets `links.deleted_at`. A deleted link disappears from every list. Its short URL answers `410` with a "This short link was deleted" page (HTML for browsers, JSON otherwise). Its alias stays taken forever, so nobody can take over an address that was printed or shared.
+- **Expiration.**
+  - `users.default_expiry_days` holds the account default: `NULL` = never, otherwise 1–3650 days (check constraint). It applies to a new link only when the create request leaves `expires_at` out. An explicit `null` means "never expires".
+  - `links.expires_at` holds the per-link date, which must be in the future when set.
+  - An expired link answers `410` ("This short link has expired") until its owner extends or clears the date.
+- **Aliases.**
+  - 3–50 characters from `[A-Za-z0-9_-]`, starting and ending with a letter or digit. Case-sensitive, like generated codes.
+  - Reserved words (`api`, `docs`, `health`, `dashboard`, `login`, ...) are refused.
+  - Uniqueness relies on the existing unique index: a lost race becomes `409`.
+  - Renaming frees the old alias (the editor warns about this). `short_code` widened to `VARCHAR(64)`.
+  - `GET /api/v1/links/availability` returns the backend's reason, so the frontend does not duplicate the rules.
+- **Tags.** A `links.tags` `VARCHAR(32)[]` column (default `'{}'`) with a GIN index. Each link has at most 10 tags of 1–32 characters; tags are trimmed, lowercased and de-duplicated. `GET /api/v1/tags` lists the user's distinct tags.
+- **Account features need a session.** Aliases, tags and expiration are refused with `401` for anonymous requests. The home page form stays anonymous-friendly.
+- **Listing is server-side.**
+  - `GET /api/v1/links` takes `q` (case-insensitive `ILIKE` on alias and destination, with wildcards escaped), `tag`, `status` (`all`/`active`/`expired`), `sort` (`newest`/`oldest`/`alias`/`expiring`), `page` and `page_size` (default 20, max 100).
+  - It returns `{items, total, page, page_size}`. This replaced the earlier plain array.
+- **Updates.** `PATCH /api/v1/links/{id}` changes only the fields sent: `url`, `alias`, `tags` and `expires_at`. `PATCH /api/v1/account/preferences` sets the default. Both, and `DELETE`, need CSRF for cookie sessions (`get_current_user_for_write`).
+- **Redirect caching.** Redirects send `Cache-Control: no-store`, so edits, renames, expiry and deletion take effect at once.
+- **Dashboard UI.**
+  - The editor and the delete confirmation are native `<dialog>` modals on `/dashboard`, not new routes.
+  - Filters, sort and page live in component state.
+- **Integration tests.** Behaviour that depends on PostgreSQL (`ILIKE`, arrays, counts) is tested against a separate `shrto9_test` database (`TEST_DATABASE_URL`). Each test runs inside a transaction that is rolled back. Without the variable, those tests are skipped.
+
+**Alternatives considered:**
+
+- *Hard delete.* Rejected: the alias would become free for anyone, and Phase 5 click history would lose its link.
+- *A `tags` table with a join table.* Rejected for now: an array column covers add, remove and filter with less code. It can be normalized later if tags gain their own properties.
+- *Editor on its own route (`/dashboard/links/[id]`).* Rejected: a dialog keeps list context and avoids dynamic-route work under Cache Components.
+- *Filters in the URL query string.* Deferred: `useSearchParams` needs a Suspense boundary under Cache Components; state-only filters are simpler for now.
+
+**Trade-offs:**
+
+- Deleted rows stay in the table; there is no purge yet.
+- Renaming deliberately frees the old alias, so an old printed link can later point somewhere else if someone claims it. The editor says so before saving.
+- Expiry is checked on every redirect against the clock; no background job is needed.
+
+**Consequences:**
+
+- Migration `0003_link_management` adds the columns and indexes. It is additive; existing links get no tags, no expiry and are not deleted.
+- New backend setting: `TEST_DATABASE_URL`, for tests only.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

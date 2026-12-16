@@ -1,9 +1,25 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
+
+# Longest custom alias plus headroom; generated codes are 7 characters.
+SHORT_CODE_MAX_LENGTH = 64
+MAX_DEFAULT_EXPIRY_DAYS = 3650
 
 
 class User(Base):
@@ -15,10 +31,19 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Days until new links expire; NULL means new links never expire.
+    default_expiry_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            f"default_expiry_days BETWEEN 1 AND {MAX_DEFAULT_EXPIRY_DAYS}",
+            name="default_expiry_days_range",
+        ),
     )
 
 
@@ -28,7 +53,9 @@ class Link(Base):
     __tablename__ = "links"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    short_code: Mapped[str] = mapped_column(String(16), unique=True, index=True, nullable=False)
+    short_code: Mapped[str] = mapped_column(
+        String(SHORT_CODE_MAX_LENGTH), unique=True, index=True, nullable=False
+    )
     original_url: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[int | None] = mapped_column(
         BigInteger,
@@ -36,8 +63,20 @@ class Link(Base):
         index=True,
         nullable=True,
     )
+    tags: Mapped[list[str]] = mapped_column(
+        ARRAY(String(32)),
+        server_default=text("'{}'"),
+        default=list,
+        nullable=False,
+    )
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Soft delete: the row (and its short code) is kept so the code can never be reused.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
     )
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (Index("ix_links_tags", "tags", postgresql_using="gin"),)

@@ -4,7 +4,10 @@ These guidelines apply regardless of the programming language, framework or test
 
 ## Project Testing Stack
 
-- **Backend (ADR-009):** `pytest`, `pytest-asyncio`, and `httpx` (`ASGITransport`) configured in `backend/pyproject.toml`. Tests live in `backend/tests/` (`test_links.py`). Run `.venv\Scripts\python.exe -m pytest -v` inside `backend/`.
+- **Backend (ADR-009, ADR-012):** `pytest`, `pytest-asyncio`, and `httpx` (`ASGITransport`) configured in `backend/pyproject.toml`. Run `.venv\Scripts\python.exe -m pytest -v` inside `backend/`.
+  - Unit and API tests with fake sessions: `test_links.py`, `test_auth.py`.
+  - PostgreSQL integration tests: `test_link_management.py`. They use the `pg_session` and `api_client` fixtures in `conftest.py`, and run against `TEST_DATABASE_URL` (the `shrto9_test` database) inside a transaction that is rolled back.
+  - Use integration tests for anything that depends on PostgreSQL behaviour (`ILIKE`, arrays, counts, constraints). They are skipped when `TEST_DATABASE_URL` is unset; setup is in the README.
 - **Frontend:** Automated test runner not yet chosen (`npm run lint`, `npx tsc --noEmit`, and `npm run build` are the active checks).
 
 ## 1. Testing Strategy

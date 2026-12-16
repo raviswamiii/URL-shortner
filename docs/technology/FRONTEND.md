@@ -63,7 +63,9 @@ Page metadata and SEO:
 Forms:
 - **Hook:** build forms with `useValidatedForm(validate, fieldOrder)` from `@/components/forms/useValidatedForm`. `validate` takes `FormData` and returns an errors object; use `readField` to get trimmed values. Do not trim passwords.
 - **Fields:** use `TextField`, `TextAreaField`, `SelectField` and `CheckboxField` from `@/components/forms/fields`. They wire up the label, hint, error, `aria-invalid` and `aria-describedby`.
-- **Feedback:** show the outcome with `FormStatus` (a polite live region, `tone="success"` or `"error"`). Forms without backend endpoints yet (Contact) must say that nothing was sent; `ShortenForm`, `LoginForm`, and `RegisterForm` call the backend API.
+- **Feedback:** show the outcome with `FormStatus` (a polite live region, `tone="success"` or `"error"`). Forms without backend endpoints yet (Contact) must say that nothing was sent; `ShortenForm`, `LoginForm`, `RegisterForm` and the dashboard forms (`CreateLinkForm`, `LinkEditorDialog`, `ExpiryDefaultsCard`) call the backend API.
+- **Dialogs:** use `components/ui/Dialog` (native `<dialog>` + `showModal()`), which gives focus trapping, Esc and the backdrop for free. Its `onClose` also fires when the parent closes it, so the handler must be safe to run twice.
+- **Backend-owned rules:** alias and tag rules live in the backend; show its error messages (`ApiError.message`, availability `reason`) instead of copying the rules into the frontend.
 - **Validation helpers:** reuse `isValidEmail` (`@/lib/email`) and `isShortenableUrl` (`@/lib/url`).
 
 Long documents and data:

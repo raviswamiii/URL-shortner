@@ -1,35 +1,124 @@
 import { apiRequest } from "./api";
 
+export type LinkStatus = "active" | "expired" | "deleted";
+export type LinkSort = "newest" | "oldest" | "alias" | "expiring";
+export type LinkStatusFilter = "all" | "active" | "expired";
+
 export interface ShortenedLink {
   id: number;
   short_code: string;
   short_url: string;
   url: string;
   user_id: number | null;
+  tags: string[];
+  /** ISO date-time, or null when the link never expires. */
+  expires_at: string | null;
+  status: LinkStatus;
   created_at: string;
+  updated_at: string | null;
 }
 
-/**
- * Sends a validated long URL to the FastAPI backend and returns the created short link.
- *
- * With `requireAccount`, the backend answers 401 when the session has expired instead of
- * creating a link with no owner, so signed-in screens never save links the user can't see later.
- */
+export interface LinkPage {
+  items: ShortenedLink[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface LinkListQuery {
+  q: string;
+  tag: string;
+  status: LinkStatusFilter;
+  sort: LinkSort;
+  page: number;
+  pageSize: number;
+}
+
+export interface AliasAvailability {
+  alias: string;
+  available: boolean;
+  reason: string | null;
+}
+
+type CreateLinkOptions = {
+  /** Fail with 401 instead of creating an unowned link when the session has expired. */
+  requireAccount?: boolean;
+  alias?: string;
+  tags?: string[];
+  /** ISO date-time; null = never expires; leave out to use the account's default expiration. */
+  expiresAt?: string | null;
+};
+
+/** Sends a validated long URL to the FastAPI backend and returns the created short link. */
 export async function createShortLink(
   url: string,
-  { requireAccount = false }: { requireAccount?: boolean } = {},
+  { requireAccount = false, alias, tags, expiresAt }: CreateLinkOptions = {},
 ): Promise<ShortenedLink> {
   const path = requireAccount ? "/api/v1/links?require_auth=true" : "/api/v1/links";
+  const body: Record<string, unknown> = { url };
+  if (alias) body.alias = alias;
+  if (tags && tags.length > 0) body.tags = tags;
+  if (expiresAt !== undefined) body.expires_at = expiresAt;
+
   return apiRequest<ShortenedLink>(path, {
     method: "POST",
-    body: { url },
+    body,
     fallbackError: "Couldn't shorten that link right now. Please try again.",
   });
 }
 
-/** Loads short links owned by the currently authenticated user. */
-export async function listMyLinks(): Promise<ShortenedLink[]> {
-  return apiRequest<ShortenedLink[]>("/api/v1/links", {
+/** Loads one page of the signed-in user's links, searched, filtered and sorted on the server. */
+export async function listMyLinks(query: LinkListQuery): Promise<LinkPage> {
+  const params = new URLSearchParams({
+    status: query.status,
+    sort: query.sort,
+    page: String(query.page),
+    page_size: String(query.pageSize),
+  });
+  if (query.q.trim()) params.set("q", query.q.trim());
+  if (query.tag) params.set("tag", query.tag);
+
+  return apiRequest<LinkPage>(`/api/v1/links?${params.toString()}`, {
     fallbackError: "Couldn't load your saved links right now.",
+  });
+}
+
+/** Every tag used on the user's links, alphabetically. */
+export async function listMyTags(): Promise<string[]> {
+  return apiRequest<string[]>("/api/v1/tags", {
+    fallbackError: "Couldn't load your tags right now.",
+  });
+}
+
+/** Asks whether a custom alias is valid and still free. */
+export async function checkAliasAvailability(alias: string): Promise<AliasAvailability> {
+  const params = new URLSearchParams({ alias });
+  return apiRequest<AliasAvailability>(`/api/v1/links/availability?${params.toString()}`, {
+    fallbackError: "Couldn't check that alias right now.",
+  });
+}
+
+export type LinkChanges = Partial<{
+  url: string;
+  alias: string;
+  tags: string[];
+  /** ISO date-time, or null to remove the expiration. */
+  expires_at: string | null;
+}>;
+
+/** Saves changes to one owned link; only the fields included are changed. */
+export async function updateLink(id: number, changes: LinkChanges): Promise<ShortenedLink> {
+  return apiRequest<ShortenedLink>(`/api/v1/links/${id}`, {
+    method: "PATCH",
+    body: changes,
+    fallbackError: "Couldn't save your changes right now. Please try again.",
+  });
+}
+
+/** Deletes one owned link. Its short URL then shows a "deleted" page and the alias stays taken. */
+export async function deleteLink(id: number): Promise<void> {
+  await apiRequest<null>(`/api/v1/links/${id}`, {
+    method: "DELETE",
+    fallbackError: "Couldn't delete that link right now. Please try again.",
   });
 }

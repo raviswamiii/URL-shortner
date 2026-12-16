@@ -10,12 +10,15 @@ from app.database import get_db
 from app.models import Link
 from app.shortener import (
     BASE62_ALPHABET,
+    MAX_TAGS_PER_LINK,
     MAX_URL_LENGTH,
     RESERVED_CODES,
     SHORT_CODE_LENGTH,
     ShortCodeGenerationError,
     create_short_link,
     generate_short_code,
+    normalize_tags,
+    validate_alias,
     validate_destination_url,
 )
 from main import create_app
@@ -140,6 +143,33 @@ def test_validate_destination_url_allows_other_subdomains_of_the_short_domain() 
         )
         == "https://blog.shrto9.com/post"
     )
+
+
+@pytest.mark.parametrize("alias", ["abc", "Spring-Sale_2026", "a1b", "x" * 50])
+def test_validate_alias_accepts_valid_aliases(alias: str) -> None:
+    assert validate_alias(f"  {alias} ") == alias
+
+
+@pytest.mark.parametrize(
+    "alias",
+    ["ab", "x" * 51, "has space", "-lead", "trail_", "emoji😀x", "dots.not.ok", "DOCS", "admin"],
+)
+def test_validate_alias_rejects_invalid_or_reserved_aliases(alias: str) -> None:
+    with pytest.raises(ValueError):
+        validate_alias(alias)
+
+
+def test_normalize_tags_trims_lowercases_and_deduplicates() -> None:
+    assert normalize_tags(["  Q2   Launch ", "q2 launch", "", "Docs"]) == ["q2 launch", "docs"]
+
+
+@pytest.mark.parametrize(
+    "tags",
+    [["x" * 33], ["bad!tag"], [f"t{i}" for i in range(MAX_TAGS_PER_LINK + 1)]],
+)
+def test_normalize_tags_rejects_invalid_tags(tags: list[str]) -> None:
+    with pytest.raises(ValueError):
+        normalize_tags(tags)
 
 
 def test_generate_short_code_format_and_reserved_words() -> None:

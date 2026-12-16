@@ -10,6 +10,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True when the backend rejected the request because the session is missing or expired. */
+export function isSessionExpired(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 let inMemoryCsrfToken: string | null = null;
 
 export function setCsrfToken(token: string | null): void {

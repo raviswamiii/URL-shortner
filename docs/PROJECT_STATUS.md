@@ -16,6 +16,19 @@
 
 Record only functionality that has actually been implemented and verified.
 
+**Custom dropdowns (2026-12-16):**
+- **What changed:** every native dropdown on the site was replaced with a styled one that matches the design:
+  - `SelectField`, used for the contact topic, the dashboard filters, link expiration and the default expiration;
+  - the tag suggestions, which used to be a `<datalist>`.
+- **New:** `components/forms/listbox.tsx`, with a top-layer popover list that flips above the field when space is short.
+- **Changed:** `SelectField` is now a WAI-ARIA select-only combobox, and its `onChange` receives the value. `TagInput` is now a combobox with list autocomplete.
+- **Verified:**
+  - Checks: `npx tsc --noEmit`, `npm run lint` and `npm run build` pass.
+  - Playwright, contact page: mouse; keyboard (arrows, Enter, End, Escape); type-to-find; label click focuses without opening; outside click closes; the hidden input carries the value.
+  - Playwright, dashboard: status and tag filters; the expiry select inside the edit dialog renders above it at the same width, and Escape closes only the list.
+  - Playwright, tag suggestions: filter while typing, click and arrow+Enter to add, Escape closes only the list.
+  - Light and dark themes checked. The test user was deleted afterwards.
+
 **Phase 4: Link management (2026-12-16, ADR-012):**
 - **Database:** Alembic `0003_link_management`.
   - `links.short_code` widened to 64 characters.

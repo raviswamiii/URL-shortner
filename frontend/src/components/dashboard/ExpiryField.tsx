@@ -35,7 +35,7 @@ export function ExpiryField({
         label="Expiration"
         name="expiry"
         value={mode}
-        onChange={(event) => onModeChange(event.target.value as ExpiryMode)}
+        onChange={(next) => onModeChange(next as ExpiryMode)}
         options={options}
       />
       {mode === "custom" ? (

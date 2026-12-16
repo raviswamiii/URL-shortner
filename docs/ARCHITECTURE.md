@@ -75,7 +75,8 @@
 │   │   ├── layout/         Navbar, AuthNavActions, MainNav, MobileMenu, Footer
 │   │   ├── shared/         Used by several pages: PageHeader, SectionHeading, InPageNav, CallToAction, FaqList,
 │   │   │                   IconCardGrid, StepList, DnsRecordTable, DocLayout, DataTable
-│   │   ├── forms/          useValidatedForm hook and accessible field components (TextField, SelectField, ...)
+│   │   ├── forms/          useValidatedForm hook, accessible field components (TextField, SelectField, ...) and
+│   │   │                   listbox.tsx (custom dropdown list used by SelectField and tag suggestions)
 │   │   ├── auth/           AuthProvider, AuthShell, LoginForm, RegisterForm
 │   │   ├── dashboard/      DashboardClient (orchestrates the protected dashboard), CreateLinkForm, LinkFilters,
 │   │   │                   LinkCard, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard,

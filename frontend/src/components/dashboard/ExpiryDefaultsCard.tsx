@@ -86,8 +86,8 @@ export function ExpiryDefaultsCard({ onSessionExpired }: { onSessionExpired: () 
           label="New links"
           name="default-expiry"
           value={mode}
-          onChange={(event) => {
-            setMode(event.target.value as DefaultMode);
+          onChange={(next) => {
+            setMode(next as DefaultMode);
             setStatus(null);
           }}
           options={MODE_OPTIONS}

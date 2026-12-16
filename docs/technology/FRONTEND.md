@@ -64,6 +64,11 @@ Forms:
 - **Hook:** build forms with `useValidatedForm(validate, fieldOrder)` from `@/components/forms/useValidatedForm`. `validate` takes `FormData` and returns an errors object; use `readField` to get trimmed values. Do not trim passwords.
 - **Fields:** use `TextField`, `TextAreaField`, `SelectField` and `CheckboxField` from `@/components/forms/fields`. They wire up the label, hint, error, `aria-invalid` and `aria-describedby`.
 - **Feedback:** show the outcome with `FormStatus` (a polite live region, `tone="success"` or `"error"`). Forms without backend endpoints yet (Contact) must say that nothing was sent; `ShortenForm`, `LoginForm`, `RegisterForm` and the dashboard forms (`CreateLinkForm`, `LinkEditorDialog`, `ExpiryDefaultsCard`) call the backend API.
+- **Dropdowns:** never use a native `<select>` or `<datalist>`; the browser draws their option lists and they can't match the design.
+  - Use `SelectField` (`components/forms/fields.tsx`). It is a WAI-ARIA select-only combobox: arrow keys, Home/End, Enter or Space, Escape, and type-to-find.
+  - `SelectField` is controlled with `value` + `onChange(value)`, or uncontrolled with `defaultValue`. A hidden input keeps `name` working with `FormData`.
+  - Suggestion lists, like tag suggestions in `TagInput`, render `ListboxPopup` from `components/forms/listbox.tsx` next to a `role="combobox"` input.
+  - `ListboxPopup` opens in the browser's top layer (Popover API), so dialogs and `overflow` can't clip it. It flips above the field when there is more room there.
 - **Dialogs:** use `components/ui/Dialog` (native `<dialog>` + `showModal()`), which gives focus trapping, Esc and the backdrop for free. Its `onClose` also fires when the parent closes it, so the handler must be safe to run twice.
 - **Backend-owned rules:** alias and tag rules live in the backend; show its error messages (`ApiError.message`, availability `reason`) instead of copying the rules into the frontend.
 - **Validation helpers:** reuse `isValidEmail` (`@/lib/email`) and `isShortenableUrl` (`@/lib/url`).

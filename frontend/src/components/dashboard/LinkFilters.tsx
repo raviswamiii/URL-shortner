@@ -73,21 +73,21 @@ export function LinkFilters({ values, tags, onChange, onClear }: LinkFiltersProp
         label="Tag"
         name="tag"
         value={values.tag}
-        onChange={(event) => onChange({ tag: event.target.value })}
+        onChange={(next) => onChange({ tag: next })}
         options={tagOptions}
       />
       <SelectField
         label="Status"
         name="status"
         value={values.status}
-        onChange={(event) => onChange({ status: event.target.value as LinkStatusFilter })}
+        onChange={(next) => onChange({ status: next as LinkStatusFilter })}
         options={STATUS_OPTIONS}
       />
       <SelectField
         label="Sort"
         name="sort"
         value={values.sort}
-        onChange={(event) => onChange({ sort: event.target.value as LinkSort })}
+        onChange={(next) => onChange({ sort: next as LinkSort })}
         options={SORT_OPTIONS}
       />
       {isFiltered ? (

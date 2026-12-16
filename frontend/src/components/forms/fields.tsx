@@ -1,13 +1,17 @@
 "use client";
 
 import {
+  useEffect,
   useId,
+  useRef,
+  useState,
   type InputHTMLAttributes,
+  type KeyboardEvent,
   type ReactNode,
-  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
 import { ChevronDownIcon } from "@/components/ui/icons";
+import { ListboxPopup, listboxOptionId, type ListboxOption } from "./listbox";
 
 /** Exported for custom controls (tag input, alias checker) that must match these fields. */
 export const labelClass = "block text-sm font-semibold";
@@ -117,40 +121,162 @@ export function TextAreaField({
   );
 }
 
-export function SelectField({
-  label,
-  name,
-  options,
-  className,
-  ...selectProps
-}: Omit<FieldBaseProps, "error" | "hint"> & {
+type SelectFieldProps = Omit<FieldBaseProps, "error" | "hint"> & {
   /** Plain strings are both value and label; use { value, label } when they differ. */
-  options: readonly (string | { value: string; label: string })[];
-} & Omit<SelectHTMLAttributes<HTMLSelectElement>, "name" | "className">) {
+  options: readonly (string | ListboxOption)[];
+  /** Controlled value; pair it with `onChange`. Leave out to let the field keep its own value. */
+  value?: string;
+  /** Starting value when uncontrolled; defaults to the first option. */
+  defaultValue?: string;
+  onChange?: (value: string) => void;
+};
+
+/** Gap after the last typed character before type-to-find starts a new search. */
+const TYPEAHEAD_RESET_MS = 500;
+
+/**
+ * Dropdown styled like the other fields, replacing the browser's native `<select>` list.
+ * Follows the WAI-ARIA "select-only combobox" pattern: focus stays on the button, the arrow
+ * keys, Home and End move through the options, Enter or Space picks one, Escape closes, and
+ * typing jumps to a matching option. A hidden input carries the value in form submissions.
+ */
+export function SelectField({ label, name, options, value, defaultValue, onChange, className }: SelectFieldProps) {
+  const items = options.map((option) => (typeof option === "string" ? { value: option, label: option } : option));
   const { id } = useFieldIds(name);
+  const labelId = `${id}-label`;
+  const listId = `${id}-list`;
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const typeaheadRef = useRef({ text: "", timer: 0 });
+
+  const [ownValue, setOwnValue] = useState(defaultValue ?? items[0]?.value ?? "");
+  const currentValue = value ?? ownValue;
+  const selectedIndex = Math.max(
+    0,
+    items.findIndex((item) => item.value === currentValue),
+  );
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(selectedIndex);
+  const lastIndex = items.length - 1;
+
+  useEffect(() => {
+    const typeahead = typeaheadRef.current;
+    return () => window.clearTimeout(typeahead.timer);
+  }, []);
+
+  function openList(index = selectedIndex) {
+    setActiveIndex(index);
+    setOpen(true);
+  }
+
+  function choose(index: number) {
+    const next = items[index]?.value;
+    setOpen(false);
+    if (next === undefined || next === currentValue) return;
+    if (value === undefined) setOwnValue(next);
+    onChange?.(next);
+  }
+
+  /** Finds the next option whose label starts with what was typed in the last half second. */
+  function typeToFind(character: string) {
+    const typeahead = typeaheadRef.current;
+    window.clearTimeout(typeahead.timer);
+    typeahead.text += character.toLowerCase();
+    typeahead.timer = window.setTimeout(() => (typeahead.text = ""), TYPEAHEAD_RESET_MS);
+
+    const from = open ? activeIndex : selectedIndex;
+    // A repeated single letter cycles through the options with that letter.
+    const start = typeahead.text.length === 1 ? from + 1 : from;
+    const ordered = [...items.slice(start), ...items.slice(0, start)];
+    const match = ordered.find((item) => item.label.toLowerCase().startsWith(typeahead.text));
+    if (!match) return;
+    const index = items.indexOf(match);
+    if (open) setActiveIndex(index);
+    else choose(index);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        if (open) setActiveIndex((index) => Math.min(index + 1, lastIndex));
+        else openList();
+        return;
+      case "ArrowUp":
+        event.preventDefault();
+        if (open) setActiveIndex((index) => Math.max(index - 1, 0));
+        else openList();
+        return;
+      case "Home":
+        event.preventDefault();
+        openList(0);
+        return;
+      case "End":
+        event.preventDefault();
+        openList(lastIndex);
+        return;
+      case "Enter":
+      case " ":
+        event.preventDefault();
+        if (open) choose(activeIndex);
+        else openList();
+        return;
+      case "Escape":
+        if (!open) return;
+        // Close only the list, not a dialog the field sits in.
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        return;
+      case "Tab":
+        setOpen(false);
+        return;
+    }
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      typeToFind(event.key);
+    }
+  }
+
   return (
     <div className={className}>
-      <label htmlFor={id} className={labelClass}>
+      {/* Not `htmlFor`: a label "clicks" the button it points to, which would open the list. */}
+      <span id={labelId} onClick={() => buttonRef.current?.focus()} className={labelClass}>
         {label}
-      </label>
-      <div className="relative">
-        <select id={id} name={name} className={`${controlClass} appearance-none pr-12`} {...selectProps}>
-          {options.map((option) =>
-            typeof option === "string" ? (
-              <option key={option}>{option}</option>
-            ) : (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ),
-          )}
-        </select>
+      </span>
+      <button
+        ref={buttonRef}
+        id={id}
+        type="button"
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-labelledby={labelId}
+        aria-activedescendant={open ? listboxOptionId(listId, activeIndex) : undefined}
+        onClick={() => (open ? setOpen(false) : openList())}
+        onKeyDown={handleKeyDown}
+        onBlur={() => setOpen(false)}
+        className={`${controlClass} flex items-center justify-between gap-3 text-left`}
+      >
+        <span className="min-w-0 truncate">{items[selectedIndex]?.label}</span>
         <ChevronDownIcon
           width={18}
           height={18}
-          className="pointer-events-none absolute top-1/2 right-4 mt-1 -translate-y-1/2"
+          aria-hidden="true"
+          className={`shrink-0 transition-transform duration-150 ${open ? "rotate-180" : ""}`}
         />
-      </div>
+      </button>
+      <input type="hidden" name={name} value={currentValue} />
+      <ListboxPopup
+        id={listId}
+        labelledBy={labelId}
+        open={open}
+        anchorRef={buttonRef}
+        options={items}
+        activeIndex={activeIndex}
+        selectedIndex={selectedIndex}
+        onActiveChange={setActiveIndex}
+        onSelect={choose}
+      />
     </div>
   );
 }

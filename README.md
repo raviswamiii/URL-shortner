@@ -50,8 +50,9 @@ Run these inside `frontend/`:
 
 | Document | Purpose |
 |---|---|
-| [AGENTS.md](AGENTS.md) | Universal engineering rules for developers and AI agents |
-| [CLAUDE.md](CLAUDE.md) | Claude Code-specific instructions |
+| [AGENTS.md](AGENTS.md) | Primary engineering rules for Antigravity, AI agents and developers |
+| [.agents/skills/](.agents/skills/) | Antigravity skills (`session-start`, `verify-frontend`, `task-handoff`) |
+| [CLAUDE.md](CLAUDE.md) | Retained Claude Code instructions |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture |
 | [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md) | 11-phase roadmap, milestones and open questions |
 | [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md) | Current progress and next steps |

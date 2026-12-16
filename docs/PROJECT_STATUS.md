@@ -6,7 +6,7 @@
 
 **Overall Status:** All Phase 1 pages from the owner's project document are built and verified. No URL-shortening functionality exists yet. The FastAPI backend and PostgreSQL database (ADR-006) start in Phase 2.
 
-**Last Updated:** 2026-12-15
+**Last Updated:** 2026-12-16
 
 ## 2. Completed Work
 
@@ -130,6 +130,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Migrated AI workflow configuration to Google Antigravity: consolidated reusable rules into `AGENTS.md`, added `.agents/skills/` (`session-start`, `verify-frontend`, `task-handoff`), added ADR-008, retained `CLAUDE.md`/`.claude/` | Secret scan of `.claude/` logs; YAML frontmatter & relative link checks; `git diff` review (no app code touched) |
 | 2026-12-15 | Design refresh on every page (ADR-007): shared style helpers, restyled shared components, grid backdrops, inset panels, scroll reveal | lint, `tsc --noEmit`, build pass; Playwright screenshots and 390px overflow check on all routes, both themes |
 | 2026-12-15 | Phase 1 completed: How it works, FAQ, API docs, 4 legal pages, Log in, Sign up, 404 and error pages; API added to Features, Home and Plans; Paused status and team members removed; SEO metadata, sharing image, sitemap and robots; shared form components; roadmap and ADR-006 | lint, `tsc --noEmit`, build pass; HTTP checks of all routes; Playwright layout, overflow and form checks |
 | 2026-12-15 | Domain and Resources pages replaced by About us and Contact us | lint, build, `tsc --noEmit` pass; Playwright checks |
@@ -154,13 +155,12 @@ Owner reviews Phase 1 (legal text, prices, API preview). Then start Phase 2: set
 ## 10. Instructions for Continuing
 
 Before continuing:
-1. Read AGENTS.md.
-2. Read CLAUDE.md or the relevant agent instructions.
-3. Read ARCHITECTURE.md.
-4. Read DEVELOPMENT_PLAN.md.
-5. Inspect the actual codebase.
-6. Verify the current implementation state.
-7. Continue from the existing project rather than rebuilding it.
+1. Read AGENTS.md (and run `.agents/skills/session-start/SKILL.md`, or read `CLAUDE.md` if using Claude Code).
+2. Read ARCHITECTURE.md.
+3. Read DEVELOPMENT_PLAN.md.
+4. Inspect the actual codebase.
+5. Verify the current implementation state.
+6. Continue from the existing project rather than rebuilding it.
 
 IMPORTANT:
 - Update this file after every significant milestone.

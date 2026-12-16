@@ -1,5 +1,20 @@
+# Environment files (keep .env.example templates tracked)
 .env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Node
 node_modules
+
+# Python
+.venv/
+**/.venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
 
 # Claude local settings
 .claude/settings.local.json

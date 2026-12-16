@@ -159,19 +159,21 @@ Apply the architectural patterns that naturally fit the selected technology.
 - Do not modify unrelated files.
 - Never overwrite existing user changes without permission.
 - Do not delete working functionality without justification.
+- Ask before making destructive changes.
 - Review the final diff before completing significant tasks.
 - Never commit secrets or sensitive information.
 
 # 15. Mandatory AI Development Workflow
 
 Before implementation:
-1. Read AGENTS.md and relevant agent-specific instructions.
+1. Read AGENTS.md and relevant project skills in `.agents/skills/` (or `CLAUDE.md` if using Claude Code).
 2. Read docs/PROJECT_STATUS.md.
-3. Inspect the existing codebase.
-4. Read relevant architecture and technology documentation.
-5. Understand existing conventions and dependencies.
-6. Identify the simplest maintainable solution.
-7. Present a plan for significant changes.
+3. Read docs/ARCHITECTURE.md.
+4. Inspect the existing codebase.
+5. Read relevant technology documentation in `docs/technology/`.
+6. Understand existing conventions and dependencies.
+7. Identify the simplest maintainable solution.
+8. Present a plan and ask for approval before significant features or major architectural changes.
 
 During implementation:
 1. Implement one logical feature at a time.
@@ -190,7 +192,7 @@ After implementation:
 6. Update relevant documentation.
 7. Update PROJECT_STATUS.md.
 8. Update README.md when project information or developer instructions change.
-9. Report what was implemented and actually verified.
+9. Report what was implemented, which files were created or modified, important technical decisions, checks and tests actually performed, and any known issues or remaining tasks.
 
 # 16. Documentation Maintenance
 
@@ -219,6 +221,7 @@ Keep it accurate, useful and concise.
 # 17. Project Continuity
 
 - Read PROJECT_STATUS.md before continuing work in a new session.
+- Never assume previous conversation context represents the current project state.
 - Update PROJECT_STATUS.md after significant milestones.
 - Record important architectural decisions in DECISIONS.md.
 - Update architecture and technology documentation when necessary.

@@ -38,8 +38,9 @@
 
 ```
 .
-├── AGENTS.md              Universal engineering rules for all AI agents and developers
-├── CLAUDE.md              Claude Code-specific instructions (imports AGENTS.md)
+├── .agents/skills/        Antigravity project skills (session-start, verify-frontend, task-handoff)
+├── AGENTS.md              Primary engineering rules for Antigravity and all developers
+├── CLAUDE.md              Retained Claude Code instructions (imports AGENTS.md)
 ├── README.md              Public project overview
 ├── .gitignore
 ├── frontend/               Next.js + TypeScript web application
@@ -171,6 +172,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-16: Migrated AI workflow configuration to Google Antigravity (`AGENTS.md` + `.agents/skills/`, ADR-008); application architecture and Phase 1 state unchanged.
 
 2026-12-15: Phase 1 public website completed (new pages, forms, legal pages, SEO). Backend stack recorded (ADR-006).
 

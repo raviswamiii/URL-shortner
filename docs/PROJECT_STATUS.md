@@ -2,7 +2,7 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 3: Authentication and Authorization (built; awaiting browser test & Phase 4 start)
+**Current Phase:** Phase 3: Authentication and Authorization (complete and audited; Phase 4 next)
 
 **Overall Status:** Phases 1–3 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or register/log in via HttpOnly cookies + CSRF protection, create owned links, and view their saved links on `/dashboard`. Contact form remains UI-only; link editing, aliases, tags, and expiry start in Phase 4.
 
@@ -12,10 +12,32 @@
 
 Record only functionality that has actually been implemented and verified.
 
+**Phase 1–3 audit fixes (2026-12-16, ADR-011):**
+- **Expired session on the dashboard:** `POST /api/v1/links?require_auth=true` returns `401` without a valid session. The dashboard form sends it and, on `401`, expires the session and redirects to `/login` ("Your session expired"). Before, the link was silently created without an owner.
+- **Login and sign-up:**
+  - Each has a per-IP rate limit (`AUTH_RATE_LIMIT_PER_MINUTE`, default 10; `429` with `Retry-After`).
+  - Login verifies against a dummy Argon2 hash for unknown emails, so timing no longer reveals registered accounts.
+- **Ownership:** another user's link now returns `404` (was `403`).
+- **Unknown short links:** browsers get an HTML "This short link doesn't exist" page (light/dark, links to `FRONTEND_URL`); API clients still get the JSON `404`.
+- **Security headers:**
+  - The API sets a CSP, `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`, plus HSTS when `COOKIE_SECURE=true`.
+  - Next.js sets a CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` (plus HSTS in production builds) and drops `X-Powered-By`.
+  - `ENABLE_API_DOCS=false` hides `/docs`, `/redoc` and `/openapi.json`.
+- **URL validation:** the self-link check now catches `:443` and `www.` variants of the short domain.
+- **Database:** `docker-compose.yml` publishes PostgreSQL on `127.0.0.1` only. The container was recreated; data was kept in the named volume.
+- **Verified:**
+  - Backend: `ruff check .` and `ruff format --check .` pass; `pytest` 34 passed (12 new).
+  - Frontend: `npm run lint`, `npx tsc --noEmit` and `npm run build` (22 routes) pass.
+  - Live: the headers appear on both servers.
+  - Playwright: register, then create an owned link. Drop the session cookie and create again: redirected to `/login` with the expiry notice. Log back in: exactly 1 link.
+  - Console: no CSP violations.
+  - The HTML 404 page was checked in a browser.
+  - Test data was removed afterwards.
+
 **Phase 3: Authentication and authorization (2026-12-16, ADR-010):**
 - **Database & models (`backend/`):** Added `User` model (`users` table) and nullable `user_id` FK on `Link` (`links` table) via Alembic `0002_add_users_and_link_owner.py`.
 - **Security & rate limiting:** Added `backend/app/security.py` (Argon2 hashing via `pwdlib[argon2]`, `PyJWT` `HS256` tokens in `HttpOnly` `SameSite=Lax` cookie `shrto9_access`, double-submit `shrto9_csrf` cookie + `X-CSRF-Token` + `Origin` CSRF checks, `get_current_user` / `get_optional_current_user`) and `backend/app/rate_limit.py` (in-memory sliding-window rate limiter for anonymous shortening).
-- **Auth & owned-link endpoints:** Added `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, `GET /api/v1/links`, and `GET /api/v1/links/{link_id}` (owner-only `401`/`403`/`404`). Updated `POST /api/v1/links` to associate `user_id` when signed in (CSRF-checked) or enforce anonymous rate limiting, and enabled `allow_credentials=True` on CORS.
+- **Auth & owned-link endpoints:** Added `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, `GET /api/v1/links`, and `GET /api/v1/links/{link_id}` (owner-only `401`/`404`; was `403` for foreign links until ADR-011). Updated `POST /api/v1/links` to associate `user_id` when signed in (CSRF-checked) or enforce anonymous rate limiting, and enabled `allow_credentials=True` on CORS.
 - **Frontend auth & dashboard (`frontend/`):** Added `src/lib/api.ts` (credentialed requests + in-memory CSRF token, no `localStorage` tokens), `src/lib/auth.ts`, `AuthProvider.tsx`, `AuthNavActions.tsx` + auth-aware `MobileMenu.tsx`, connected `LoginForm.tsx` and `RegisterForm.tsx`, and added protected `/dashboard` (`app/dashboard/page.tsx` + `DashboardClient.tsx`). Aligned local API default to `http://localhost:8000` for same-site cookie support.
 - **Verified (2026-12-16):** `alembic upgrade head` (`0002_users_and_owner`), `ruff check .` (0 errors), `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 static routes), and live E2E cookie/CSRF/ownership/logout/login round-trip against PostgreSQL.
 
@@ -120,18 +142,30 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phase 3 is implemented; ready for browser verification and Phase 4 (Link management) when the owner directs.
+- Nothing in progress. Phases 1–3 are implemented and audited; ready for Phase 4 (Link management) when the owner directs.
 
 ## 4. Pending Work
 
-1. Quick manual browser check of `/register`, `/login`, `/dashboard`, logout, and `/` (shortening while signed in and signed out).
-2. Phase 4 (Link management: custom aliases, tags, search/filtering, edit destination, delete links, expiry) when the owner says to start.
-3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
-4. Frontend testing tools not yet chosen.
+1. Phase 4 (Link management: custom aliases, tags, search/filtering, edit destination, delete links, expiry) when the owner says to start.
+2. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
+3. Frontend testing tools not yet chosen.
+4. Phase 10 security items from the audit:
+   - Redis-backed, proxy-aware rate limits;
+   - server-side session revocation on logout;
+   - abuse checks for links to private or internal addresses;
+   - pagination for `GET /api/v1/links`.
+5. Install `pip-audit` and `mypy` for backend dependency scanning and type checks (not installed yet).
 
 ## 5. Known Issues and Bugs
 
 - Contact form in `frontend/` still validates client-side only (no contact backend endpoint).
+- Rate limits are in memory, per process and keyed by the direct client IP. Behind a proxy every visitor would share one limit (Phase 10).
+- Logout clears cookies but a copied JWT stays valid until it expires (60 minutes).
+- Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
+- Links to private or internal addresses (e.g. `127.0.0.1`, `192.168.x.x`) are accepted. The server never fetches them, but abuse checks are deferred to Phase 10.
+- `GET /api/v1/links` has no pagination yet.
+- Production must set `COOKIE_SECURE=true` and `ENABLE_API_DOCS=false` in `backend/.env`.
+- Local performance (one Uvicorn worker): redirect p50 ~4 ms one at a time; ~350–400 redirects/s with 20–50 concurrent clients; link creation p50 ~12 ms; login ~60 ms (Argon2).
 - Locally on this machine, port `5432` was occupied by an unrelated container (`pms-db-1`), so local `.env` and `backend/.env` use `POSTGRES_PORT=5434` (`.env.example` keeps `5432`).
 - The API base URL on `/api-docs` is a placeholder (`https://api.example.com/v1`).
 - Legal pages are drafts and need legal review before launch.
@@ -153,6 +187,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Phase 1–3 audit fixes (ADR-011): dashboard `require_auth`, login/sign-up rate limits, constant-time login, `404` for foreign links, HTML 404 page for unknown short links, API and Next.js security headers, API docs toggle, self-link variants, localhost-only PostgreSQL | `ruff check`, `ruff format --check`, `pytest` (34 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build`; live headers; Playwright expired-session flow; 404 page in browser |
 | 2026-12-16 | Phase 3: HttpOnly JWT cookie auth + CSRF protection, Argon2 passwords, `users` table + `links.user_id` migration, anonymous rate limiting, `/login` & `/register` API wiring, navbar auth actions, and protected `/dashboard` (ADR-010) | `alembic upgrade head`, `ruff check .`, `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 routes), live cookie/CSRF/ownership round-trip against PostgreSQL |
 | 2026-12-16 | Phase 2 Step 3: connected `ShortenForm` to `POST /api/v1/links` via `src/lib/links.ts`, added `NEXT_PUBLIC_API_URL` config and copy-to-clipboard result card | `npm run lint`, `npx tsc --noEmit`, `npm run build` (21 static routes), live `GET :3000`, CORS preflight, `POST /api/v1/links`, and `302` redirect |
 | 2026-12-16 | Phase 2 Step 1 & Step 2: Docker PostgreSQL 16 + FastAPI backend (`backend/`), async SQLAlchemy 2.0 + `asyncpg`, Alembic `links` migration, URL validation, Base62 short codes, `POST /api/v1/links`, `GET /{short_code}` redirect, and tests (ADR-009) | `alembic upgrade head`, `ruff check .`, `pytest -v` (17 passed), and live `GET /health`, `POST /api/v1/links`, `GET /{short_code}` (302), `404`, `422` against PostgreSQL |
@@ -189,7 +224,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Test account registration, login, dashboard link creation, and logout in your browser (`http://localhost:3000`), then start **Phase 4 (Link management: custom aliases, tags, search, editing, deleting, and expiration)**.
+Start **Phase 4 (Link management: custom aliases, tags, search, editing, deleting, and expiration)**.
 
 ## 10. Instructions for Continuing
 

@@ -65,6 +65,8 @@ cd backend
 
 Verify with `http://127.0.0.1:8000/health` (or interactive API docs at `http://127.0.0.1:8000/docs`). Run backend checks inside `backend/`: `.venv/Scripts/python.exe -m ruff check .` and `.venv/Scripts/python.exe -m pytest`.
 
+PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
+
 ## Project Documentation
 
 | Document | Purpose |

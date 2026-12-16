@@ -5,6 +5,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.exc import IntegrityError, OperationalError
 
+from app.config import settings
 from app.database import get_db
 from app.models import Link
 from app.shortener import (
@@ -117,6 +118,30 @@ def test_validate_destination_url_rejects_invalid_inputs(bad_url: str) -> None:
         validate_destination_url(bad_url, short_base_url="https://127.0.0.1:8000")
 
 
+@pytest.mark.parametrize(
+    "self_link",
+    [
+        "https://shrto9.com/abc",
+        "https://SHRTO9.COM/abc",
+        "https://shrto9.com:443/abc",
+        "http://shrto9.com:8080/abc",
+        "https://www.shrto9.com/abc",
+    ],
+)
+def test_validate_destination_url_rejects_links_back_to_the_short_domain(self_link: str) -> None:
+    with pytest.raises(ValueError, match="this service"):
+        validate_destination_url(self_link, short_base_url="https://shrto9.com")
+
+
+def test_validate_destination_url_allows_other_subdomains_of_the_short_domain() -> None:
+    assert (
+        validate_destination_url(
+            "https://blog.shrto9.com/post", short_base_url="https://shrto9.com"
+        )
+        == "https://blog.shrto9.com/post"
+    )
+
+
 def test_generate_short_code_format_and_reserved_words() -> None:
     for _ in range(25):
         code = generate_short_code()
@@ -185,3 +210,32 @@ async def test_create_link_rejects_invalid_url() -> None:
     async for client in _make_client(session):
         response = await client.post("/api/v1/links", json={"url": "not-a-valid-url"})
         assert response.status_code == 422
+
+
+async def test_unknown_short_link_shows_html_page_to_browsers() -> None:
+    async for client in _make_client(InMemoryAsyncSession()):
+        response = await client.get(
+            "/missing99",
+            headers={"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
+            follow_redirects=False,
+        )
+        assert response.status_code == 404
+        assert response.headers["content-type"].startswith("text/html")
+        assert "This short link doesn't exist" in response.text
+        assert f'href="{settings.normalized_frontend_url}"' in response.text
+
+
+async def test_responses_carry_security_headers() -> None:
+    async for client in _make_client(InMemoryAsyncSession()):
+        response = await client.get("/health")
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["x-frame-options"] == "DENY"
+        assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+        assert "default-src 'none'" in response.headers["content-security-policy"]
+
+
+async def test_api_docs_can_be_disabled(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "enable_api_docs", False)
+    async for client in _make_client(InMemoryAsyncSession()):
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            assert (await client.get(path)).status_code == 404

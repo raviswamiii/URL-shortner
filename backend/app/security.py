@@ -18,6 +18,10 @@ JWT_ALGORITHM = "HS256"
 
 password_hasher = PasswordHash.recommended()
 
+# Verified against when a login email is unknown, so failed logins take the same time whether
+# or not the account exists (prevents discovering registered emails by timing).
+DUMMY_PASSWORD_HASH = password_hasher.hash(secrets.token_urlsafe(32))
+
 
 def hash_password(password: str) -> str:
     """Hash a plain-text password with Argon2."""

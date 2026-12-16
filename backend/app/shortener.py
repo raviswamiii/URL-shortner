@@ -43,11 +43,16 @@ def validate_destination_url(
     if not hostname or "." not in hostname or hostname.startswith(".") or hostname.endswith("."):
         raise ValueError("Enter a valid domain name, like https://example.com/page.")
 
-    short_netloc = urlsplit(short_base_url).netloc.lower()
-    if short_netloc and parsed.netloc.lower() == short_netloc:
+    short_hostname = urlsplit(short_base_url).hostname
+    if short_hostname and _canonical_host(hostname) == _canonical_host(short_hostname):
         raise ValueError("Cannot shorten a URL pointing to this service.")
 
     return url
+
+
+def _canonical_host(hostname: str) -> str:
+    """Lowercase a hostname and drop a leading "www." so variants of one site compare equal."""
+    return hostname.lower().removeprefix("www.")
 
 
 def generate_short_code(length: int = SHORT_CODE_LENGTH) -> str:

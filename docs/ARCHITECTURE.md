@@ -46,7 +46,7 @@
 ├── .env.example           Docker PostgreSQL env template
 ├── docker-compose.yml     Local PostgreSQL 16 container with persistent volume & healthcheck
 ├── backend/               FastAPI + SQLAlchemy 2.0 + Alembic backend service
-│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, SHORT_BASE_URL, CORS_ORIGINS
+│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS
 │   ├── pyproject.toml     pytest and ruff configuration
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
@@ -57,7 +57,7 @@
 │   │   ├── config.py      Settings loaded from `backend/.env`
 │   │   ├── database.py    AsyncEngine, async_sessionmaker, Base, get_db dependency
 │   │   ├── models.py      User and Link ORM models (`users`, `links` tables)
-│   │   ├── rate_limit.py  In-memory sliding-window rate limiter for anonymous shortening
+│   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
 │   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
 │   │   ├── shortener.py   URL validation, Base62 short-code generator, collision retry
@@ -169,8 +169,15 @@ Note: this Next.js version ships its own docs in `frontend/node_modules/next/dis
 
 Implemented for Phases 2–3 in `backend/` (FastAPI 0.168.1, Python 3.11):
 - **Auth endpoints:** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
-- **Link endpoints:** `POST /api/v1/links` (optional owner; anonymous requests rate-limited per IP, authenticated cookie requests CSRF-checked), `GET /api/v1/links` (owner's links), `GET /api/v1/links/{id}` (owner-only), `GET /{short_code}` (`302` redirect or `404`), plus `GET /health` (`SELECT 1`).
+- **Link endpoints:**
+  - `POST /api/v1/links`: optional owner. Anonymous requests are rate-limited per IP; authenticated cookie requests are CSRF-checked. With `?require_auth=true`, a request without a valid session gets `401` instead of creating an unowned link.
+  - `GET /api/v1/links`: the owner's links.
+  - `GET /api/v1/links/{id}`: owner-only; another user's link answers `404`.
+  - `GET /{short_code}`: `302` redirect. An unknown code gets an HTML "not found" page for browsers and a JSON `404` otherwise.
+  - `GET /health`: `SELECT 1`.
+- **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (`app/rate_limit.py`).
 - **CORS:** Configured from `CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`) with `allow_credentials=True`.
+- **Security headers:** middleware in `main.py` (ADR-011). Interactive API docs can be turned off with `ENABLE_API_DOCS=false`.
 
 ## 7. Database Architecture
 
@@ -184,11 +191,14 @@ Implemented in Phase 3 (ADR-010):
 - Passwords hashed with Argon2 (`pwdlib[argon2]`).
 - Expiring JWTs (`PyJWT`, `HS256`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (no `localStorage` tokens).
 - Double-submit `shrto9_csrf` cookie + `X-CSRF-Token` header + `Origin` validation on cookie-authenticated mutations.
-- Protected endpoints return `401` on missing/expired sessions and `403` on unauthorized link access or CSRF failure. No secrets are committed to Git.
+- Protected endpoints return `401` on missing/expired sessions, `403` on CSRF failure, and `404` for links the user does not own. No secrets are committed to Git.
+- Login and sign-up are rate-limited per IP; login runs Argon2 even for unknown emails so response time does not reveal registered accounts (ADR-011).
+- Security headers: the API sends a strict CSP, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy` (HSTS when `COOKIE_SECURE=true`). The Next.js site sets the same family of headers in `next.config.ts`, including `Permissions-Policy` and HSTS in production.
+- PostgreSQL is published on `127.0.0.1` only (`docker-compose.yml`).
 
 ## 9. Data Flow
 
-`AuthProvider` loads session state via `GET /api/v1/auth/me` with `credentials: "include"`. `ShortenForm` sends `POST /api/v1/links` (with CSRF when signed in, setting `user_id`, or anonymously under per-IP rate limiting). `/dashboard` fetches `GET /api/v1/links` for the signed-in user. Visiting `GET /{short_code}` redirects (`302`) to `original_url`.
+`AuthProvider` loads session state via `GET /api/v1/auth/me` with `credentials: "include"`. `ShortenForm` sends `POST /api/v1/links` (with CSRF when signed in, setting `user_id`, or anonymously under per-IP rate limiting). On `/dashboard` the form adds `?require_auth=true`; a `401` expires the session and redirects to `/login`. `/dashboard` fetches `GET /api/v1/links` for the signed-in user. Visiting `GET /{short_code}` redirects (`302`) to `original_url`.
 
 ## 10. External Integrations
 
@@ -201,6 +211,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-16: Security hardening after the Phase 1–3 audit (dashboard `require_auth`, login/sign-up rate limits, HTML 404 for unknown short links, security headers, docs toggle, localhost-only PostgreSQL; ADR-011).
 
 2026-12-16: Implemented Phase 3 authentication & authorization (`users` table, Argon2 + JWT HttpOnly cookies, CSRF protection, anonymous rate limiting, `/login`, `/register`, `/dashboard`, navbar auth state; ADR-010).
 

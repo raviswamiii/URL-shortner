@@ -450,6 +450,52 @@ Option 2:
 
 ---
 
+### ADR-011: Security hardening after the Phase 1–3 audit
+
+**Date:** 2026-12-16
+
+**Status:** Accepted
+
+**Context:** An audit of Phases 1–3 against the owner's project document found:
+
+- When the session expired on the dashboard, the browser dropped the cookie and `POST /api/v1/links` silently created an anonymous link, which then vanished from the user's list.
+- Login and sign-up had no rate limit, and login took ~60 ms for known emails but ~5 ms for unknown ones.
+- Another user's link returned `403`, revealing that the ID exists.
+- Unknown short links showed raw JSON to visitors.
+- The API and website sent no security headers, and the API docs were always public.
+- The self-link check could be bypassed with `:443` or `www.`.
+- PostgreSQL listened on all network interfaces.
+
+**Decision:**
+
+- `POST /api/v1/links` accepts `?require_auth=true`. Without a valid session it returns `401` instead of creating an unowned link. The dashboard form sends it and, on `401`, expires the session and redirects to `/login`. The home page form is unchanged (anonymous shortening stays available).
+- Login and sign-up each have an in-memory, per-IP sliding-window limit (`AUTH_RATE_LIMIT_PER_MINUTE`, default 10), reusing `SlidingWindowRateLimiter`.
+- Login always runs one Argon2 verification, against `DUMMY_PASSWORD_HASH` when the email is unknown.
+- `GET /api/v1/links/{id}` returns `404` for links the user does not own.
+- `GET /{short_code}` returns a small self-contained HTML page (404) when the browser asks for HTML, and the JSON `404` otherwise. It links to `FRONTEND_URL`.
+- The API adds `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and a strict CSP (`default-src 'none'`; skipped on `/docs` and `/redoc`). It adds HSTS when `COOKIE_SECURE=true`. `ENABLE_API_DOCS=false` removes `/docs`, `/redoc` and `/openapi.json`.
+- Next.js sends a CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` and `Permissions-Policy` on every route, plus HSTS in production builds. `X-Powered-By` is disabled.
+- The self-link check compares hostnames, ignoring the port and a leading `www.`.
+- `docker-compose.yml` binds PostgreSQL to `127.0.0.1` only.
+
+**Alternatives considered:**
+
+- *Treat any invalid session cookie on link creation as `401`.* Rejected: when a session expires the browser simply drops the cookie, so the request looks anonymous and the bug would remain.
+- *CSP nonces for Next.js scripts.* Rejected for now: nonces require rendering every page per request, losing static prerendering. Scripts use `'unsafe-inline'`, while the policy still restricts sources, framing, forms and API origins.
+
+**Trade-offs:**
+
+- Rate limits remain per process and keyed by the direct client IP. Production behind a proxy or with several workers needs Redis and trusted-proxy IP handling (Phase 10).
+- Logging out clears cookies but does not revoke the JWT server-side; a copied token stays valid until it expires (60 minutes). Revocation is left for Phase 10.
+- Sign-up still returns `409` for an existing email, so registered emails can be discovered that way. This is kept for a clear sign-up message; the rate limit slows bulk checks.
+
+**Consequences:**
+
+- New backend settings: `AUTH_RATE_LIMIT_PER_MINUTE`, `FRONTEND_URL`, `ENABLE_API_DOCS` (documented in `backend/.env.example`).
+- Production must set `COOKIE_SECURE=true` and `ENABLE_API_DOCS=false`.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

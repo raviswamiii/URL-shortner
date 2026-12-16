@@ -19,12 +19,19 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
     cookie_secure: bool = False
     anon_rate_limit_per_minute: int = 10
+    auth_rate_limit_per_minute: int = 10
     short_base_url: str = "http://localhost:8000"
+    frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    enable_api_docs: bool = True
 
     @property
     def normalized_short_base_url(self) -> str:
         return self.short_base_url.rstrip("/")
+
+    @property
+    def normalized_frontend_url(self) -> str:
+        return self.frontend_url.rstrip("/")
 
     @property
     def cors_origins_list(self) -> list[str]:

@@ -1,11 +1,25 @@
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import engine
 from app.routes import router
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+}
+# The API only serves JSON, redirects and one self-contained HTML page with inline styles.
+CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'none'"
+)
+# Swagger UI and ReDoc load their scripts from a CDN, so they are left without the strict CSP.
+API_DOCS_PATHS = ("/docs", "/redoc")
 
 
 @asynccontextmanager
@@ -19,7 +33,29 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     """Build and configure the FastAPI application."""
-    application = FastAPI(title="SHRTO9 Backend", lifespan=lifespan)
+    docs_enabled = settings.enable_api_docs
+    application = FastAPI(
+        title="SHRTO9 Backend",
+        lifespan=lifespan,
+        docs_url="/docs" if docs_enabled else None,
+        redoc_url="/redoc" if docs_enabled else None,
+        openapi_url="/openapi.json" if docs_enabled else None,
+    )
+
+    @application.middleware("http")
+    async def add_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+        response.headers.update(SECURITY_HEADERS)
+        if not request.url.path.startswith(API_DOCS_PATHS):
+            response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        # HSTS is only meaningful over HTTPS, which is when secure cookies are enabled.
+        if settings.cookie_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        return response
+
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,

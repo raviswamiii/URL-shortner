@@ -9,10 +9,11 @@ from sqlalchemy.exc import IntegrityError
 from app.config import settings
 from app.database import get_db
 from app.models import Link, User
-from app.routes import anon_rate_limiter
+from app.routes import anon_rate_limiter, login_rate_limiter, register_rate_limiter
 from app.security import (
     ACCESS_COOKIE_NAME,
     CSRF_COOKIE_NAME,
+    DUMMY_PASSWORD_HASH,
     JWT_ALGORITHM,
     hash_password,
     verify_password,
@@ -114,11 +115,16 @@ async def _make_client(session: FakeAuthSession) -> AsyncIterator[AsyncClient]:
         yield c
 
 
+RATE_LIMITERS = (anon_rate_limiter, login_rate_limiter, register_rate_limiter)
+
+
 @pytest.fixture(autouse=True)
 def _reset_rate_limiter() -> None:
-    anon_rate_limiter.reset()
+    for limiter in RATE_LIMITERS:
+        limiter.reset()
     yield
-    anon_rate_limiter.reset()
+    for limiter in RATE_LIMITERS:
+        limiter.reset()
 
 
 def test_argon2_password_hashing_and_verification() -> None:
@@ -277,7 +283,8 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
         assert listed.status_code == 200
         assert [item["id"] for item in listed.json()] == [owned_a_id]
         assert (await client_a.get(f"/api/v1/links/{owned_a_id}")).status_code == 200
-        assert (await client_a.get(f"/api/v1/links/{anon_id}")).status_code == 403
+        # Links the user doesn't own answer like missing ones (404), so IDs reveal nothing.
+        assert (await client_a.get(f"/api/v1/links/{anon_id}")).status_code == 404
         assert (await client_a.get("/api/v1/links/9999")).status_code == 404
 
     # Register user B in a fresh client and confirm they cannot access user A's link.
@@ -292,7 +299,7 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
             },
         )
         assert (await client_b.get("/api/v1/links")).json() == []
-        assert (await client_b.get(f"/api/v1/links/{owned_a_id}")).status_code == 403
+        assert (await client_b.get(f"/api/v1/links/{owned_a_id}")).status_code == 404
 
     # Future Bearer token compatibility works on /api/v1/links.
     async for bearer_client in _make_client(session):
@@ -323,3 +330,104 @@ async def test_anonymous_shorten_rate_limit() -> None:
             assert "Retry-After" in r3.headers
     finally:
         anon_rate_limiter.max_requests = original_limit
+
+
+async def test_require_auth_create_rejects_missing_or_expired_session() -> None:
+    session = FakeAuthSession()
+    async for client in _make_client(session):
+        # No session at all: the dashboard must not get an unowned link.
+        missing = await client.post(
+            "/api/v1/links?require_auth=true",
+            json={"url": "https://example.com/dashboard"},
+        )
+        assert missing.status_code == 401
+        assert "expired" in missing.json()["detail"].lower()
+
+        # An expired session cookie is rejected the same way.
+        expired_at = int((datetime.now(UTC) - timedelta(minutes=5)).timestamp())
+        expired_token = jwt.encode(
+            {"sub": "1", "exp": expired_at},
+            settings.jwt_secret_key,
+            algorithm=JWT_ALGORITHM,
+        )
+        client.cookies.set(ACCESS_COOKIE_NAME, expired_token)
+        expired = await client.post(
+            "/api/v1/links?require_auth=true",
+            json={"url": "https://example.com/dashboard"},
+        )
+        assert expired.status_code == 401
+        assert session.links == {}
+
+        # A valid session still creates an owned link.
+        client.cookies.clear()
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "name": "Dana",
+                "email": "dana@example.com",
+                "password": "password123",
+                "terms_accepted": True,
+            },
+        )
+        owned = await client.post(
+            "/api/v1/links?require_auth=true",
+            json={"url": "https://example.com/dashboard"},
+            headers={"X-CSRF-Token": reg.json()["csrf_token"]},
+        )
+        assert owned.status_code == 201
+        assert owned.json()["user_id"] == reg.json()["user"]["id"]
+
+
+async def test_login_and_register_are_rate_limited_per_ip() -> None:
+    session = FakeAuthSession()
+    original = (login_rate_limiter.max_requests, register_rate_limiter.max_requests)
+    login_rate_limiter.max_requests = 2
+    register_rate_limiter.max_requests = 2
+    try:
+        async for client in _make_client(session):
+            login_statuses = [
+                (
+                    await client.post(
+                        "/api/v1/auth/login",
+                        json={"email": "nobody@example.com", "password": "wrong-password"},
+                    )
+                ).status_code
+                for _ in range(3)
+            ]
+            assert login_statuses == [401, 401, 429]
+
+            register_statuses = []
+            for index in range(3):
+                res = await client.post(
+                    "/api/v1/auth/register",
+                    json={
+                        "name": "Spam",
+                        "email": f"spam{index}@example.com",
+                        "password": "password123",
+                        "terms_accepted": True,
+                    },
+                )
+                register_statuses.append(res.status_code)
+            assert register_statuses == [201, 201, 429]
+            assert "Retry-After" in res.headers
+    finally:
+        login_rate_limiter.max_requests, register_rate_limiter.max_requests = original
+
+
+async def test_login_with_unknown_email_still_verifies_a_password(monkeypatch) -> None:
+    verified_hashes: list[str] = []
+
+    def recording_verify(password: str, password_hash: str) -> bool:
+        verified_hashes.append(password_hash)
+        return verify_password(password, password_hash)
+
+    monkeypatch.setattr("app.routes.verify_password", recording_verify)
+    session = FakeAuthSession()
+    async for client in _make_client(session):
+        res = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "ghost@example.com", "password": "password123"},
+        )
+        assert res.status_code == 401
+        # The dummy hash is checked so unknown emails cost the same Argon2 time.
+        assert verified_hashes == [DUMMY_PASSWORD_HASH]

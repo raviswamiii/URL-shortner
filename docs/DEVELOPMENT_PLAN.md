@@ -22,7 +22,7 @@
 
 ## 2. Development Phases
 
-### Phase 1: Public website and marketing pages (current)
+### Phase 1: Public website and marketing pages (completed)
 - [x] Home / landing page.
 - [x] Features page: link management, branded links, QR codes, tracking, analytics, API.
 - [x] How it works page.
@@ -50,8 +50,11 @@
 ### Phase 3: Authentication (completed)
 - [x] Register, log in, log out (connect the existing `/login` and `/register` pages).
 - [x] Secure password storage and sessions.
+- [x] Protected dashboard; links owned by users; owner-only access (another user's link answers 404).
+- [x] Expired sessions handled: the dashboard sends the user to log in instead of saving an unowned link.
+- [x] Login and sign-up rate limits per IP; security headers on the API and website (ADR-011).
 
-### Phase 4: Link management
+### Phase 4: Link management (next)
 - [ ] Custom aliases.
 - [ ] Tags, search, filtering.
 - [ ] Edit destination; delete links.

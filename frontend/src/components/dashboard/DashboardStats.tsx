@@ -1,13 +1,16 @@
+import Link from "next/link";
 import type { ComponentType } from "react";
 import { CheckIcon, ClockIcon, CloseIcon, LinkIcon, type IconProps } from "@/components/ui/icons";
 import type { LinkStatusFilter, LinkSummary } from "@/lib/links";
+
+const LINKS_PAGE = "/dashboard/links";
 
 type Tile = {
   view: LinkStatusFilter;
   label: string;
   hint: string;
   icon: ComponentType<IconProps>;
-  /** Fill of the icon tile and the share pill. */
+  /** Fill and text color of the icon tile and the share pill. */
   tint: string;
   count: (summary: LinkSummary) => number;
 };
@@ -54,58 +57,48 @@ function shareLabel(tile: Tile, summary: LinkSummary | null): string | null {
 }
 
 type DashboardStatsProps = {
-  /** Null while loading or when the overview couldn't load; tiles then show a dash. */
+  /** Null while loading or when the overview couldn't load; cards then show a dash. */
   summary: LinkSummary | null;
-  current: LinkStatusFilter;
+  /** Called before opening the links page, to show only that status there. */
   onSelect: (view: LinkStatusFilter) => void;
 };
 
-/**
- * Overview cards that double as the status filter: each shows a count and, pressed, narrows the
- * links table to those links. The pressed card sinks into its shadow and gets a lime outline.
- */
-export function DashboardStats({ summary, current, onSelect }: DashboardStatsProps) {
+/** Overview cards: each shows a count and opens the links page filtered to those links. */
+export function DashboardStats({ summary, onSelect }: DashboardStatsProps) {
   return (
-    <div role="group" aria-label="Show links by status" className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
+    <ul aria-label="Your links by status" className="grid grid-cols-2 gap-3 sm:gap-5 xl:grid-cols-4">
       {TILES.map((tile) => {
-        const pressed = tile.view === current;
         const share = shareLabel(tile, summary);
         const Icon = tile.icon;
         return (
-          <button
-            key={tile.view}
-            type="button"
-            aria-pressed={pressed}
-            onClick={() => onSelect(tile.view)}
-            className={`flex min-w-0 flex-col rounded-2xl border-2 border-line bg-surface p-4 text-left transition-[translate,box-shadow] duration-150 sm:p-5 ${
-              pressed
-                ? "translate-x-1 translate-y-1 shadow-none ring-4 ring-accent/70"
-                : "shadow-hard hover:-translate-y-0.5 hover:shadow-hard-lg"
-            }`}
-          >
-            <span className="flex items-start justify-between gap-2">
-              <span className="text-sm font-semibold">{tile.label}</span>
-              <span
-                aria-hidden="true"
-                className={`grid size-9 shrink-0 place-items-center rounded-xl border-2 border-line ${tile.tint}`}
-              >
-                <Icon width={16} height={16} strokeWidth={2.5} />
-              </span>
-            </span>
-            <span className="mt-2 block font-display text-4xl leading-none font-bold tracking-tight tabular-nums sm:text-[2.75rem]">
-              {summary ? tile.count(summary) : "–"}
-            </span>
-            <span className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
-              {share ? (
-                <span className={`rounded-full border-2 border-line px-2 py-0.5 font-bold ${tile.tint}`}>
-                  {share}
+          <li key={tile.view} className="min-w-0">
+            <Link
+              href={LINKS_PAGE}
+              onClick={() => onSelect(tile.view)}
+              className="flex h-full flex-col rounded-2xl border-2 border-line bg-surface p-4 shadow-hard transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard-lg sm:p-5"
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span className="text-sm font-semibold">{tile.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={`grid size-9 shrink-0 place-items-center rounded-xl border-2 border-line ${tile.tint}`}
+                >
+                  <Icon width={16} height={16} strokeWidth={2.5} />
                 </span>
-              ) : null}
-              {tile.hint}
-            </span>
-          </button>
+              </span>
+              <span className="mt-2 block font-display text-4xl leading-none font-bold tracking-tight tabular-nums sm:text-[2.75rem]">
+                {summary ? tile.count(summary) : "–"}
+              </span>
+              <span className="mt-4 flex flex-wrap items-center gap-2 text-xs text-muted">
+                {share ? (
+                  <span className={`rounded-full border-2 border-line px-2 py-0.5 font-bold ${tile.tint}`}>{share}</span>
+                ) : null}
+                {tile.hint}
+              </span>
+            </Link>
+          </li>
         );
       })}
-    </div>
+    </ul>
   );
 }

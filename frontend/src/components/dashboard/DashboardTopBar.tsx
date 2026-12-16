@@ -1,39 +1,34 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { LogOutIcon, SearchIcon } from "@/components/ui/icons";
 import { LogoMark } from "@/components/ui/Logo";
 import { iconButtonClass } from "@/components/ui/styles";
 import { siteConfig } from "@/config/site";
-import type { AuthUser } from "@/lib/auth";
-import { DashboardSectionTabs, type DashboardSectionId } from "./DashboardNav";
+import { useDashboard } from "./DashboardContext";
+import { DashboardPageTabs, useCurrentDashboardPage } from "./DashboardNav";
 
-type DashboardTopBarProps = {
-  user: AuthUser;
-  activeSection: DashboardSectionId;
-  search: string;
-  onSearchChange: (value: string) => void;
-  /** Enter in the search box: show the results. */
-  onSearchSubmit: () => void;
-  onLogout: () => void;
-};
+const LINKS_PAGE = "/dashboard/links";
 
-/** Sticky top bar: link search, theme switch, the signed-in user and log out. */
-export function DashboardTopBar({
-  user,
-  activeSection,
-  search,
-  onSearchChange,
-  onSearchSubmit,
-  onLogout,
-}: DashboardTopBarProps) {
+/**
+ * Sticky top bar: the page title, link search and the theme switch. On phones and tablets, where
+ * the sidebar is hidden, it also carries the account initial, log out and the page chips.
+ */
+export function DashboardTopBar() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const current = useCurrentDashboardPage();
+  const { user, search, setSearch, updateFilters, logout } = useDashboard();
   const initial = user.name.trim().charAt(0).toUpperCase() || "?";
 
+  // Enter applies the search at once and opens the links page, where the results are.
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onSearchSubmit();
+    updateFilters({ q: search });
+    if (pathname !== LINKS_PAGE) router.push(LINKS_PAGE);
   }
 
   return (
@@ -42,7 +37,7 @@ export function DashboardTopBar({
         <Link href="/" aria-label={`${siteConfig.name} home`} className="shrink-0 rounded-xl lg:hidden">
           <LogoMark />
         </Link>
-        <h1 className="sr-only font-display text-xl font-bold lg:not-sr-only lg:shrink-0">Dashboard</h1>
+        <h1 className="sr-only font-display text-xl font-bold lg:not-sr-only lg:shrink-0">{current.label}</h1>
 
         <form role="search" onSubmit={handleSubmit} className="relative min-w-0 flex-1 lg:ml-6 lg:max-w-md">
           <label htmlFor="dashboard-search" className="sr-only">
@@ -57,7 +52,7 @@ export function DashboardTopBar({
             id="dashboard-search"
             type="search"
             value={search}
-            onChange={(event) => onSearchChange(event.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
             placeholder="Search links by alias or URL"
             maxLength={200}
             className="h-11 w-full rounded-xl border-2 border-line bg-surface pr-3 pl-10 text-sm text-foreground placeholder:text-muted transition-shadow focus:shadow-hard-sm"
@@ -66,26 +61,25 @@ export function DashboardTopBar({
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ThemeToggle />
-          <div className="hidden items-center gap-2.5 rounded-xl border-2 border-line bg-surface py-1 pr-3 pl-1 sm:flex">
-            <span
-              aria-hidden="true"
-              className="grid size-8 place-items-center rounded-lg border-2 border-line bg-accent font-display text-sm font-bold text-accent-contrast"
-            >
-              {initial}
-            </span>
-            <span className="min-w-0 leading-tight">
-              <span className="block max-w-[9rem] truncate text-sm font-semibold">{user.name}</span>
-              <span className="hidden max-w-[11rem] truncate text-xs text-muted md:block" title={user.email}>
-                {user.email}
-              </span>
-            </span>
-          </div>
-          <button type="button" onClick={onLogout} aria-label="Log out" title="Log out" className={iconButtonClass}>
+          <span
+            aria-hidden="true"
+            title={user.email}
+            className="hidden size-10 place-items-center rounded-xl border-2 border-line bg-accent font-display font-bold text-accent-contrast sm:grid lg:hidden"
+          >
+            {initial}
+          </span>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            aria-label="Log out"
+            title="Log out"
+            className={`${iconButtonClass} lg:hidden`}
+          >
             <LogOutIcon width={18} height={18} />
           </button>
         </div>
       </div>
-      <DashboardSectionTabs active={activeSection} />
+      <DashboardPageTabs />
     </header>
   );
 }

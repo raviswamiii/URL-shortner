@@ -79,10 +79,11 @@
 │   │   ├── forms/          useValidatedForm hook, accessible field components (TextField, SelectField, ...) and
 │   │   │                   listbox.tsx (custom dropdown list used by SelectField and tag suggestions)
 │   │   ├── auth/           AuthProvider, AuthShell, LoginForm, RegisterForm
-│   │   ├── dashboard/      DashboardClient (orchestrates the protected dashboard), DashboardNav (sidebar, section
-│   │   │                   chips, scroll tracking), DashboardTopBar, CreateLinkForm, DashboardStats, LinkFilters,
-│   │   │                   LinkTable, LinkListStates, Pagination, LinkEditorDialog, DeleteLinkDialog, AccountCard,
-│   │   │                   ExpiryDefaultsCard, and the shared fields AliasField, TagInput, ExpiryField
+│   │   ├── dashboard/      DashboardContext (shared dashboard state, auth guard, edit/delete dialogs), DashboardNav
+│   │   │                   (sidebar, page chips), DashboardTopBar, one view per page (ShortenView, OverviewView,
+│   │   │                   LinksView, SettingsView), CreateLinkForm, DashboardStats, LinkFilters, LinkTable,
+│   │   │                   LinkListStates, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard,
+│   │   │                   useCopyText, and the shared fields AliasField, TagInput, ExpiryField
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
@@ -141,13 +142,13 @@
 - The home page URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
 
 **Dashboard (Phase 4, ADR-012):**
-- `DashboardClient` holds the filters (`q`, `tag`, `status`, `sort`), the page, and which link is being edited or deleted. It loads one page of links from `GET /api/v1/links`, and the tag list from `GET /api/v1/tags` plus the overview counts from `GET /api/v1/links/summary` (both reloaded only when links change).
-- Layout: an app screen. `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard`; the dashboard draws its own sticky sidebar (`DashboardNav`, from 1024px) and sticky top bar (`DashboardTopBar`: link search, theme switch, user, log out). Below 1024px the sidebar's sections become a row of chips under the top bar.
-- Sections, top to bottom: Shorten (lavender hero with the command bar), Overview (four cards from `GET /api/v1/links/summary` that are also the status filter), Links (a card with the tag and sort menus and `LinkTable`) and Settings (`ExpiryDefaultsCard` and `AccountCard`). The menus highlight the section being read (`useActiveSection`).
+- Pages: `app/dashboard/layout.tsx` wraps four routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
+- Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1024px (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch; account initial and Log out below 1024px, where the menu becomes a row of chips).
+- `DashboardProvider` (`DashboardContext.tsx`) redirects signed-out visitors, loads the tag list (`GET /api/v1/tags`) and the counts (`GET /api/v1/links/summary`), and holds what several pages share: the links filters, the top bar search (applied to `filters.q` 300 ms after typing stops; Enter opens the Links page), the id of a just-created link, and the edit and delete dialogs. `reloadKey` changes after any create, edit or delete, and every page that lists links reloads on it.
+- Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard`.
 - Only features that exist are shown: there are no click or analytics panels until click tracking is built (Phase 5).
-- Search text lives in `DashboardClient` and reaches the filters 300 ms after typing stops; Enter applies it at once and scrolls to the table. "Clear filters" resets search, tag and status.
-- `LinkTable` is a real `<table>` when the links card is at least 56rem wide (a container query) and stacks each row into a block below that, so it never scrolls sideways. A newly created link is highlighted.
-- Loading is derived: the table shows skeleton rows (`LinkListStates`) until the first response, then earlier results stay on screen, dimmed, while the next request loads. An empty table shows a first-link prompt (it focuses the URL field) or, when filtered, a "Clear filters" button.
+- `LinkTable` is a real `<table>` when its card is at least 56rem wide (a container query) and stacks each row into a block below that, so it never scrolls sideways. A newly created link is highlighted.
+- Loading is derived: tables show skeleton rows (`LinkListStates`) until the first response, then earlier results stay on screen, dimmed, while the next request loads. An empty table links to the Shorten page or, when filtered, offers "Clear filters".
 - `CreateLinkForm` is a command bar: the URL field and "Shorten" button, with alias, tags and expiration behind a "Customize" toggle and a one-line summary of the current choices. It opens the options by itself when the alias is taken or the custom date is invalid. It sends `?require_auth=true` plus the optional alias, tags and expiration. The "Account default" choice leaves `expires_at` out so the backend applies `default_expiry_days`.
 - `AliasField` asks `GET /api/v1/links/availability` 400 ms after typing stops and shows the backend's reason.
 - `TagInput` adds tags on Enter or comma, and suggests the user's existing tags in a custom list (`forms/listbox.tsx`).

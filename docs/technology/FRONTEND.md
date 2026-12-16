@@ -58,7 +58,7 @@ Page metadata and SEO:
 - **Do not set `openGraph` by hand.** Next.js merges metadata shallowly, so a partial `openGraph` drops the layout's values.
 - **Pages that must not be indexed** (such as auth pages) spread the helper's result and add `robots: { index: false }`.
 - **Sitemap:** new public pages appear in `sitemap.xml` automatically once they are in `footerNav`.
-- **App routes:** `/dashboard` draws its own sidebar and top bar. `SiteChrome` (`components/layout/SiteChrome.tsx`) hides the site navbar and footer on the top-level segments listed in `APP_SEGMENTS`; add a segment there when a new app screen needs the same.
+- **App routes:** `/dashboard` and its pages use `app/dashboard/layout.tsx` (sidebar, top bar, `DashboardProvider`). `SiteChrome` (`components/layout/SiteChrome.tsx`) hides the site navbar and footer on the top-level segments listed in `APP_SEGMENTS`. A new dashboard page needs a route under `app/dashboard/`, an entry in `DASHBOARD_PAGES`, and `export const instant = false` (the layout gates pages on the client-side sign-in check).
 - **Site & API URLs:** `siteConfig.url` comes from `NEXT_PUBLIC_SITE_URL` and `siteConfig.apiUrl` comes from `NEXT_PUBLIC_API_URL` (see `frontend/.env.example`).
 
 Forms:

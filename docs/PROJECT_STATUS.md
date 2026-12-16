@@ -17,19 +17,17 @@
 Record only functionality that has actually been implemented and verified.
 
 **Dashboard redesign (2026-12-16):**
-- **Why:** the owner asked for an app-style dashboard like their reference image, in the site's theme, showing only what is built so far. A first, single-page redesign was rejected and replaced.
+- **Why:** the owner asked for an app-style dashboard like their reference image, in the site's theme, with only what is built so far, and then for each menu item to be its own page so the dashboard has room to grow.
 - **What changed:**
-  - `/dashboard` is its own app screen: a sticky sidebar (Shorten, Overview, Links, Settings; a "How it works" card; Back to website) and a sticky top bar (link search, theme switch, user, log out). The site navbar and footer are hidden there (`SiteChrome`).
-  - Shorten: a lavender hero with a "Short links. Long reach." sticker and the command bar (alias, tags and expiration behind "Customize").
-  - Overview: four cards (Total, Active, Expiring soon, Expired) with their share of all links; pressing one filters the table.
-  - Links: a table card (short link, destination, tags, status, created, copy/edit/delete) with tag and sort menus; rows stack on narrow screens.
-  - Settings: default expiration and the account card.
+  - The dashboard is an app with its own layout (`app/dashboard/layout.tsx`): a sticky sidebar (Shorten, Overview, Links, Settings; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). The site navbar and footer are hidden there (`SiteChrome`). Below 1024px the menu becomes a row of chips and Log out moves to the top bar.
+  - Pages: `/dashboard` Shorten (lavender hero with the command bar, then the new link with a copy button); `/dashboard/overview` (four count cards that open the Links page filtered, plus the five newest links); `/dashboard/links` (table with status, tag and sort menus and paging); `/dashboard/settings` (default expiration).
+  - Shared state (counts, tags, filters, search, edit/delete dialogs) lives in `DashboardProvider`.
   - No analytics panels (clicks, CTR, referrers): click tracking is Phase 5.
 - **Backend:** new `GET /api/v1/links/summary` and an `expiring` value for the list's `status` filter (active, ending within 7 days). Both use the same condition in `app/link_queries.py`.
 - **Verified:**
-  - Checks: `ruff check`, `ruff format --check`, `pytest` (60 passed, including the summary and `expiring` filter test); `npx tsc --noEmit`, `npm run lint` and `npm run build` (22 routes) pass.
-  - Playwright with a test user: creating plain and customized links; card counts; top-bar search, Enter and Clear filters; the Expiring soon card; sidebar and chip navigation (sections land below the sticky bars); edit dialog; delete (counts update); the home page still has its navbar and footer.
-  - Screenshots at 1440px (light and dark), 1280px, 1024px and 390px; no sideways scrolling at 390, 1024 or 1280px. Only console errors: the expected `401` from `/auth/me` before signing up. The test user and its links were deleted.
+  - Checks: `ruff check`, `ruff format --check`, `pytest` (60 passed, including the summary and `expiring` filter test); `npx tsc --noEmit`, `npm run lint` and `npm run build` (25 routes) pass.
+  - Playwright with a test user: sign-up lands on Shorten; creating plain and customized links and the new-link card; menu navigation to each page (title and current item update); an Overview card opening Links filtered to Expiring soon; Clear filters; top bar search with Enter from Settings opening Links; edit dialog; delete with the notice; Log out from the sidebar.
+  - 1440px light screenshots of all pages; 390px: all four pages without sideways scrolling. Instant-navigation dev errors fixed; the only console errors left are the expected `401` from `/auth/me` while signed out. The test user and its links were deleted.
 
 **Custom dropdowns (2026-12-16):**
 - **What changed:** every native dropdown on the site was replaced with a styled one that matches the design:
@@ -242,7 +240,7 @@ Site-wide:
 - Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
 - Links to private or internal addresses (e.g. `127.0.0.1`, `192.168.x.x`) are accepted. The server never fetches them, but abuse checks are deferred to Phase 10.
 - Deleted links are kept as rows (soft delete) with no purge job yet.
-- Dashboard filters, sort and page live in component state, not the URL, so a reload or a shared link resets them (ADR-012).
+- Dashboard filters, sort and page live in client state, not the URL, so a reload or a shared link resets them (ADR-012). They survive moving between dashboard pages.
 - Renaming an alias frees the old one; someone else can then claim it (the editor warns before saving).
 - Integration tests need the `shrto9_test` database and `TEST_DATABASE_URL`; without them those 8 tests are skipped (see README).
 - Production must set `COOKIE_SECURE=true` and `ENABLE_API_DOCS=false` in `backend/.env`.
@@ -268,7 +266,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
-| 2026-12-16 | Dashboard redesign as an app screen: sidebar, top bar with search, shorten hero, overview cards as status filter, links table, settings; site navbar/footer hidden on `/dashboard`; `GET /api/v1/links/summary` and `status=expiring` | `ruff`, `pytest` (60 passed); `tsc`, `lint`, `build`; Playwright at 1440/1280/1024/390px, light and dark |
+| 2026-12-16 | Dashboard redesign as an app: sidebar and top bar, one page each for Shorten, Overview, Links and Settings, account and Log out in the sidebar; site navbar/footer hidden on `/dashboard*`; `GET /api/v1/links/summary` and `status=expiring` | `ruff`, `pytest` (60 passed); `tsc`, `lint`, `build` (25 routes); Playwright at 1440px and 390px |
 | 2026-12-16 | Phase 4 link management (ADR-012): aliases with availability check, rename, tags, server-side search/filter/sort/paging, edit, soft delete, account default and per-link expiry, `410` pages, PostgreSQL integration tests | migration up/down/up on `shrto9_test`; `ruff check`, `ruff format --check`, `pytest` (59 passed); `npm run lint`, `npx tsc --noEmit`, `npm run build`; Playwright E2E of every Phase 4 flow, 390px both themes |
 | 2026-12-16 | Phase 1–3 audit fixes (ADR-011): dashboard `require_auth`, login/sign-up rate limits, constant-time login, `404` for foreign links, HTML 404 page for unknown short links, API and Next.js security headers, API docs toggle, self-link variants, localhost-only PostgreSQL | `ruff check`, `ruff format --check`, `pytest` (34 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build`; live headers; Playwright expired-session flow; 404 page in browser |
 | 2026-12-16 | Phase 3: HttpOnly JWT cookie auth + CSRF protection, Argon2 passwords, `users` table + `links.user_id` migration, anonymous rate limiting, `/login` & `/register` API wiring, navbar auth actions, and protected `/dashboard` (ADR-010) | `alembic upgrade head`, `ruff check .`, `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 routes), live cookie/CSRF/ownership round-trip against PostgreSQL |

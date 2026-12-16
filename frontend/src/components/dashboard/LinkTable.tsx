@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { CheckIcon, CopyIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
 import { describeLinkStatus, formatDate } from "@/lib/expiry";
 import type { ShortenedLink } from "@/lib/links";
+import { useCopyText } from "./useCopyText";
 
 type LinkActions = {
   onEdit: (link: ShortenedLink) => void;
@@ -79,29 +79,10 @@ export function LinkTable({ links, newLinkId, busy, onEdit, onDelete }: LinkTabl
 }
 
 function LinkRow({ link, isNew, onEdit, onDelete }: LinkActions & { link: ShortenedLink; isNew: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<number | null>(null);
+  const { copied, copy } = useCopyText();
   const status = describeLinkStatus(link.status, link.expires_at);
   const isExpired = link.status === "expired";
   const destination = splitUrl(link.url);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(link.short_url);
-      setCopied(true);
-      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Clipboard access can be blocked; the short link stays visible and selectable.
-      setCopied(false);
-    }
-  }
 
   return (
     <tr
@@ -165,7 +146,7 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkActions & { link: Shorte
         <div className="flex justify-end gap-2">
           <button
             type="button"
-            onClick={() => void handleCopy()}
+            onClick={() => void copy(link.short_url)}
             aria-label={copied ? `Copied ${link.short_code}` : `Copy ${link.short_code}`}
             title={copied ? "Copied" : "Copy short link"}
             className={`${smallIconButtonClass} ${copied ? "bg-accent text-accent-contrast" : ""}`}

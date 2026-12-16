@@ -43,14 +43,14 @@ export function EmptyLinks({ filtered, onClearFilters, onStart }: EmptyLinksProp
       <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted">
         {filtered
           ? "Try another search or tag, or show all your links again."
-          : "Paste a long URL above. Give it an alias, tags or an end date if you like, and it will land here."}
+          : "Shorten a long URL, with an alias, tags or an end date if you like, and it will land here."}
       </p>
       <button
         type="button"
         onClick={filtered ? onClearFilters : onStart}
         className={`${buttonClass(filtered ? "secondary" : "primary", "sm")} mt-6`}
       >
-        {filtered ? "Clear filters" : "Paste a long URL"}
+        {filtered ? "Clear filters" : "Shorten a link"}
       </button>
     </div>
   );

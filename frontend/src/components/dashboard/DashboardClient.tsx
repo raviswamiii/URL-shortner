@@ -40,18 +40,22 @@ export function DashboardClient() {
     };
   }, []);
 
+  const handleSessionExpired = useCallback(() => {
+    expireSession();
+    router.replace(loginHref);
+  }, [expireSession, router]);
+
   const handleLinksError = useCallback(
     (error: unknown) => {
       if (error instanceof ApiError && error.status === 401) {
-        expireSession();
-        router.replace(loginHref);
+        handleSessionExpired();
         return;
       }
       setLoadError(
         error instanceof Error ? error.message : "Couldn't load your saved links right now.",
       );
     },
-    [expireSession, router],
+    [handleSessionExpired],
   );
 
   const retryLoadLinks = useCallback(async () => {
@@ -146,7 +150,11 @@ export function DashboardClient() {
       <div className={`${cardClass} p-5 shadow-hard sm:p-8`}>
         <h2 className="mb-4 font-display text-xl font-bold">Create a short link</h2>
         <div className="max-w-2xl">
-          <ShortenForm onCreated={(created) => setLinks((current) => [created, ...current])} />
+          <ShortenForm
+            requireAccount
+            onSessionExpired={handleSessionExpired}
+            onCreated={(created) => setLinks((current) => [created, ...current])}
+          />
         </div>
       </div>
 

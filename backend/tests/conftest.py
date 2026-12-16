@@ -14,10 +14,15 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.database import get_db
-from app.routes import anon_rate_limiter, login_rate_limiter, register_rate_limiter
+from app.routes import (
+    anon_rate_limiter,
+    contact_rate_limiter,
+    login_rate_limiter,
+    register_rate_limiter,
+)
 from main import create_app
 
-RATE_LIMITERS = (anon_rate_limiter, login_rate_limiter, register_rate_limiter)
+RATE_LIMITERS = (anon_rate_limiter, login_rate_limiter, register_rate_limiter, contact_rate_limiter)
 TEST_ORIGIN = "http://localhost:3000"
 
 ClientFactory = Callable[[], Awaitable[AsyncClient]]

@@ -27,7 +27,7 @@
 - [x] Features page: link management, branded links, QR codes, tracking, analytics, API.
 - [x] How it works page.
 - [x] About us page.
-- [x] Contact us page (form validates; sending needs the backend).
+- [x] Contact us page (messages are stored by `POST /api/v1/contact`; ADR-013).
 - [x] FAQ page.
 - [x] API documentation page (preview; the API is built in Phase 9).
 - [x] Privacy policy, Terms and conditions, Cookie policy and Acceptable use policy (draft text).

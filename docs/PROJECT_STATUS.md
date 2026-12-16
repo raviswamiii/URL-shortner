@@ -8,7 +8,7 @@
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
 - On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates. They can also search, filter, sort, page, edit, rename and delete their links, and set a default expiration.
 - Expired and deleted short links answer `410` with their own page.
-- The contact form remains UI-only.
+- The Contact form sends messages, which are stored for the team (ADR-013).
 
 **Last Updated:** 2026-12-16
 
@@ -239,28 +239,29 @@ Site-wide:
 - **390px:** none of the 14 pages or the 404 page scrolls sideways. Wide tables and code scroll inside their own boxes.
 - **Sign up:** an empty submit shows 4 errors and focuses Name. A bad email focuses Email. A valid form shows "Creating accounts isn't available yet. Nothing was saved."
 - **Log in:** an empty submit shows 2 errors and focuses Email. A valid form shows "Signing in isn't available yet. Nothing was sent."
-- **Contact:** an empty submit shows 3 errors and focuses Name. A valid form shows the "isn't live yet" message.
+- **Contact:** an empty submit shows 3 errors and focuses Name. (Since ADR-013 a valid form sends the message; see Recent Changes.)
 - **Console:** no errors except the expected 404 for the test URL.
 
 ## 3. Work In Progress
 
 - Nothing in progress. Phases 1–4 are implemented; ready for Phase 5 (Click tracking) when the owner directs.
-- The Phase 1–3 audit fixes, Phase 4, the custom dropdowns, the dashboard redesign and the custom date picker are not committed to git yet.
+- All work through Phase 4 and the dashboard and responsiveness fixes is committed (latest: `dcdf39f`). The contact form backend (ADR-013) is not committed yet.
 
 ## 4. Pending Work
 
 1. Phase 5 (Click tracking) when the owner says to start.
-2. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
-3. Frontend testing tools not yet chosen.
-4. Phase 10 security items from the audit:
+2. Choose an email provider for contact message notifications (ADR-013).
+3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
+4. Frontend testing tools not yet chosen.
+5. Phase 10 security items from the audit:
    - Redis-backed, proxy-aware rate limits;
    - server-side session revocation on logout;
    - abuse checks for links to private or internal addresses.
-5. Install `pip-audit` and `mypy` for backend dependency scanning and type checks (not installed yet).
+6. Install `pip-audit` and `mypy` for backend dependency scanning and type checks (not installed yet).
 
 ## 5. Known Issues and Bugs
 
-- Contact form in `frontend/` still validates client-side only (no contact backend endpoint).
+- Contact messages are only stored; nobody is notified by email yet, and there is no admin view (ADR-013).
 - Rate limits are in memory, per process and keyed by the direct client IP. Behind a proxy every visitor would share one limit (Phase 10).
 - Logout clears cookies but a copied JWT stays valid until it expires (60 minutes).
 - Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
@@ -292,6 +293,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Contact form sends messages (ADR-013): `POST /api/v1/contact` stores name, email, topic and message in the new `contact_messages` table (migration `0004_contact_messages`); no account needed; 5 messages per IP per hour; the form shows Sending..., clears on success, keeps the fields and shows the reason on failure | migration up/down/up on `shrto9_test`, then `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (63 passed, 3 new); `tsc`, `lint`, `build`; Playwright on `/contact`: empty submit (3 errors, focus Name), real send (201, row stored, fields cleared), mocked 429 (message shown, fields kept), no overflow at 320px; test row deleted |
 | 2026-12-16 | Site-wide overflow fixes:<br>- `StatusPill` wraps long labels ("Expires within 24 hours").<br>- Link card header lets Copy link drop below a long alias; button icons never shrink.<br>- `DataTable` (cookies, API docs) and the plan comparison become stacked blocks on phones instead of sideways-scrolling tables.<br>- The home page analytics sample fits its card (flexible link column; Change and Status columns hide on narrow cards, with a status dot instead). | `tsc`, `lint`, `build`; Playwright sweep 1600→320px in 16px steps on all 17 pages (public pages signed in and out, dashboard with worst-case data: 50-character alias, 10 long tags, very long URL, every status, long name and email), plus the menu and edit dialog: no element outside its box at any width (code blocks scroll by design) |
 | 2026-12-16 | Dashboard responsiveness: sidebar from 1280px (was 1024px) so the layout only changes one way while narrowing (table and cards no longer flip back and forth); links table slimmed to fit its 896px switch width (flexible truncated destination column, tighter padding, long tags cut with "…"), fixing cut-off dates; single-column grids in the Customize panel and link cards use `grid-cols-1` so inputs can't push out of their box | `tsc`, `lint`, `build`; Playwright sweep 1600→320px in 16px steps on Links, Overview, Settings, Shorten with Customize open and the edit dialog: no overflow at any width, layout changes in one direction only |
 | 2026-12-16 | Dashboard on phones and tablets: a menu button with a drop-down panel (pages, account, Log out) replaces the chip row; narrow link lists show one `LinkCard` per link (lavender short-URL header with Copy link, labelled icon tiles for Destination, Status, Tags, Created, then Open/Edit/Delete), the wide table is its own `LinkTable`, both behind `LinkList`; in the table the short-link column keeps a 12rem minimum and long aliases wrap in the table instead of pushing the actions out of the card | `tsc`, `lint`, `build`; Playwright 390px (Overview, Links, menu open/navigate/Escape, no overflow, both themes), 1024px and 1440px table |

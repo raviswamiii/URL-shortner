@@ -20,6 +20,8 @@ from app.database import Base
 # Longest custom alias plus headroom; generated codes are 7 characters.
 SHORT_CODE_MAX_LENGTH = 64
 MAX_DEFAULT_EXPIRY_DAYS = 3650
+MIN_CONTACT_MESSAGE_LENGTH = 10
+MAX_CONTACT_MESSAGE_LENGTH = 5000
 
 
 class User(Base):
@@ -80,3 +82,28 @@ class Link(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("ix_links_tags", "tags", postgresql_using="gin"),)
+
+
+class ContactMessage(Base):
+    """Message sent from the public Contact page, kept until the team replies by email."""
+
+    __tablename__ = "contact_messages"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+    topic: Mapped[str] = mapped_column(String(40), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            f"char_length(message) BETWEEN {MIN_CONTACT_MESSAGE_LENGTH} "
+            f"AND {MAX_CONTACT_MESSAGE_LENGTH}",
+            name="message_length",
+        ),
+    )

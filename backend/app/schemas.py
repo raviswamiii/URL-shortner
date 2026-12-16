@@ -1,9 +1,14 @@
 import re
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
-from app.models import MAX_DEFAULT_EXPIRY_DAYS
+from app.models import (
+    MAX_CONTACT_MESSAGE_LENGTH,
+    MAX_DEFAULT_EXPIRY_DAYS,
+    MIN_CONTACT_MESSAGE_LENGTH,
+)
 from app.shortener import (
     LinkStatus,
     normalize_tags,
@@ -14,6 +19,16 @@ from app.shortener import (
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 128
+
+# Keep in step with `topics` in frontend/src/components/contact/ContactForm.tsx.
+ContactTopic = Literal[
+    "General question",
+    "Plans and billing",
+    "Branded domains",
+    "API and developers",
+    "Report a problem",
+    "Report a harmful link",
+]
 
 
 def _normalize_email(raw_email: str) -> str:
@@ -226,6 +241,45 @@ class AliasAvailabilityResponse(BaseModel):
     alias: str
     available: bool
     reason: str | None = None
+
+
+class ContactMessageRequest(BaseModel):
+    """Message from the public Contact page. Topics match the form's Topic menu."""
+
+    name: str
+    email: str
+    topic: ContactTopic
+    message: str
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name or len(name) > 120:
+            raise ValueError("Enter your name (up to 120 characters).")
+        return name
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message(cls, value: str) -> str:
+        message = value.strip()
+        if not MIN_CONTACT_MESSAGE_LENGTH <= len(message) <= MAX_CONTACT_MESSAGE_LENGTH:
+            raise ValueError(
+                f"Write a message of {MIN_CONTACT_MESSAGE_LENGTH} to "
+                f"{MAX_CONTACT_MESSAGE_LENGTH} characters."
+            )
+        return message
+
+
+class ContactMessageResponse(BaseModel):
+    """Confirms a contact message was stored."""
+
+    status: Literal["received"] = "received"
 
 
 class PreferencesUpdateRequest(BaseModel):

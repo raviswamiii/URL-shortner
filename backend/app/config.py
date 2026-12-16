@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     anon_rate_limit_per_minute: int = 10
     auth_rate_limit_per_minute: int = 10
+    contact_rate_limit_per_hour: int = 5
     short_base_url: str = "http://localhost:8000"
     frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"

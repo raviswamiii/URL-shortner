@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-16):** Phases 1–4 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The contact form remains UI-only; click tracking arrives in Phase 5.
+> **Implementation status (2026-12-16):** Phases 1–4 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013); click tracking arrives in Phase 5.
 
 ## 1. Project Overview
 
@@ -46,12 +46,12 @@
 ├── .env.example           Docker PostgreSQL env template
 ├── docker-compose.yml     Local PostgreSQL 16 container with persistent volume & healthcheck
 ├── backend/               FastAPI + SQLAlchemy 2.0 + Alembic backend service
-│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS
+│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, CONTACT_RATE_LIMIT_PER_HOUR, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS
 │   ├── pyproject.toml     pytest and ruff configuration
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
@@ -65,7 +65,7 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`; fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
+│                          (`test_link_management.py`, `test_contact.py`; fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
 │   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL and NEXT_PUBLIC_API_URL
@@ -96,7 +96,7 @@
 │   ├── src/config/
 │   │   ├── site.ts         Site name, description, public URL (`NEXT_PUBLIC_SITE_URL`), backend API URL (`NEXT_PUBLIC_API_URL`)
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
-│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, expiry.ts, metadata.ts (createPageMetadata)
+│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, contact.ts, expiry.ts, metadata.ts (createPageMetadata)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
@@ -138,7 +138,7 @@
 **Forms:**
 - Contact, Log in and Sign up use `useValidatedForm` and the field components in `components/forms/`.
 - On submit, the hook validates the fields, shows each error under its field with `aria-invalid` and `aria-describedby`, and moves focus to the first invalid field.
-- A valid Contact form shows a `role="status"` message saying that nothing was sent, because there is no contact endpoint.
+- A valid Contact form is sent with `sendContactMessage` (`lib/contact.ts`). On success the fields are cleared and a `role="status"` message confirms the reply address; on failure (for example the hourly limit) the fields are kept and the backend's message is shown.
 - `LoginForm` and `RegisterForm` authenticate against `/api/v1/auth/login` and `/api/v1/auth/register`, store session state via `AuthProvider` (backed by HttpOnly cookies, no `localStorage`), and redirect to `/dashboard`.
 - The home page URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
 
@@ -205,7 +205,8 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - `PATCH /api/v1/account/preferences`: `{default_expiry_days}` (null or 1–3650).
   - `GET /{short_code}`: `302` redirect with `Cache-Control: no-store`. An unknown code answers `404`; an expired or deleted link answers `410`. Each gets an HTML page for browsers and JSON otherwise (`app/pages.py`).
   - `GET /health`: `SELECT 1`.
-- **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (`app/rate_limit.py`).
+- **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
+- **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour) (`app/rate_limit.py`).
 - **CORS:** Configured from `CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`) with `allow_credentials=True`.
 - **Security headers:** middleware in `main.py` (ADR-011). Interactive API docs can be turned off with `ENABLE_API_DOCS=false`.
 
@@ -219,6 +220,9 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - `id` (`BIGINT` PK), `short_code` (`VARCHAR(64)`, unique indexed), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`);
   - `tags` (`VARCHAR(32)[]`, default `'{}'`, GIN index `ix_links_tags`);
   - `expires_at`, `deleted_at` and `updated_at` (`TIMESTAMPTZ`, nullable).
+- **`contact_messages` table (`0004_contact_messages`):**
+  - `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`), `topic` (`VARCHAR(40)`), `message` (`TEXT`, check 10–5000 characters), `created_at` (`TIMESTAMPTZ`).
+  - No IP address or account is stored with a message.
 - **Test database:** integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), migrated with Alembic. Each test's changes are rolled back.
 
 ## 8. Authentication and Security
@@ -242,6 +246,7 @@ Implemented in Phase 3 (ADR-010):
   - Edits go through `PATCH /api/v1/links/{id}`, deletes through `DELETE /api/v1/links/{id}`, and the default expiration through `PATCH /api/v1/account/preferences`.
   - After each change the dashboard reloads the current page and the tag list.
   - Any `401` expires the session and redirects to `/login`.
+- `ContactForm` sends `POST /api/v1/contact`; the message is stored for the team, who reply by email.
 - Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`), "expired" (`410`) or "deleted" (`410`) page.
 
 ## 10. External Integrations
@@ -255,6 +260,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-16: Contact form sends messages: `POST /api/v1/contact`, `contact_messages` table, hourly per-IP limit (ADR-013).
 
 2026-12-16: Implemented Phase 4 link management (custom aliases with availability checks, tags, per-link and default expiration, search/filter/sort/paging, edit and soft delete, `410` pages for expired and deleted links, PostgreSQL integration tests; ADR-012).
 

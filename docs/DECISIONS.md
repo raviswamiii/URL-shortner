@@ -556,6 +556,36 @@ Option 2:
 
 ---
 
+### ADR-013: Contact form stores messages in PostgreSQL
+
+**Date:** 2026-12-16
+
+**Status:** Accepted
+
+**Context:** Phase 1 requires a way for visitors to contact the team. The Contact page validated its fields but sent nothing, because there was no backend endpoint. No email provider has been chosen.
+
+**Decision:**
+
+- `POST /api/v1/contact` stores each message in a new `contact_messages` table: name, email, topic, message and time.
+- No account is needed. Messages are limited per IP with the existing in-memory `SlidingWindowRateLimiter`: `CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour.
+- The backend accepts only the six topics in the form's menu, and messages of 10–5000 characters. The database repeats the length rule as a check constraint.
+- No IP address, account or other tracking data is stored with a message.
+- Sending email notifications is left for later, once an email provider is chosen.
+
+**Alternatives considered:**
+
+- Sending email directly: needs a provider, credentials and deliverability work, and loses the message if sending fails.
+- A third-party form service: sends visitor data to another company and adds a dependency.
+
+**Consequences:**
+
+- Migration `0004_contact_messages` adds the table. It is additive.
+- Until there is an admin view or email notifications, the team reads messages directly in the database.
+- The topic list exists twice, in `ContactForm.tsx` and `schemas.py`; each has a comment pointing to the other.
+- The rate limit has the same proxy limitation as the other limits (Phase 10).
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

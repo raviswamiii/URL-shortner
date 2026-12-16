@@ -18,12 +18,14 @@ from app.link_queries import (
     link_summary_query,
     user_tags_query,
 )
-from app.models import Link, User
+from app.models import ContactMessage, Link, User
 from app.pages import short_link_status_page
 from app.rate_limit import SlidingWindowRateLimiter, get_client_ip
 from app.schemas import (
     AliasAvailabilityResponse,
     AuthSessionResponse,
+    ContactMessageRequest,
+    ContactMessageResponse,
     HealthResponse,
     LinkCreateRequest,
     LinkListResponse,
@@ -76,6 +78,11 @@ login_rate_limiter = SlidingWindowRateLimiter(
 register_rate_limiter = SlidingWindowRateLimiter(
     max_requests=settings.auth_rate_limit_per_minute,
     window_seconds=60,
+)
+# Hourly, not per minute: a real visitor rarely sends more than one or two messages.
+contact_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.contact_rate_limit_per_hour,
+    window_seconds=3600,
 )
 
 router = APIRouter()
@@ -303,6 +310,41 @@ async def get_me(
             path="/",
         )
     return AuthSessionResponse(user=_to_user_response(current_user), csrf_token=csrf_token)
+
+
+@router.post(
+    "/api/v1/contact",
+    response_model=ContactMessageResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def send_contact_message(
+    payload: ContactMessageRequest,
+    request: Request,
+    db: DbSession,
+) -> ContactMessageResponse:
+    """Store a message from the public Contact page (no account needed; rate-limited per IP)."""
+    _enforce_rate_limit(
+        contact_rate_limiter,
+        request,
+        "You've sent several messages recently. Try again in {retry_after}s.",
+    )
+    db.add(
+        ContactMessage(
+            name=payload.name,
+            email=payload.email,
+            topic=payload.topic,
+            message=payload.message,
+        )
+    )
+    try:
+        await db.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise _database_unavailable(
+            exc, "saving contact message", "Unable to send your message right now."
+        ) from exc
+
+    return ContactMessageResponse()
 
 
 @router.post("/api/v1/links", response_model=LinkResponse, status_code=status.HTTP_201_CREATED)

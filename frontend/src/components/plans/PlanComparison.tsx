@@ -26,9 +26,27 @@ export function PlanComparison() {
         <SectionHeading id="compare-title" eyebrow="Compare" title="What each plan includes" />
 
         <div className="reveal mt-10 overflow-hidden sm:mt-12 rounded-3xl border-2 border-line bg-surface shadow-hard-lg">
+          {/* Phones: one block per feature with the three plans side by side, as four columns don't fit. */}
+          <ul aria-label="Features included in each plan" className="divide-y divide-line-soft sm:hidden">
+            {comparisonRows.map((row) => (
+              <li key={row.feature} className="px-4 py-4">
+                <p className="font-medium">{row.feature}</p>
+                <dl className="mt-2.5 grid grid-cols-3 gap-2 text-sm">
+                  {plans.map((plan) => (
+                    <div key={plan.name} className="min-w-0 rounded-xl bg-lavender-soft px-2 py-2 text-center">
+                      <dt className="text-xs font-semibold text-muted">{plan.name}</dt>
+                      <dd className="mt-1 flex justify-center">
+                        <ComparisonCell value={row.values[plan.name]} />
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            ))}
+          </ul>
           {/* relative: keeps the absolutely positioned sr-only cell labels inside the scroll area. */}
-          <div className="relative overflow-x-auto">
-            <table className="w-full min-w-[36rem] text-sm">
+          <div className="relative hidden overflow-x-auto sm:block">
+            <table className="w-full text-sm">
               <caption className="sr-only">Features included in each plan</caption>
               <thead>
                 <tr className="border-b-2 border-line text-left">

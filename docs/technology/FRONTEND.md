@@ -31,6 +31,12 @@ Design system and theming (ADR-005, "Mature Pastel Neo-Brutalism"):
   - `main` is a flex column (`layout.tsx`), so a short page can fill the height above the footer with `flex-1`. AuthShell does this to center the log-in and sign-up forms.
   - Column gaps are `gap-10 lg:gap-16`. Card grids are `gap-5 lg:gap-6`. The gap between a heading and its content is `mt-10 sm:mt-12`.
   - On narrow screens, short links and values the user needs to read must wrap, not be cut off with `truncate`. Render displayed URLs with `BreakableUrl` (`src/components/ui/BreakableUrl.tsx`) plus `wrap-anywhere`, so they break after a "/". Only long example destination URLs may end in "…". Small label/value grids switch to stacked rows below `sm`. When a grid sits inside a card whose width doesn't follow the screen width (such as the hero preview), size it with container queries (`@container` and `@3xs:`/`@xs:`/`@md:`) instead of screen breakpoints. Inline code chips don't wrap (`whitespace-nowrap`), so keep them short.
+  - **Nothing may stick out of its box at any width down to 320px:**
+    - Tables must fit or change layout. `DataTable` and the plan comparison turn rows into blocks below `sm`. The dashboard's `LinkList` shows cards below a 56rem card. Give long-text columns `w-full max-w-0` and `truncate` instead of a fixed `min-w-*`. Only code blocks (`<pre>`) scroll sideways.
+    - Labels whose length varies may wrap: `StatusPill` does, so don't add `whitespace-nowrap` to pills or chips that can hold long text.
+    - A single-column grid with inputs needs `grid-cols-1`. A plain `grid` sizes its column to the inputs' built-in width, and they spill out on narrow screens.
+    - Icons in buttons don't shrink (`[&>svg]:shrink-0` is part of `buttonClass`).
+  - **Layout changes one way:** when a component switches layout on its container's width, make sure that width only shrinks as the window narrows. The dashboard sidebar appears at `xl` for this reason (see ARCHITECTURE.md).
   - The `short:` variant (in `globals.css`) targets phones held sideways. Use it to shrink top padding and titles; the navbar stops being sticky there.
 - **Checking new UI:** check it in both themes, at mobile width (about 390px) and with a phone held sideways (about 844×390).
 

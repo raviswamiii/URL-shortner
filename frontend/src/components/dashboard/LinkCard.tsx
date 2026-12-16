@@ -22,7 +22,7 @@ import { useCopyText } from "./useCopyText";
 
 /** Bottom row buttons: the `buttonClass` look, narrower so three fit on a phone. */
 const cardActionClass =
-  "inline-flex h-10 min-w-0 items-center justify-center gap-1.5 rounded-xl border-2 border-line bg-surface px-2 font-display text-sm font-semibold text-foreground shadow-hard-sm transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none";
+  "inline-flex h-10 min-w-0 items-center [&>svg]:shrink-0 justify-center gap-1.5 rounded-xl border-2 border-line bg-surface px-2 font-display text-sm font-semibold text-foreground shadow-hard-sm transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none";
 
 /**
  * One saved link as a card, for narrow link lists: a lavender header with the short URL and a
@@ -42,17 +42,18 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
       }`}
     >
       <header
-        className={`flex items-center justify-between gap-3 rounded-xl border-2 border-line p-4 ${
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-line p-4 ${
           isExpired ? "bg-pink/45 dark:bg-pink/20" : "bg-lavender"
         }`}
       >
-        <div className="min-w-0">
+        {/* At least 8rem for the alias: when that and the button do not fit side by side, the button wraps below. */}
+        <div className="min-w-32 flex-1">
           <a
             href={link.short_url}
             target="_blank"
             rel="noopener noreferrer"
             title={link.short_url}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted transition-colors hover:text-foreground"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-muted transition-colors hover:text-foreground"
           >
             Short URL
             <ExternalLinkIcon width={14} height={14} />

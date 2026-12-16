@@ -81,30 +81,41 @@ export function AnalyticsShowcase() {
                 </span>
               </div>
 
-              {/* relative: keeps the sr-only caption inside the scroll area on small screens. */}
-              <div className="relative overflow-x-auto">
-                <table className="w-full min-w-[30rem] text-sm [&_:is(th,td):first-child]:pl-6 [&_:is(th,td):last-child]:pr-6">
+              {/*
+                Sized to fit its card at any width: the link column takes what is left and cuts long
+                text with "…"; "Change" shows from a 28rem card. relative: keeps the sr-only caption inside.
+              */}
+              <div className="@container relative">
+                <table className="w-full text-sm [&_:is(th,td):first-child]:pl-4 [&_:is(th,td):last-child]:pr-4 @md:[&_:is(th,td):first-child]:pl-6 @md:[&_:is(th,td):last-child]:pr-6">
                   <caption className="sr-only">Example performance of five short links</caption>
                   <thead>
                     <tr className="border-y border-line-soft text-left text-xs text-muted">
-                      <th scope="col" className="px-4 py-3 font-medium">Link</th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium">Clicks</th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium">Change</th>
-                      <th scope="col" className="px-4 py-3 font-medium">Status</th>
+                      <th scope="col" className="px-3 py-3 @md:px-4 font-medium">Link</th>
+                      <th scope="col" className="px-3 py-3 @md:px-4 text-right font-medium">Clicks</th>
+                      <th scope="col" className="hidden px-3 py-3 @md:px-4 text-right font-medium @md:table-cell">Change</th>
+                      <th scope="col" className="hidden px-3 py-3 @md:px-4 font-medium @xs:table-cell">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line-soft">
                     {sampleLinks.map((link) => (
                       <tr key={link.slug} className="transition-colors hover:bg-lavender-soft/60">
-                        <td className="max-w-[16rem] px-4 py-4">
-                          <span className="block font-mono font-medium">{link.slug}</span>
+                        <td className="w-full max-w-0 px-3 py-4 @md:px-4">
+                          <span className="flex items-center gap-2">
+                            {/* Below a 20rem card the Status column hides; this dot and hidden text stand in for it. */}
+                            <span
+                              aria-hidden="true"
+                              className={`size-2.5 shrink-0 rounded-full border-2 border-line @xs:hidden ${statusStyles[link.status].pill}`}
+                            />
+                            <span className="sr-only @xs:hidden">{link.status}: </span>
+                            <span className="truncate font-mono font-medium">{link.slug}</span>
+                          </span>
                           <span className="block truncate text-xs text-muted">{link.destination}</span>
                         </td>
-                        <td className="px-4 py-4 text-right font-mono font-medium">
+                        <td className="px-3 py-4 @md:px-4 text-right font-mono font-medium">
                           {link.clicks.toLocaleString("en-US")}
                         </td>
-                        <td className="px-4 py-4 text-right font-mono text-muted">{formatChange(link.change)}</td>
-                        <td className="px-4 py-4">
+                        <td className="hidden px-3 py-4 @md:px-4 text-right font-mono text-muted @md:table-cell">{formatChange(link.change)}</td>
+                        <td className="hidden px-3 py-4 @md:px-4 @xs:table-cell">
                           <span
                             className={`inline-flex items-center gap-1.5 rounded-full border-2 border-line px-2.5 py-0.5 text-xs font-semibold ${statusStyles[link.status].pill}`}
                           >

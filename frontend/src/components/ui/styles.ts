@@ -19,7 +19,7 @@ type ButtonSize = "md" | "sm";
  * elements that also run the `.reveal` scroll animation, which animates `transform`.
  */
 const base =
-  "inline-flex items-center justify-center gap-2 rounded-xl border-2 border-line font-display font-semibold whitespace-nowrap shadow-hard-sm transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none";
+  "inline-flex items-center justify-center gap-2 rounded-xl border-2 border-line font-display font-semibold whitespace-nowrap shadow-hard-sm [&>svg]:shrink-0 transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none";
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent text-accent-contrast",

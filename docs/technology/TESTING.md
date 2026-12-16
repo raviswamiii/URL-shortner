@@ -2,6 +2,11 @@
 
 These guidelines apply regardless of the programming language, framework or testing tools.
 
+## Project Testing Stack
+
+- **Backend (ADR-009):** `pytest`, `pytest-asyncio`, and `httpx` (`ASGITransport`) configured in `backend/pyproject.toml`. Tests live in `backend/tests/` (`test_links.py`). Run `.venv\Scripts\python.exe -m pytest -v` inside `backend/`.
+- **Frontend:** Automated test runner not yet chosen (`npm run lint`, `npx tsc --noEmit`, and `npm run build` are the active checks).
+
 ## 1. Testing Strategy
 
 Choose appropriate testing tools based on the actual technology stack.

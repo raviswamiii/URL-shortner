@@ -2,6 +2,14 @@
 
 These guidelines apply to relational and non-relational databases, including PostgreSQL, MySQL, MongoDB, SQLite and others.
 
+## Project Database Stack
+
+Selected in ADR-006 and ADR-009:
+- PostgreSQL 16 (`postgres:16-alpine`) via root `docker-compose.yml` with persistent volume `postgres_data` and `pg_isready` healthcheck.
+- SQLAlchemy 2.0 async engine + `asyncpg` in `backend/app/database.py`.
+- Models in `backend/app/models.py` (`Link` → `links` table).
+- Migrations managed by Alembic (`backend/alembic/`); run `.venv\Scripts\python.exe -m alembic upgrade head` inside `backend/`.
+
 ## 1. Technology Detection
 
 - Identify the actual database and data-access technology.

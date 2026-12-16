@@ -31,6 +31,7 @@ Open http://localhost:3000.
 | Variable | Purpose | Default |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Public URL of the site, used for canonical links, `sitemap.xml`, `robots.txt` and sharing tags. Set it to the real domain in production. | `http://localhost:3000` |
+| `NEXT_PUBLIC_API_URL` | Base URL of the FastAPI backend used by the home page shortener form. | `http://127.0.0.1:8000` |
 
 ## Where things live
 
@@ -40,10 +41,10 @@ Open http://localhost:3000.
 | `src/components/` | UI components, grouped by page (`home/`, `features/`, ...) plus `layout/`, `shared/`, `forms/` and `ui/` |
 | `src/config/` | Site name and URL (`site.ts`), navigation links (`navigation.ts`) |
 | `src/content/` | Copy shared between pages: FAQs, plans |
-| `src/lib/` | Validation helpers and `createPageMetadata` |
+| `src/lib/` | Validation helpers, `createShortLink` API client, and `createPageMetadata` |
 
 Conventions are in [docs/technology/FRONTEND.md](../docs/technology/FRONTEND.md). This Next.js version may differ from older ones: read the bundled docs in `node_modules/next/dist/docs/` before writing Next.js code (see [AGENTS.md](AGENTS.md) in this folder).
 
 ## Current state
 
-Phase 1 (public website) is complete. Forms validate in the browser but send nothing yet; the backend arrives in Phase 2.
+Phase 1 (public website) and Phase 2 (home page URL shortener wired to `backend/`) are complete. Contact, Log in, and Sign up forms validate in the browser only until later phases.

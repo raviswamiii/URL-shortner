@@ -12,4 +12,9 @@ export const siteConfig = {
    * Set NEXT_PUBLIC_SITE_URL in each deployed environment; the fallback only suits local development.
    */
   url: process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
+  /**
+   * Base URL of the FastAPI backend used to create short links.
+   * Set NEXT_PUBLIC_API_URL in each deployed environment; the fallback suits local development.
+   */
+  apiUrl: (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, ""),
 } as const;

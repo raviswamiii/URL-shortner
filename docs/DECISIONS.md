@@ -366,12 +366,52 @@ Option 3:
 
 ---
 
+### ADR-009: Backend tooling, local Docker PostgreSQL, and collision-safe short codes
+
+**Date:** 2026-12-16
+
+**Status:** Accepted. Implements the backend stack approved in ADR-006 for Phase 2.
+
+**Context:**
+
+Phase 2 requires a FastAPI backend storing short links in PostgreSQL, validating URLs, and generating unique short codes. Two pending decisions needed resolution before implementation: backend database/migration/testing tooling and the short-code generation strategy.
+
+**Options Considered:**
+
+1. Synchronous SQLAlchemy + psycopg2 with sequential integer IDs encoded as Base62.
+2. Async SQLAlchemy 2.0 + `asyncpg` + Alembic with random Base62 codes and database unique-constraint retries; PostgreSQL 16 running in Docker for local development; `pytest` + `ruff` for backend verification.
+
+**Decision:**
+
+Option 2:
+- **Database & local setup:** PostgreSQL 16 (`postgres:16-alpine`) via root `docker-compose.yml` with a persistent volume and `pg_isready` healthcheck; FastAPI runs locally on Windows in `backend/.venv` (Python 3.11).
+- **ORM, driver & migrations:** SQLAlchemy 2.0 (async engine/session), `asyncpg`, and Alembic (`0001_create_links`).
+- **Short-code generation:** 7-character Base62 codes (`0-9a-zA-Z`) generated with Python's `secrets.choice` (excluding reserved route names), backed by a unique index on `links.short_code` and `IntegrityError` retry (up to 5 attempts).
+- **Redirect status:** HTTP `302` (`RedirectResponse`) to avoid permanent browser caching before editable destinations and expiry arrive in Phase 4.
+- **Backend quality tools:** `pytest`, `pytest-asyncio`, `httpx`, and `ruff`.
+
+**Reasoning:**
+
+- Random 7-character Base62 provides $62^7$ combinations without exposing sequential link volume or predictable codes, and DB unique-constraint retries stay collision-safe under concurrent writes without extra coordination services.
+- Async SQLAlchemy 2.0 + `asyncpg` fits FastAPI natively, and Alembic keeps PostgreSQL schema changes explicit.
+
+**Trade-offs:**
+
+- Requires a retry loop on rare collisions instead of deterministic ID encoding.
+- Frontend testing tools and production deployment remain undecided.
+
+**Consequences:**
+
+- Backend code lives in `backend/` with `links` (`id`, `short_code`, `original_url`, `created_at`).
+- Future phases extend `links` and add tables via Alembic migrations.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:
 
-- Testing tools (frontend and backend).
-- Short-code generation strategy (Phase 2).
+- Testing tools (frontend).
 - Deployment target and production short domain.
 
 ## Rules

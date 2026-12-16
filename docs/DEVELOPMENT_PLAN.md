@@ -39,13 +39,13 @@
 - [x] Accessible forms and navigation with loading and error states.
 - [ ] Owner review of draft legal text and placeholder plan prices.
 
-### Phase 2: Core URL shortener
-- [ ] FastAPI backend and PostgreSQL setup.
-- [ ] Validate submitted URLs.
-- [ ] Generate unique, collision-safe short codes.
-- [ ] Store links in PostgreSQL.
-- [ ] Redirect from a short code to the original URL; clear message for unknown codes.
-- [ ] Connect the home page form; copy-to-clipboard button.
+### Phase 2: Core URL shortener (completed)
+- [x] FastAPI backend and PostgreSQL setup.
+- [x] Validate submitted URLs.
+- [x] Generate unique, collision-safe short codes.
+- [x] Store links in PostgreSQL.
+- [x] Redirect from a short code to the original URL; clear message for unknown codes.
+- [x] Connect the home page form; copy-to-clipboard button.
 
 ### Phase 3: Authentication
 - [ ] Register, log in, log out (connect the existing `/login` and `/register` pages).
@@ -93,7 +93,7 @@
 |---|---|---|
 | M0: Documentation system | Engineering rules and docs exist and are audited | Done (2026-12-14) |
 | M1: Public website | Phase 1 pages built and verified | Done (2026-12-15), pending owner review of legal text and prices |
-| M2: Shorten and redirect | Phase 2 working end to end | Pending |
+| M2: Shorten and redirect | Phase 2 working end to end | Done (2026-12-16) |
 | M3: Accounts and link management | Phases 3 and 4 | Pending |
 | M4: Tracking and analytics | Phases 5 and 6 | Pending |
 | M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |

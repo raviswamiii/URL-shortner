@@ -2,6 +2,15 @@
 
 These guidelines apply to backend technologies such as Node.js, Express, FastAPI, Django, Flask, Spring Boot, Laravel and others.
 
+## Project Backend Stack
+
+Selected in ADR-006 and ADR-009:
+- FastAPI 0.168.1 (Python 3.11) + Uvicorn in `backend/`.
+- Configuration via `pydantic-settings` in `backend/app/config.py` reading `backend/.env` (never commit real `.env` files).
+- Endpoints live in `backend/app/routes.py` (`GET /health`, `POST /api/v1/links`, `GET /{short_code}`).
+- URL validation and Base62 short-code generation live in `backend/app/shortener.py`.
+- Linting: `ruff check .` inside `backend/`.
+
 ## 1. Technology Detection
 
 - Inspect the backend framework, language and dependencies.

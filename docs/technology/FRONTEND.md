@@ -58,12 +58,12 @@ Page metadata and SEO:
 - **Do not set `openGraph` by hand.** Next.js merges metadata shallowly, so a partial `openGraph` drops the layout's values.
 - **Pages that must not be indexed** (such as auth pages) spread the helper's result and add `robots: { index: false }`.
 - **Sitemap:** new public pages appear in `sitemap.xml` automatically once they are in `footerNav`.
-- **Site URL:** `siteConfig.url` comes from `NEXT_PUBLIC_SITE_URL` (see `frontend/.env.example`).
+- **Site & API URLs:** `siteConfig.url` comes from `NEXT_PUBLIC_SITE_URL` and `siteConfig.apiUrl` comes from `NEXT_PUBLIC_API_URL` (see `frontend/.env.example`).
 
 Forms:
 - **Hook:** build forms with `useValidatedForm(validate, fieldOrder)` from `@/components/forms/useValidatedForm`. `validate` takes `FormData` and returns an errors object; use `readField` to get trimmed values. Do not trim passwords.
 - **Fields:** use `TextField`, `TextAreaField`, `SelectField` and `CheckboxField` from `@/components/forms/fields`. They wire up the label, hint, error, `aria-invalid` and `aria-describedby`.
-- **Feedback:** show the outcome with `FormStatus` (a polite live region). Until the backend exists, a valid submit must say that nothing was sent.
+- **Feedback:** show the outcome with `FormStatus` (a polite live region). Forms without backend endpoints yet (Contact, Log in, Sign up) must say that nothing was sent; `ShortenForm` calls `createShortLink` in `@/lib/links`.
 - **Validation helpers:** reuse `isValidEmail` (`@/lib/email`) and `isShortenableUrl` (`@/lib/url`).
 
 Long documents and data:
@@ -71,7 +71,7 @@ Long documents and data:
 - **Tables:** use `DataTable`, which scrolls sideways on small screens and makes the first cell of each row its header.
 - **Code:** use `InlineCode` for code inside running text and `CodeBlock` for samples. Code blocks are dark in both themes.
 
-State management and API communication conventions are not yet decided. Record them here when they are (Phase 2).
+API requests for link shortening live in `src/lib/links.ts` using `siteConfig.apiUrl`. State management and authenticated API conventions will be recorded here as Phase 3+ are built.
 
 ## 1. Technology Detection
 

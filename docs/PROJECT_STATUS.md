@@ -2,15 +2,28 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 1: Public website and marketing pages (built; awaiting owner review)
+**Current Phase:** Phase 2: Core URL shortener (built; awaiting manual browser check & Phase 3 start)
 
-**Overall Status:** All Phase 1 pages from the owner's project document are built and verified. No URL-shortening functionality exists yet. The FastAPI backend and PostgreSQL database (ADR-006) start in Phase 2.
+**Overall Status:** Phase 1 (public website) and Phase 2 (core URL shortener) are built across `frontend/` and `backend/`. The home page form shortens URLs via FastAPI + PostgreSQL 16 and provides a copy-to-clipboard button. Contact, Log in, and Sign up forms remain UI-only until later phases.
 
 **Last Updated:** 2026-12-16
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 2: Frontend integration (2026-12-16, Step 3):**
+- **Configuration:** Added `siteConfig.apiUrl` (`NEXT_PUBLIC_API_URL`, default `http://127.0.0.1:8000`) in `frontend/src/config/site.ts` and documented it in `frontend/.env.example`.
+- **API client:** Added `createShortLink` in `frontend/src/lib/links.ts` calling `POST ${siteConfig.apiUrl}/api/v1/links` and extracting FastAPI `detail` validation/error messages cleanly.
+- **Home form (`ShortenForm.tsx`):** Connected submit to `createShortLink`, added loading state (`Shortening...`), accessible error state, clickable generated `short_url` card (`BreakableUrl` + `wrap-anywhere`), and copy-to-clipboard button (`CopyIcon` / `CheckIcon` feedback).
+- **Verified (2026-12-16):** `npm run lint`, `npx tsc --noEmit`, and `npm run build` (21 static routes) pass; live HTTP check verified `GET http://localhost:3000/` (`200`), CORS preflight (`OPTIONS /api/v1/links` -> `200`), `POST /api/v1/links` (`201`), and `GET /{short_code}` (`302`).
+
+**Phase 2: Backend core & Docker PostgreSQL (2026-12-16, ADR-009):**
+- **Docker PostgreSQL:** `docker-compose.yml` with `postgres:16-alpine`, persistent `postgres_data` volume, `pg_isready` healthcheck, and root `.env.example`.
+- **FastAPI service (`backend/`):** Python 3.11 virtual environment (`backend/.venv`), `app/config.py`, `app/database.py` (SQLAlchemy 2.0 async engine + `asyncpg`), `app/models.py` (`Link`), `app/schemas.py`, `app/shortener.py`, `app/routes.py`, `main.py` with CORS, and `backend/.env.example`.
+- **Alembic migration:** Async `alembic/env.py` and `0001_create_links_table.py` creating `links` (`id`, unique indexed `short_code`, `original_url`, `created_at`).
+- **Core endpoints:** `GET /health` (`SELECT 1`), `POST /api/v1/links` (validates `http`/`https` URLs, generates 7-char Base62 short codes with `IntegrityError` retry, returns `201`), and `GET /{short_code}` (`302` redirect or `404` JSON error).
+- **Verified (2026-12-16):** `ruff check .` passed, 17 `pytest` unit/API tests passed, `alembic upgrade head` applied `0001_create_links`, and live endpoints (`GET /health`, `POST /api/v1/links`, `GET /{short_code}`, `GET /missing99`, invalid URL `422`) verified against Docker PostgreSQL (`shrto9-postgres` on port `5434`).
 
 **Foundation (2026-12-14):**
 - Engineering constitution and documentation system (AGENTS.md, CLAUDE.md, docs/).
@@ -100,17 +113,19 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Waiting for the project owner's review of Phase 1.
+- Nothing in progress. Phase 2 is implemented; ready for manual browser verification and Phase 3 (Authentication) when the owner directs.
 
 ## 4. Pending Work
 
-1. Owner review: draft legal text, placeholder plan prices, and API details on `/api-docs`.
-2. Phase 2 (core shortener with FastAPI and PostgreSQL) when the owner says to start.
-3. Testing tools not yet chosen; no automated tests exist.
+1. Quick manual browser check of `/` (shorten flow, Copy link button, dark mode, mobile width — Chrome DevTools remote debugging was unavailable during automated check).
+2. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
+3. Phase 3 (Authentication: register, log in, log out, protected dashboard) when the owner says to start.
+4. Frontend testing tools not yet chosen.
 
 ## 5. Known Issues and Bugs
 
-- Forms (shorten, contact, log in, sign up) validate but send nothing: there is no backend.
+- Contact, Log in, and Sign up forms in `frontend/` still validate client-side only and do not call the backend yet (Phase 3+).
+- Locally on this machine, port `5432` was occupied by an unrelated container (`pms-db-1`), so local `.env` and `backend/.env` use `POSTGRES_PORT=5434` (`.env.example` keeps `5432`).
 - The API base URL on `/api-docs` is a placeholder (`https://api.example.com/v1`).
 - Legal pages are drafts and need legal review before launch.
 - Analytics figures and tables on the Home and Features pages are examples, labelled "Example data for illustration."
@@ -118,18 +133,21 @@ Site-wide:
 
 ## 6. Important Technical Context
 
+- Backend: Python 3.11 (`backend/.venv`), FastAPI 0.168.1, Uvicorn 0.57.0, SQLAlchemy 2.1.10 (async), `asyncpg` 0.32.0, Alembic 1.20.1, `pydantic-settings`, `pytest`, `ruff`; PostgreSQL 16 runs in Docker (`docker-compose.yml`).
 - Frontend: Next.js 16.5.1, React 19.3.1, TypeScript 5 (strict), ESLint 10, Tailwind CSS 4.3.5, App Router, `src/` directory, npm.
 - Tailwind runs through the `@tailwindcss/turbopack` loader in `next.config.ts`, not PostCSS. Plain CSS in `globals.css` must be inside `@layer base` or `@layer components`.
 - This Next.js version may differ from older Next.js knowledge. Read `frontend/node_modules/next/dist/docs/` before writing Next.js code. Examples: `error.tsx` receives `retry`, not `reset`, and metadata objects merge shallowly. That is why every page uses `createPageMetadata`.
 - `next.config.ts` enables `cacheComponents`, so `new Date()` cannot run during prerender. See `Footer.tsx`.
 - `frontend/AGENTS.md` is generated by Next.js and re-added by `next dev`. Keep it.
-- Root `.gitignore` ignores `.env`, `node_modules` and `.claude/*.local.json` only. Other `.claude/` files, including agent log files, are tracked by git. `frontend/.gitignore` ignores `.env*` except `.env.example`.
-- Application name: always use `siteConfig.name` from `@/config/site`; never hard-code it.
+- Root `.gitignore` ignores `.env`, `.env.*` (keeping `.env.example` files tracked), `backend/.venv/`, Python cache files, `node_modules`, and `.claude/*.local.json`. Other `.claude/` files remain tracked by git. `frontend/.gitignore` ignores `.env*` except `.env.example`.
+- Frontend public config: `NEXT_PUBLIC_SITE_URL` and `NEXT_PUBLIC_API_URL` in `frontend/src/config/site.ts` (see `frontend/.env.example`).
 
 ## 7. Recent Changes
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Phase 2 Step 3: connected `ShortenForm` to `POST /api/v1/links` via `src/lib/links.ts`, added `NEXT_PUBLIC_API_URL` config and copy-to-clipboard result card | `npm run lint`, `npx tsc --noEmit`, `npm run build` (21 static routes), live `GET :3000`, CORS preflight, `POST /api/v1/links`, and `302` redirect |
+| 2026-12-16 | Phase 2 Step 1 & Step 2: Docker PostgreSQL 16 + FastAPI backend (`backend/`), async SQLAlchemy 2.0 + `asyncpg`, Alembic `links` migration, URL validation, Base62 short codes, `POST /api/v1/links`, `GET /{short_code}` redirect, and tests (ADR-009) | `alembic upgrade head`, `ruff check .`, `pytest -v` (17 passed), and live `GET /health`, `POST /api/v1/links`, `GET /{short_code}` (302), `404`, `422` against PostgreSQL |
 | 2026-12-16 | Migrated AI workflow configuration to Google Antigravity: consolidated reusable rules into `AGENTS.md`, added `.agents/skills/` (`session-start`, `verify-frontend`, `task-handoff`), added ADR-008, retained `CLAUDE.md`/`.claude/` | Secret scan of `.claude/` logs; YAML frontmatter & relative link checks; `git diff` review (no app code touched) |
 | 2026-12-15 | Design refresh on every page (ADR-007): shared style helpers, restyled shared components, grid backdrops, inset panels, scroll reveal | lint, `tsc --noEmit`, build pass; Playwright screenshots and 390px overflow check on all routes, both themes |
 | 2026-12-15 | Phase 1 completed: How it works, FAQ, API docs, 4 legal pages, Log in, Sign up, 404 and error pages; API added to Features, Home and Plans; Paused status and team members removed; SEO metadata, sharing image, sitemap and robots; shared form components; roadmap and ADR-006 | lint, `tsc --noEmit`, build pass; HTTP checks of all routes; Playwright layout, overflow and form checks |
@@ -141,7 +159,21 @@ Site-wide:
 
 ## 8. Latest Verification
 
-2026-12-15, in `frontend/`, after the final changes:
+2026-12-16, in `frontend/` and live local stack (Phase 2 Step 3):
+- `npm run lint`: passed.
+- `npx tsc --noEmit`: passed.
+- `npm run build`: passed, with 21 static routes.
+- Live HTTP check: `GET http://localhost:3000/` (`200`), CORS preflight `OPTIONS http://127.0.0.1:8000/api/v1/links` (`200`, `Access-Control-Allow-Origin: http://localhost:3000`), `POST /api/v1/links` (`201`), `GET /{short_code}` (`302`), test row removed from PostgreSQL.
+- Chrome DevTools visual/clipboard check did not run (`DevToolsActivePort` unavailable); manual browser check recommended.
+
+2026-12-16, in `backend/` (Phase 2 Step 2):
+- `docker-compose ps`: `shrto9-postgres` (`postgres:16-alpine`) `Up (healthy)` on port `5434`.
+- `alembic upgrade head`: applied `0001_create_links`.
+- `ruff check .`: passed (0 errors).
+- `pytest -v`: 17 passed (isolated unit + ASGI API tests).
+- Live HTTP checks against `uvicorn main:app` + PostgreSQL: `GET /health` (`200`), `POST /api/v1/links` (`201`), `GET /{short_code}` (`302`), `GET /missing99` (`404`), invalid URL (`422`). Test row removed afterwards.
+
+2026-12-15, in `frontend/`, after the final frontend changes:
 - `npm run lint`: passed.
 - `npx tsc --noEmit`: passed.
 - `npm run build`: passed, with 21 static routes.
@@ -150,7 +182,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Owner reviews Phase 1 (legal text, prices, API preview). Then start Phase 2: set up the FastAPI backend and PostgreSQL, and make the home page form create real short links.
+Test the home page shortener in your browser (`http://localhost:3000`, shorten + copy + redirect + dark mode + mobile), then start Phase 3 (Authentication: user accounts, login/register API integration, and protected sessions).
 
 ## 10. Instructions for Continuing
 

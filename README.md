@@ -4,15 +4,15 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phase 1 of 11 (public website) is built. Pages: Home, Features, How it works, Plans, API docs (preview), About us, Contact us, FAQ, the four legal policies (drafts), Log in, Sign up, and a 404 page. Light and dark themes are both available. The forms validate input but do not send anything yet: link shortening, accounts and the API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> **Status:** Phase 1 (public website) and Phase 2 (core URL shortener) are built across [`frontend/`](frontend/) and [`backend/`](backend/). Visitors can shorten URLs on the home page, copy the short link, and redirect through FastAPI + PostgreSQL 16. Accounts, link management, analytics, and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
 | Part | Technology |
 |---|---|
 | Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, in [`frontend/`](frontend/) |
-| Backend | FastAPI (Python), planned, not built yet |
-| Database | PostgreSQL, planned, not built yet |
+| Backend | FastAPI (Python 3.11) with SQLAlchemy 2.0 (`asyncpg`) and Alembic, in [`backend/`](backend/) |
+| Database | PostgreSQL 16 (via Docker Compose for local development) |
 | Cache | Redis, only if needed later |
 
 ## Getting Started (frontend)
@@ -34,6 +34,7 @@ Copy `frontend/.env.example` to `frontend/.env.local` and adjust it if needed:
 | Variable | Purpose | Default |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Public URL of the site, used for canonical links, `sitemap.xml`, `robots.txt` and social-sharing tags. Set it to the real domain in production. | `http://localhost:3000` |
+| `NEXT_PUBLIC_API_URL` | Base URL of the FastAPI backend used by the URL shortener form. | `http://127.0.0.1:8000` |
 
 ### Frontend scripts
 
@@ -45,6 +46,24 @@ Run these inside `frontend/`:
 | `npm run build` | Create a production build |
 | `npm start` | Run the production build |
 | `npm run lint` | Run ESLint |
+
+## Getting Started (backend & database)
+
+Prerequisites: Docker Desktop (for PostgreSQL) and Python 3.11.
+
+1. Copy `.env.example` to `.env` at the repository root and `backend/.env.example` to `backend/.env`, updating the database credentials (and `POSTGRES_PORT` if `5432` is already in use).
+2. Start PostgreSQL, install backend dependencies, run migrations, and start FastAPI:
+
+```bash
+docker-compose up -d --wait
+py -3.11 -m venv backend/.venv
+backend/.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
+cd backend
+.venv/Scripts/python.exe -m alembic upgrade head
+.venv/Scripts/python.exe -m uvicorn main:app --reload
+```
+
+Verify with `http://127.0.0.1:8000/health` (or interactive API docs at `http://127.0.0.1:8000/docs`). Run backend checks inside `backend/`: `.venv/Scripts/python.exe -m ruff check .` and `.venv/Scripts/python.exe -m pytest`.
 
 ## Project Documentation
 

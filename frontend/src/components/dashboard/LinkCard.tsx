@@ -73,7 +73,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
         </button>
       </header>
 
-      <dl className="mt-3 grid gap-3 @md:grid-cols-2">
+      <dl className="mt-3 grid grid-cols-1 gap-3 @md:grid-cols-2">
         <InfoTile icon={GlobeIcon} label="Destination">
           <span className="block truncate font-semibold" title={link.url}>
             {destination.host}

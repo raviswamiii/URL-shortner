@@ -31,13 +31,13 @@ export function DashboardTopBar() {
 
   return (
     <header className="sticky top-0 z-30 border-b-2 border-line bg-background/90 backdrop-blur-md">
-      <div className="flex h-[4.25rem] items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href="/" aria-label={`${siteConfig.name} home`} className="shrink-0 rounded-xl lg:hidden">
+      <div className="flex h-[4.25rem] items-center gap-3 px-4 sm:px-6 xl:px-8">
+        <Link href="/" aria-label={`${siteConfig.name} home`} className="shrink-0 rounded-xl xl:hidden">
           <LogoMark />
         </Link>
-        <h1 className="sr-only font-display text-xl font-bold lg:not-sr-only lg:shrink-0">{current.label}</h1>
+        <h1 className="sr-only font-display text-xl font-bold xl:not-sr-only xl:shrink-0">{current.label}</h1>
 
-        <form role="search" onSubmit={handleSubmit} className="relative min-w-0 flex-1 lg:ml-6 lg:max-w-md">
+        <form role="search" onSubmit={handleSubmit} className="relative min-w-0 flex-1 xl:ml-6 xl:max-w-md">
           <label htmlFor="dashboard-search" className="sr-only">
             Search your links
           </label>

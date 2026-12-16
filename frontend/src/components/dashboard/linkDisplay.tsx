@@ -14,13 +14,13 @@ export function splitUrl(value: string): { host: string; rest: string } {
   }
 }
 
-/** A link's tags as small lavender chips, or `empty` when it has none. */
+/** A link's tags as small lavender chips (a long tag is cut with "…", full name on hover), or `empty`. */
 export function TagList({ tags, empty }: { tags: ShortenedLink["tags"]; empty: ReactNode }) {
   if (tags.length === 0) return <>{empty}</>;
   return (
     <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
       {tags.map((tag) => (
-        <li key={tag} className="rounded-full bg-lavender px-2.5 py-0.5 text-xs font-semibold">
+        <li key={tag} title={`#${tag}`} className="max-w-[10rem] truncate rounded-full bg-lavender px-2.5 py-0.5 text-xs font-semibold">
           #{tag}
         </li>
       ))}

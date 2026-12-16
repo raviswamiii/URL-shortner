@@ -190,7 +190,7 @@ export function CreateLinkForm({
         hidden={!showOptions}
         className="@container rounded-2xl border-2 border-line bg-surface p-4 sm:p-5"
       >
-        <div className="grid gap-5 @lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 @lg:grid-cols-2">
           <AliasField
             label="Custom alias (optional)"
             value={alias}

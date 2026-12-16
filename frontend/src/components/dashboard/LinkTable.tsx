@@ -7,8 +7,8 @@ import type { LinkItemProps, LinkListProps } from "./LinkList";
 import { splitUrl, TagList } from "./linkDisplay";
 import { useCopyText } from "./useCopyText";
 
-const headCellClass = "px-5 py-3 font-semibold";
-const cellClass = "px-5 py-4 align-middle";
+const headCellClass = "px-4 py-3 font-semibold";
+const cellClass = "px-4 py-4 align-middle";
 const iconActionClass =
   "inline-flex size-9 shrink-0 items-center justify-center rounded-lg border-2 border-line text-foreground shadow-hard-sm transition-[translate,box-shadow] duration-150 hover:-translate-y-0.5 hover:shadow-hard active:translate-y-0 active:shadow-none";
 
@@ -60,26 +60,26 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
     <tr
       className={`transition-colors hover:bg-lavender-soft/60 ${isNew ? "bg-accent/15 motion-safe:animate-rise" : ""}`}
     >
-      {/* The column keeps room for a typical alias (~16 characters); longer ones wrap. */}
-      <td className={`${cellClass} min-w-48`}>
+      {/* The column keeps room for a short alias (~13 characters); longer ones wrap. */}
+      <td className={`${cellClass} min-w-40`}>
         <a
           href={link.short_url}
           target="_blank"
           rel="noopener noreferrer"
           title={link.short_url}
-          className={`inline-flex max-w-[14rem] items-center rounded-lg border-2 border-line px-2.5 py-1 font-mono text-sm font-medium break-all ${
+          className={`inline-flex max-w-[12rem] items-center rounded-lg border-2 border-line px-2.5 py-1 font-mono text-sm font-medium break-all ${
             isExpired ? "bg-pink/45 line-through dark:bg-pink/20" : "bg-accent/55 dark:bg-accent/25"
           }`}
         >
           {link.short_code}
         </a>
       </td>
-      <td className={cellClass}>
-        <span className="block max-w-[18rem] truncate font-semibold" title={link.url}>
+      <td className={`${cellClass} w-full max-w-0`}>
+        <span className="block truncate font-semibold" title={link.url}>
           {destination.host}
         </span>
         {destination.rest ? (
-          <span className="block max-w-[18rem] truncate font-mono text-xs text-muted" title={link.url}>
+          <span className="block truncate font-mono text-xs text-muted" title={link.url}>
             {destination.rest}
           </span>
         ) : null}
@@ -95,7 +95,7 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
         {link.updated_at ? <span className="block text-xs">Edited {formatDate(link.updated_at)}</span> : null}
       </td>
       <td className={cellClass}>
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-1.5">
           <button
             type="button"
             onClick={() => void copy(link.short_url)}

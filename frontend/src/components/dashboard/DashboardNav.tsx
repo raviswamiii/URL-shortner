@@ -94,7 +94,7 @@ function DashboardAccount({ className = "" }: { className?: string }) {
 /** Desktop sidebar: logo, page menu, and the signed-in account with log out at the bottom. */
 export function DashboardSidebar() {
   return (
-    <aside className="hidden border-r-2 border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:px-5 lg:py-6">
+    <aside className="hidden border-r-2 border-line bg-surface xl:sticky xl:top-0 xl:flex xl:h-dvh xl:flex-col xl:px-5 xl:py-6">
       <Logo />
       <p className="mt-2 text-xs text-muted">Your link workspace</p>
 
@@ -128,7 +128,7 @@ export function DashboardMobileMenu() {
   }, [open]);
 
   return (
-    <div className="lg:hidden">
+    <div className="xl:hidden">
       <button
         type="button"
         aria-label={open ? "Close menu" : "Open menu"}

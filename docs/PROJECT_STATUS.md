@@ -16,6 +16,21 @@
 
 Record only functionality that has actually been implemented and verified.
 
+**Dashboard redesign (2026-12-16):**
+- **Why:** the owner asked for an app-style dashboard like their reference image, in the site's theme, showing only what is built so far. A first, single-page redesign was rejected and replaced.
+- **What changed:**
+  - `/dashboard` is its own app screen: a sticky sidebar (Shorten, Overview, Links, Settings; a "How it works" card; Back to website) and a sticky top bar (link search, theme switch, user, log out). The site navbar and footer are hidden there (`SiteChrome`).
+  - Shorten: a lavender hero with a "Short links. Long reach." sticker and the command bar (alias, tags and expiration behind "Customize").
+  - Overview: four cards (Total, Active, Expiring soon, Expired) with their share of all links; pressing one filters the table.
+  - Links: a table card (short link, destination, tags, status, created, copy/edit/delete) with tag and sort menus; rows stack on narrow screens.
+  - Settings: default expiration and the account card.
+  - No analytics panels (clicks, CTR, referrers): click tracking is Phase 5.
+- **Backend:** new `GET /api/v1/links/summary` and an `expiring` value for the list's `status` filter (active, ending within 7 days). Both use the same condition in `app/link_queries.py`.
+- **Verified:**
+  - Checks: `ruff check`, `ruff format --check`, `pytest` (60 passed, including the summary and `expiring` filter test); `npx tsc --noEmit`, `npm run lint` and `npm run build` (22 routes) pass.
+  - Playwright with a test user: creating plain and customized links; card counts; top-bar search, Enter and Clear filters; the Expiring soon card; sidebar and chip navigation (sections land below the sticky bars); edit dialog; delete (counts update); the home page still has its navbar and footer.
+  - Screenshots at 1440px (light and dark), 1280px, 1024px and 390px; no sideways scrolling at 390, 1024 or 1280px. Only console errors: the expected `401` from `/auth/me` before signing up. The test user and its links were deleted.
+
 **Custom dropdowns (2026-12-16):**
 - **What changed:** every native dropdown on the site was replaced with a styled one that matches the design:
   - `SelectField`, used for the contact topic, the dashboard filters, link expiration and the default expiration;
@@ -206,7 +221,7 @@ Site-wide:
 ## 3. Work In Progress
 
 - Nothing in progress. Phases 1–4 are implemented; ready for Phase 5 (Click tracking) when the owner directs.
-- The Phase 1–3 audit fixes and Phase 4 are not committed to git yet.
+- The Phase 1–3 audit fixes, Phase 4, the custom dropdowns and the dashboard redesign are not committed to git yet.
 
 ## 4. Pending Work
 
@@ -253,6 +268,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Dashboard redesign as an app screen: sidebar, top bar with search, shorten hero, overview cards as status filter, links table, settings; site navbar/footer hidden on `/dashboard`; `GET /api/v1/links/summary` and `status=expiring` | `ruff`, `pytest` (60 passed); `tsc`, `lint`, `build`; Playwright at 1440/1280/1024/390px, light and dark |
 | 2026-12-16 | Phase 4 link management (ADR-012): aliases with availability check, rename, tags, server-side search/filter/sort/paging, edit, soft delete, account default and per-link expiry, `410` pages, PostgreSQL integration tests | migration up/down/up on `shrto9_test`; `ruff check`, `ruff format --check`, `pytest` (59 passed); `npm run lint`, `npx tsc --noEmit`, `npm run build`; Playwright E2E of every Phase 4 flow, 390px both themes |
 | 2026-12-16 | Phase 1–3 audit fixes (ADR-011): dashboard `require_auth`, login/sign-up rate limits, constant-time login, `404` for foreign links, HTML 404 page for unknown short links, API and Next.js security headers, API docs toggle, self-link variants, localhost-only PostgreSQL | `ruff check`, `ruff format --check`, `pytest` (34 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build`; live headers; Playwright expired-session flow; 404 page in browser |
 | 2026-12-16 | Phase 3: HttpOnly JWT cookie auth + CSRF protection, Argon2 passwords, `users` table + `links.user_id` migration, anonymous rate limiting, `/login` & `/register` API wiring, navbar auth actions, and protected `/dashboard` (ADR-010) | `alembic upgrade head`, `ruff check .`, `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 routes), live cookie/CSRF/ownership round-trip against PostgreSQL |

@@ -38,6 +38,12 @@ export function buttonClass(variant: ButtonVariant = "primary", size: ButtonSize
   return `${base} ${variants[variant]} ${sizes[size]}`;
 }
 
+/**
+ * Square icon-only button with the same lift-and-press feel as `buttonClass`. Give it an
+ * `aria-label` and a `title` (the visible hint for mouse users).
+ */
+export const iconButtonClass = `${base} size-10 shrink-0 bg-surface text-foreground`;
+
 /** Bold outlined card. Add `shadow-hard` or `shadow-hard-lg` where it is used, depending on its size. */
 export const cardClass = "rounded-3xl border-2 border-line bg-surface";
 

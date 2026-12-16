@@ -1,6 +1,4 @@
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { highlightClass } from "@/components/ui/styles";
 import { siteConfig } from "@/config/site";
 import { createPageMetadata } from "@/lib/metadata";
 
@@ -13,20 +11,7 @@ export const metadata = {
   robots: { index: false },
 };
 
+/** The dashboard brings its own sidebar and top bar; the site navbar and footer are hidden here. */
 export default function DashboardPage() {
-  return (
-    <>
-      <PageHeader
-        eyebrow="Dashboard"
-        title={
-          <>
-            Your{" "}
-            <span className={highlightClass}>short links</span>
-          </>
-        }
-        description="Create links with your own aliases, tags and expiration dates, then search, edit or delete them any time."
-      />
-      <DashboardClient />
-    </>
-  );
+  return <DashboardClient />;
 }

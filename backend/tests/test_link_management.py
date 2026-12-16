@@ -294,3 +294,34 @@ async def test_expired_link_answers_410_until_its_owner_extends_it(
     revived = await ana.patch(f"/api/v1/links/{link['id']}", json={"expires_at": None})
     assert revived.json()["status"] == "active"
     assert (await ana.get("/soon-gone", follow_redirects=False)).status_code == 302
+
+
+async def test_summary_counts_active_expired_and_expiring_soon(
+    api_client: ClientFactory, pg_session: AsyncSession
+) -> None:
+    sam = await _signed_in(api_client, "sam")
+    empty = await sam.get("/api/v1/links/summary")
+    assert empty.status_code == 200
+    assert empty.json() == {"total": 0, "active": 0, "expired": 0, "expiring_soon": 0}
+
+    await _create(sam, "https://example.com/forever")
+    await _create(sam, "https://example.com/soon", expires_at=_in_days(3))
+    await _create(sam, "https://example.com/later", expires_at=_in_days(30))
+    expired = await _create(sam, "https://example.com/old", expires_at=_in_days(1))
+    await _expire_now(pg_session, expired["id"])
+    deleted = await _create(sam, "https://example.com/gone")
+    assert (await sam.delete(f"/api/v1/links/{deleted['id']}")).status_code == 204
+
+    # Another user's links never count.
+    olga = await _signed_in(api_client, "olga")
+    await _create(olga, "https://example.com/not-sams")
+
+    summary = await sam.get("/api/v1/links/summary")
+    assert summary.json() == {"total": 4, "active": 3, "expired": 1, "expiring_soon": 1}
+
+    # The "expiring" list filter shows exactly the links the summary counts as expiring soon.
+    expiring = await sam.get("/api/v1/links", params={"status": "expiring"})
+    assert [item["url"] for item in expiring.json()["items"]] == ["https://example.com/soon"]
+
+    anonymous = await (await api_client()).get("/api/v1/links/summary")
+    assert anonymous.status_code == 401

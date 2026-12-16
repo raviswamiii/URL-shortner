@@ -3,6 +3,7 @@ import { DM_Mono, DM_Sans, Outfit } from "next/font/google";
 import { AuthProvider } from "@/components/auth/AuthProvider";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { SiteChrome } from "@/components/layout/SiteChrome";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { DEFAULT_THEME, themeInitScript } from "@/components/theme/theme";
 import { siteConfig } from "@/config/site";
@@ -65,12 +66,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <AuthProvider>
-          <Navbar />
+          {/* The dashboard has its own sidebar and top bar, so it skips the site navbar and footer. */}
+          <SiteChrome>
+            <Navbar />
+          </SiteChrome>
           {/* Flex column so a short page (log in, sign up) can grow to fill the space above the footer. */}
           <main id="main" className="flex flex-1 flex-col">
             {children}
           </main>
-          <Footer />
+          <SiteChrome>
+            <Footer />
+          </SiteChrome>
         </AuthProvider>
         <SmoothScroll />
       </body>

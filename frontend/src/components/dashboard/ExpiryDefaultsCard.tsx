@@ -71,12 +71,12 @@ export function ExpiryDefaultsCard({ onSessionExpired }: { onSessionExpired: () 
   }
 
   return (
-    <div className={`${cardClass} p-5 shadow-hard sm:p-8`}>
+    <div className={`${cardClass} p-5 shadow-hard sm:p-6`}>
       <div className="mb-4 flex items-center gap-3">
         <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl border-2 border-line bg-lavender">
           <ClockIcon width={18} height={18} />
         </span>
-        <h2 className="font-display text-xl font-bold">Default expiration</h2>
+        <h3 className="font-display text-xl font-bold">Default expiration</h3>
       </div>
       <p className="mb-5 text-sm leading-relaxed text-muted">
         Applies to new links unless you pick an expiration for the link itself. Existing links keep theirs.

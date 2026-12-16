@@ -1,16 +1,27 @@
 """SQL building blocks for listing, searching and filtering a user's links."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import ColumnElement, Select, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 
 from app.models import Link
 
 LinkSort = Literal["newest", "oldest", "alias", "expiring"]
-LinkStatusFilter = Literal["all", "active", "expired"]
+LinkStatusFilter = Literal["all", "active", "expiring", "expired"]
+
+# Active links that stop working within this many days count as "expiring soon".
+EXPIRING_SOON_DAYS = 7
 
 LIKE_ESCAPE = "\\"
+
+
+def _is_expiring_soon(now: datetime) -> ColumnElement[bool]:
+    """Active, but stops working within EXPIRING_SOON_DAYS. Shared by the filter and summary."""
+    return and_(
+        Link.expires_at > now,
+        Link.expires_at <= now + timedelta(days=EXPIRING_SOON_DAYS),
+    )
 
 
 def _escape_like(value: str) -> str:
@@ -53,6 +64,8 @@ def link_list_filters(
 
     if status == "active":
         conditions.append(or_(Link.expires_at.is_(None), Link.expires_at > now))
+    elif status == "expiring":
+        conditions.append(_is_expiring_soon(now))
     elif status == "expired":
         conditions.append(Link.expires_at <= now)
 
@@ -68,6 +81,19 @@ def link_list_order(sort: LinkSort) -> list[ColumnElement]:
     if sort == "expiring":
         return [Link.expires_at.asc().nulls_last(), Link.id.asc()]
     return [Link.created_at.desc(), Link.id.desc()]
+
+
+def link_summary_query(user_id: int, now: datetime) -> Select[tuple[int, int, int]]:
+    """Total, expired and expiring-soon counts of one user's non-deleted links, in one pass."""
+    return (
+        select(
+            func.count(),
+            func.count().filter(Link.expires_at <= now),
+            func.count().filter(_is_expiring_soon(now)),
+        )
+        .select_from(Link)
+        .where(Link.user_id == user_id, Link.deleted_at.is_(None))
+    )
 
 
 def user_tags_query(user_id: int) -> Select[tuple[str]]:

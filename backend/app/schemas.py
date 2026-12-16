@@ -210,6 +210,16 @@ class LinkListResponse(BaseModel):
     page_size: int
 
 
+class LinkSummaryResponse(BaseModel):
+    """Counts of the signed-in user's non-deleted links, for the dashboard overview."""
+
+    total: int
+    active: int
+    expired: int
+    expiring_soon: int
+    """Active links that stop working within the next 7 days."""
+
+
 class AliasAvailabilityResponse(BaseModel):
     """Whether a custom alias can be used, with the reason when it can't."""
 

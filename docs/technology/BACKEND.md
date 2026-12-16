@@ -7,7 +7,7 @@ These guidelines apply to backend technologies such as Node.js, Express, FastAPI
 Selected in ADR-006 and ADR-009:
 - FastAPI 0.168.1 (Python 3.11) + Uvicorn in `backend/`.
 - Configuration via `pydantic-settings` in `backend/app/config.py` reading `backend/.env` (never commit real `.env` files).
-- Endpoints live in `backend/app/routes.py` (`GET /health`, `/api/v1/auth/*`, `/api/v1/links*`, `/api/v1/tags`, `/api/v1/account/preferences`, `GET /{short_code}`).
+- Endpoints live in `backend/app/routes.py` (`GET /health`, `/api/v1/auth/*`, `/api/v1/links*` (including `/api/v1/links/summary`), `/api/v1/tags`, `/api/v1/account/preferences`, `GET /{short_code}`).
 - Write endpoints for signed-in users (`PATCH`, `DELETE`, preferences) depend on `get_current_user_for_write`, which adds the CSRF check for cookie sessions.
 - Link list filters and sorting live in `backend/app/link_queries.py`; the HTML pages for unknown, expired and deleted short links live in `backend/app/pages.py` (ADR-012).
 - Alias rules, reserved words, tag normalization and link status live in `backend/app/shortener.py`. The frontend shows the backend's messages instead of repeating these rules.

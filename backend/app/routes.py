@@ -15,6 +15,7 @@ from app.link_queries import (
     LinkStatusFilter,
     link_list_filters,
     link_list_order,
+    link_summary_query,
     user_tags_query,
 )
 from app.models import Link, User
@@ -27,6 +28,7 @@ from app.schemas import (
     LinkCreateRequest,
     LinkListResponse,
     LinkResponse,
+    LinkSummaryResponse,
     LinkUpdateRequest,
     LoginRequest,
     PreferencesUpdateRequest,
@@ -387,8 +389,9 @@ async def list_my_links(
 ) -> LinkListResponse:
     """List one page of the user's links (deleted links excluded).
 
-    `q` searches the alias and destination; `tag` filters by one tag; `status` is all, active or
-    expired; `sort` is newest, oldest, alias or expiring (soonest first).
+    `q` searches the alias and destination; `tag` filters by one tag; `status` is all, active,
+    expiring (active, ending within 7 days) or expired; `sort` is newest, oldest, alias or
+    expiring (soonest first).
     """
     now = datetime.now(UTC)
     conditions = link_list_filters(current_user.id, now, search=q, tag=tag, status=status_filter)
@@ -441,6 +444,25 @@ async def check_alias_availability(
             reason="That alias is already taken. Choose another one.",
         )
     return AliasAvailabilityResponse(alias=clean_alias, available=True)
+
+
+@router.get("/api/v1/links/summary", response_model=LinkSummaryResponse)
+async def summarize_my_links(current_user: CurrentUser, db: DbSession) -> LinkSummaryResponse:
+    """Counts for the dashboard overview: all, active, expired and expiring within 7 days."""
+    try:
+        row = (await db.execute(link_summary_query(current_user.id, datetime.now(UTC)))).one()
+    except (SQLAlchemyError, OSError) as exc:
+        raise _database_unavailable(
+            exc, "summarizing links", "Unable to load your link overview right now."
+        ) from exc
+
+    total, expired, expiring_soon = row
+    return LinkSummaryResponse(
+        total=total,
+        active=total - expired,
+        expired=expired,
+        expiring_soon=expiring_soon,
+    )
 
 
 @router.get("/api/v1/tags", response_model=list[str])

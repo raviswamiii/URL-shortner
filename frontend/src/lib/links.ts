@@ -2,7 +2,7 @@ import { apiRequest } from "./api";
 
 export type LinkStatus = "active" | "expired" | "deleted";
 export type LinkSort = "newest" | "oldest" | "alias" | "expiring";
-export type LinkStatusFilter = "all" | "active" | "expired";
+export type LinkStatusFilter = "all" | "active" | "expiring" | "expired";
 
 export interface ShortenedLink {
   id: number;
@@ -80,6 +80,21 @@ export async function listMyLinks(query: LinkListQuery): Promise<LinkPage> {
 
   return apiRequest<LinkPage>(`/api/v1/links?${params.toString()}`, {
     fallbackError: "Couldn't load your saved links right now.",
+  });
+}
+
+export interface LinkSummary {
+  total: number;
+  active: number;
+  expired: number;
+  /** Active links that stop working within the next 7 days. */
+  expiring_soon: number;
+}
+
+/** Counts for the dashboard overview tiles. */
+export async function getLinkSummary(): Promise<LinkSummary> {
+  return apiRequest<LinkSummary>("/api/v1/links/summary", {
+    fallbackError: "Couldn't load your link overview right now.",
   });
 }
 

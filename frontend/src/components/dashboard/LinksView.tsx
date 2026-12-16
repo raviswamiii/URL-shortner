@@ -10,7 +10,7 @@ import { listMyLinks, type LinkPage, type LinkStatusFilter } from "@/lib/links";
 import { useDashboard } from "./DashboardContext";
 import { LinkFilters, type LinkFilterValues } from "./LinkFilters";
 import { EmptyLinks, LinkListSkeleton } from "./LinkListStates";
-import { LinkTable } from "./LinkTable";
+import { LinkList } from "./LinkList";
 import { Pagination } from "./Pagination";
 
 const PAGE_SIZE = 20;
@@ -140,7 +140,7 @@ export function LinksView() {
       ) : data.items.length === 0 ? (
         <EmptyLinks filtered={isFiltered} onClearFilters={clearFilters} onStart={() => router.push("/dashboard")} />
       ) : (
-        <LinkTable links={data.items} newLinkId={newLinkId} busy={isLoading} onEdit={editLink} onDelete={deleteLink} />
+        <LinkList links={data.items} newLinkId={newLinkId} busy={isLoading} onEdit={editLink} onDelete={deleteLink} />
       )}
 
       {data && data.total > PAGE_SIZE ? (

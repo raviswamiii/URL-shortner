@@ -81,8 +81,8 @@
 │   │   │                   date-field.tsx (DateField: custom calendar date picker)
 │   │   ├── auth/           AuthProvider, AuthShell, LoginForm, RegisterForm
 │   │   ├── dashboard/      DashboardContext (shared dashboard state, auth guard, edit/delete dialogs), DashboardNav
-│   │   │                   (sidebar, page chips), DashboardTopBar, one view per page (ShortenView, OverviewView,
-│   │   │                   LinksView, SettingsView), CreateLinkForm, DashboardStats, LinkFilters, LinkTable,
+│   │   │                   (sidebar, phone menu), DashboardTopBar, one view per page (ShortenView, OverviewView,
+│   │   │                   LinksView, SettingsView), CreateLinkForm, DashboardStats, LinkFilters, LinkList (LinkCard + LinkTable),
 │   │   │                   LinkListStates, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard,
 │   │   │                   useCopyText, and the shared fields AliasField, TagInput, ExpiryField
 │   │   ├── legal/          LegalPage: shared layout for the four policies
@@ -144,11 +144,11 @@
 
 **Dashboard (Phase 4, ADR-012):**
 - Pages: `app/dashboard/layout.tsx` wraps four routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
-- Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1024px (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch; account initial and Log out below 1024px, where the menu becomes a row of chips).
+- Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1024px (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). Below 1024px a menu button in the top bar drops a panel with the pages and the account with Log out (`DashboardMobileMenu`, the same pattern as the site's `MobileMenu`).
 - `DashboardProvider` (`DashboardContext.tsx`) redirects signed-out visitors, loads the tag list (`GET /api/v1/tags`) and the counts (`GET /api/v1/links/summary`), and holds what several pages share: the links filters, the top bar search (applied to `filters.q` 300 ms after typing stops; Enter opens the Links page), the id of a just-created link, and the edit and delete dialogs. `reloadKey` changes after any create, edit or delete, and every page that lists links reloads on it.
 - Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard`.
 - Only features that exist are shown: there are no click or analytics panels until click tracking is built (Phase 5).
-- `LinkTable` is a real `<table>` when its card is at least 56rem wide (a container query) and stacks each row into a block below that, so it never scrolls sideways. A newly created link is highlighted.
+- `LinkList` shows the links as a `LinkTable` (a real `<table>`) when its card is at least 56rem wide and as one `LinkCard` per link below that (a container query hides the other), so it never scrolls sideways. A card has a lavender header with the short URL and Copy link, labelled icon tiles (Destination, Status, Tags, Created; two columns from 28rem) and Open / Edit / Delete. A newly created link is highlighted.
 - Loading is derived: tables show skeleton rows (`LinkListStates`) until the first response, then earlier results stay on screen, dimmed, while the next request loads. An empty table links to the Shorten page or, when filtered, offers "Clear filters".
 - `CreateLinkForm` is a command bar: the URL field and "Shorten" button, with alias, tags and expiration behind a "Customize" toggle and a one-line summary of the current choices. It opens the options by itself when the alias is taken or the custom date is invalid. It sends `?require_auth=true` plus the optional alias, tags and expiration. The "Account default" choice leaves `expires_at` out so the backend applies `default_expiry_days`.
 - `AliasField` asks `GET /api/v1/links/availability` 400 ms after typing stops and shows the backend's reason.

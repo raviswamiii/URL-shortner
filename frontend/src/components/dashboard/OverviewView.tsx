@@ -11,7 +11,7 @@ import { listMyLinks, type LinkStatusFilter, type ShortenedLink } from "@/lib/li
 import { DEFAULT_FILTERS, useDashboard } from "./DashboardContext";
 import { DashboardStats } from "./DashboardStats";
 import { EmptyLinks, LinkListSkeleton } from "./LinkListStates";
-import { LinkTable } from "./LinkTable";
+import { LinkList } from "./LinkList";
 
 const RECENT_COUNT = 5;
 
@@ -107,7 +107,7 @@ export function OverviewView() {
         ) : links.length === 0 ? (
           <EmptyLinks filtered={false} onClearFilters={clearFilters} onStart={() => router.push("/dashboard")} />
         ) : (
-          <LinkTable links={links} newLinkId={newLinkId} busy={isLoading} onEdit={editLink} onDelete={deleteLink} />
+          <LinkList links={links} newLinkId={newLinkId} busy={isLoading} onEdit={editLink} onDelete={deleteLink} />
         )}
       </section>
     </div>

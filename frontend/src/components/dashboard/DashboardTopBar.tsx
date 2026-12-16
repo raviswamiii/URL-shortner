@@ -4,25 +4,23 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { FormEvent } from "react";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
-import { LogOutIcon, SearchIcon } from "@/components/ui/icons";
+import { SearchIcon } from "@/components/ui/icons";
 import { LogoMark } from "@/components/ui/Logo";
-import { iconButtonClass } from "@/components/ui/styles";
 import { siteConfig } from "@/config/site";
 import { useDashboard } from "./DashboardContext";
-import { DashboardPageTabs, useCurrentDashboardPage } from "./DashboardNav";
+import { DashboardMobileMenu, useCurrentDashboardPage } from "./DashboardNav";
 
 const LINKS_PAGE = "/dashboard/links";
 
 /**
  * Sticky top bar: the page title, link search and the theme switch. On phones and tablets, where
- * the sidebar is hidden, it also carries the account initial, log out and the page chips.
+ * the sidebar is hidden, it also has the menu button that opens the pages and the account.
  */
 export function DashboardTopBar() {
   const router = useRouter();
   const pathname = usePathname();
   const current = useCurrentDashboardPage();
-  const { user, search, setSearch, updateFilters, logout } = useDashboard();
-  const initial = user.name.trim().charAt(0).toUpperCase() || "?";
+  const { search, setSearch, updateFilters } = useDashboard();
 
   // Enter applies the search at once and opens the links page, where the results are.
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -53,7 +51,7 @@ export function DashboardTopBar() {
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search links by alias or URL"
+            placeholder="Search links"
             maxLength={200}
             className="h-11 w-full rounded-xl border-2 border-line bg-surface pr-3 pl-10 text-sm text-foreground placeholder:text-muted transition-shadow focus:shadow-hard-sm"
           />
@@ -61,25 +59,9 @@ export function DashboardTopBar() {
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <ThemeToggle />
-          <span
-            aria-hidden="true"
-            title={user.email}
-            className="hidden size-10 place-items-center rounded-xl border-2 border-line bg-accent font-display font-bold text-accent-contrast sm:grid lg:hidden"
-          >
-            {initial}
-          </span>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            aria-label="Log out"
-            title="Log out"
-            className={`${iconButtonClass} lg:hidden`}
-          >
-            <LogOutIcon width={18} height={18} />
-          </button>
+          <DashboardMobileMenu />
         </div>
       </div>
-      <DashboardPageTabs />
     </header>
   );
 }

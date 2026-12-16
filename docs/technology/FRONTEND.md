@@ -63,7 +63,7 @@ Page metadata and SEO:
 Forms:
 - **Hook:** build forms with `useValidatedForm(validate, fieldOrder)` from `@/components/forms/useValidatedForm`. `validate` takes `FormData` and returns an errors object; use `readField` to get trimmed values. Do not trim passwords.
 - **Fields:** use `TextField`, `TextAreaField`, `SelectField` and `CheckboxField` from `@/components/forms/fields`. They wire up the label, hint, error, `aria-invalid` and `aria-describedby`.
-- **Feedback:** show the outcome with `FormStatus` (a polite live region). Forms without backend endpoints yet (Contact, Log in, Sign up) must say that nothing was sent; `ShortenForm` calls `createShortLink` in `@/lib/links`.
+- **Feedback:** show the outcome with `FormStatus` (a polite live region, `tone="success"` or `"error"`). Forms without backend endpoints yet (Contact) must say that nothing was sent; `ShortenForm`, `LoginForm`, and `RegisterForm` call the backend API.
 - **Validation helpers:** reuse `isValidEmail` (`@/lib/email`) and `isShortenableUrl` (`@/lib/url`).
 
 Long documents and data:
@@ -71,7 +71,7 @@ Long documents and data:
 - **Tables:** use `DataTable`, which scrolls sideways on small screens and makes the first cell of each row its header.
 - **Code:** use `InlineCode` for code inside running text and `CodeBlock` for samples. Code blocks are dark in both themes.
 
-API requests for link shortening live in `src/lib/links.ts` using `siteConfig.apiUrl`. State management and authenticated API conventions will be recorded here as Phase 3+ are built.
+API requests live in `src/lib/api.ts` (credentialed requests with in-memory CSRF token, no `localStorage` tokens), `src/lib/auth.ts`, and `src/lib/links.ts` using `siteConfig.apiUrl`. Auth UI state lives in `AuthProvider` (`src/components/auth/AuthProvider.tsx`).
 
 ## 1. Technology Detection
 

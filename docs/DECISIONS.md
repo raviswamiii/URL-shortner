@@ -407,6 +407,49 @@ Option 2:
 
 ---
 
+### ADR-010: Browser authentication with HttpOnly cookies, CSRF protection, and anonymous rate limiting
+
+**Date:** 2026-12-16
+
+**Status:** Accepted. Implements Phase 3 authentication and link ownership.
+
+**Context:**
+
+Phase 3 adds user accounts, login/logout, a protected dashboard, and link ownership while keeping the public homepage shortener (`ShortenForm`) usable without signing in. Browser auth must avoid storing tokens in `localStorage` and protect cookie-based state-changing requests against CSRF.
+
+**Options Considered:**
+
+1. JWT stored in `localStorage` with `Authorization: Bearer` headers.
+2. Signed JWT (`HS256` via `PyJWT`) stored in an `HttpOnly` `SameSite=Lax` cookie (`shrto9_access`), paired with `Origin` + double-submit `shrto9_csrf` validation on cookie-authenticated mutations, Argon2 password hashing (`pwdlib[argon2]`), and an in-memory sliding-window rate limiter for anonymous link creation.
+
+**Decision:**
+
+Option 2:
+- **Passwords:** Hashed with Argon2 via `pwdlib[argon2]`.
+- **Sessions:** `PyJWT` (`HS256`, secret from `JWT_SECRET_KEY`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (`Secure` controlled by `COOKIE_SECURE`). `Authorization: Bearer` extraction is kept as a secondary path in `_extract_token` for future Phase 9 API work.
+- **CSRF protection:** Non-HttpOnly `shrto9_csrf` cookie + `X-CSRF-Token` header verification + `Origin` check against `CORS_ORIGINS` on cookie-authenticated state-changing requests (`/api/v1/auth/logout` and authenticated `POST /api/v1/links`).
+- **Link ownership:** `links.user_id` is nullable (`NULL` for anonymous homepage links, `current_user.id` when signed in). Private endpoints (`GET /api/v1/links`, `GET /api/v1/links/{id}`) enforce owner-only access (`401`/`403`).
+- **Anonymous rate limiting:** In-memory per-IP sliding window (`ANON_RATE_LIMIT_PER_MINUTE`, default `10`) on anonymous `POST /api/v1/links`, returning `429` with `Retry-After`.
+- **Local host alignment:** Local dev uses `http://localhost:3000` and `http://localhost:8000` so `SameSite=Lax` cookies operate same-site.
+
+**Reasoning:**
+
+- HttpOnly cookies keep session credentials inaccessible to JavaScript/XSS.
+- Double-submit CSRF + `Origin` checks protect cookie-authenticated mutations without extra server session storage or Redis (deferred to Phase 10 per ADR-006).
+- Keeping `links.user_id` nullable preserves the public homepage demo while rate-limiting unauthenticated abuse.
+
+**Trade-offs:**
+
+- In-memory rate limiting is single-process; multi-worker production deployments will migrate rate limiting to Redis in Phase 10.
+- Local development must access frontend and API via matching `localhost` hostnames for `SameSite=Lax` cookies.
+
+**Consequences:**
+
+- `users` table and `links.user_id` added via Alembic (`0002_users_and_owner`).
+- Frontend `AuthProvider`, `/login`, `/register`, `/dashboard`, and `ShortenForm` use credentialed requests with in-memory CSRF tokens.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

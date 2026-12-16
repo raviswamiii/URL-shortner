@@ -1,9 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { CheckboxField, FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { readField, useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
 import { buttonClass } from "@/components/ui/styles";
+import { dashboardHref } from "@/config/navigation";
+import { registerAccount } from "@/lib/auth";
 import { isValidEmail } from "@/lib/email";
 
 type Field = "name" | "email" | "password" | "terms";
@@ -28,15 +33,62 @@ function validate(formData: FormData): FieldErrors<Field> {
   return errors;
 }
 
-/**
- * Sign up form. Accounts arrive with the backend (Phase 3), so a valid form only
- * explains that creating accounts isn't available yet. Nothing is saved.
- */
+/** Sign up form backed by FastAPI account registration and HttpOnly cookie sessions. */
 export function RegisterForm() {
-  const { errors, isValidSubmit, handleSubmit, handleChange } = useValidatedForm(validate, fieldOrder);
+  const router = useRouter();
+  const { user, isLoading, setUser } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && user) {
+      router.replace(dashboardHref);
+    }
+  }, [isLoading, user, router]);
+
+  const { errors, handleSubmit, handleChange } = useValidatedForm(
+    validate,
+    fieldOrder,
+    async (formData) => {
+      if (submitting) return;
+      setSubmitting(true);
+      setServerError(null);
+
+      try {
+        const createdUser = await registerAccount({
+          name: readField(formData, "name"),
+          email: readField(formData, "email"),
+          password: String(formData.get("password") ?? ""),
+          termsAccepted: Boolean(formData.get("terms")),
+        });
+        setUser(createdUser);
+        router.push(dashboardHref);
+      } catch (error) {
+        setServerError(
+          error instanceof Error
+            ? error.message
+            : "Couldn't create your account right now. Please try again.",
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+  );
+
+  function onFormChange(event: FormEvent<HTMLFormElement>) {
+    handleChange(event);
+    if (serverError) setServerError(null);
+  }
 
   return (
-    <form noValidate onSubmit={handleSubmit} onChange={handleChange} aria-label="Sign up" className={formCardClass}>
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      onChange={onFormChange}
+      aria-label="Sign up"
+      aria-busy={submitting}
+      className={formCardClass}
+    >
       <div className="space-y-5">
         <TextField label="Name" name="name" type="text" autoComplete="name" error={errors.name} />
         <TextField
@@ -74,11 +126,15 @@ export function RegisterForm() {
         />
       </div>
 
-      <button type="submit" className={`${buttonClass("primary")} mt-6 w-full`}>
-        Create account
+      <button
+        type="submit"
+        disabled={submitting}
+        className={`${buttonClass("primary")} mt-6 w-full disabled:opacity-70`}
+      >
+        {submitting ? "Creating account..." : "Create account"}
       </button>
       <div className="mt-4">
-        <FormStatus message={isValidSubmit ? "Creating accounts isn't available yet. Nothing was saved." : null} />
+        <FormStatus tone="error" message={serverError} />
       </div>
     </form>
   );

@@ -44,3 +44,4 @@ export const shortenFormHref = "/#shorten";
 
 export const loginHref = "/login";
 export const registerHref = "/register";
+export const dashboardHref = "/dashboard";

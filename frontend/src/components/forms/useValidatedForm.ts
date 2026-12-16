@@ -8,12 +8,14 @@ export type FieldErrors<Field extends string> = Partial<Record<Field, string>>;
  * Submit and change handling shared by the site's forms.
  *
  * On submit it runs `validate`, shows the errors and moves focus to the first invalid field
- * (in `fieldOrder`). When there are no errors, `isValidSubmit` becomes true. Editing a field
- * clears that field's error and the result message.
+ * (in `fieldOrder`). When there are no errors, `isValidSubmit` becomes true (and `onValid`,
+ * when supplied, runs with the submitted FormData). Editing a field clears that field's error
+ * and the result message.
  */
 export function useValidatedForm<Field extends string>(
   validate: (formData: FormData) => FieldErrors<Field>,
   fieldOrder: readonly Field[],
+  onValid?: (formData: FormData) => void | Promise<void>,
 ) {
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
   const [isValidSubmit, setIsValidSubmit] = useState(false);
@@ -21,7 +23,8 @@ export function useValidatedForm<Field extends string>(
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const nextErrors = validate(new FormData(form));
+    const formData = new FormData(form);
+    const nextErrors = validate(formData);
     setErrors(nextErrors);
 
     const firstInvalid = fieldOrder.find((field) => nextErrors[field]);
@@ -32,6 +35,9 @@ export function useValidatedForm<Field extends string>(
       return;
     }
     setIsValidSubmit(true);
+    if (onValid) {
+      void onValid(formData);
+    }
   }
 
   function handleChange(event: FormEvent<HTMLFormElement>) {

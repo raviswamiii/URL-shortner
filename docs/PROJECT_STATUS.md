@@ -2,15 +2,22 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 2: Core URL shortener (built; awaiting manual browser check & Phase 3 start)
+**Current Phase:** Phase 3: Authentication and Authorization (built; awaiting browser test & Phase 4 start)
 
-**Overall Status:** Phase 1 (public website) and Phase 2 (core URL shortener) are built across `frontend/` and `backend/`. The home page form shortens URLs via FastAPI + PostgreSQL 16 and provides a copy-to-clipboard button. Contact, Log in, and Sign up forms remain UI-only until later phases.
+**Overall Status:** Phases 1–3 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or register/log in via HttpOnly cookies + CSRF protection, create owned links, and view their saved links on `/dashboard`. Contact form remains UI-only; link editing, aliases, tags, and expiry start in Phase 4.
 
 **Last Updated:** 2026-12-16
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 3: Authentication and authorization (2026-12-16, ADR-010):**
+- **Database & models (`backend/`):** Added `User` model (`users` table) and nullable `user_id` FK on `Link` (`links` table) via Alembic `0002_add_users_and_link_owner.py`.
+- **Security & rate limiting:** Added `backend/app/security.py` (Argon2 hashing via `pwdlib[argon2]`, `PyJWT` `HS256` tokens in `HttpOnly` `SameSite=Lax` cookie `shrto9_access`, double-submit `shrto9_csrf` cookie + `X-CSRF-Token` + `Origin` CSRF checks, `get_current_user` / `get_optional_current_user`) and `backend/app/rate_limit.py` (in-memory sliding-window rate limiter for anonymous shortening).
+- **Auth & owned-link endpoints:** Added `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`, `GET /api/v1/links`, and `GET /api/v1/links/{link_id}` (owner-only `401`/`403`/`404`). Updated `POST /api/v1/links` to associate `user_id` when signed in (CSRF-checked) or enforce anonymous rate limiting, and enabled `allow_credentials=True` on CORS.
+- **Frontend auth & dashboard (`frontend/`):** Added `src/lib/api.ts` (credentialed requests + in-memory CSRF token, no `localStorage` tokens), `src/lib/auth.ts`, `AuthProvider.tsx`, `AuthNavActions.tsx` + auth-aware `MobileMenu.tsx`, connected `LoginForm.tsx` and `RegisterForm.tsx`, and added protected `/dashboard` (`app/dashboard/page.tsx` + `DashboardClient.tsx`). Aligned local API default to `http://localhost:8000` for same-site cookie support.
+- **Verified (2026-12-16):** `alembic upgrade head` (`0002_users_and_owner`), `ruff check .` (0 errors), `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 static routes), and live E2E cookie/CSRF/ownership/logout/login round-trip against PostgreSQL.
 
 **Phase 2: Frontend integration (2026-12-16, Step 3):**
 - **Configuration:** Added `siteConfig.apiUrl` (`NEXT_PUBLIC_API_URL`, default `http://127.0.0.1:8000`) in `frontend/src/config/site.ts` and documented it in `frontend/.env.example`.
@@ -113,18 +120,18 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phase 2 is implemented; ready for manual browser verification and Phase 3 (Authentication) when the owner directs.
+- Nothing in progress. Phase 3 is implemented; ready for browser verification and Phase 4 (Link management) when the owner directs.
 
 ## 4. Pending Work
 
-1. Quick manual browser check of `/` (shorten flow, Copy link button, dark mode, mobile width — Chrome DevTools remote debugging was unavailable during automated check).
-2. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
-3. Phase 3 (Authentication: register, log in, log out, protected dashboard) when the owner says to start.
+1. Quick manual browser check of `/register`, `/login`, `/dashboard`, logout, and `/` (shortening while signed in and signed out).
+2. Phase 4 (Link management: custom aliases, tags, search/filtering, edit destination, delete links, expiry) when the owner says to start.
+3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
 4. Frontend testing tools not yet chosen.
 
 ## 5. Known Issues and Bugs
 
-- Contact, Log in, and Sign up forms in `frontend/` still validate client-side only and do not call the backend yet (Phase 3+).
+- Contact form in `frontend/` still validates client-side only (no contact backend endpoint).
 - Locally on this machine, port `5432` was occupied by an unrelated container (`pms-db-1`), so local `.env` and `backend/.env` use `POSTGRES_PORT=5434` (`.env.example` keeps `5432`).
 - The API base URL on `/api-docs` is a placeholder (`https://api.example.com/v1`).
 - Legal pages are drafts and need legal review before launch.
@@ -133,7 +140,7 @@ Site-wide:
 
 ## 6. Important Technical Context
 
-- Backend: Python 3.11 (`backend/.venv`), FastAPI 0.168.1, Uvicorn 0.57.0, SQLAlchemy 2.1.10 (async), `asyncpg` 0.32.0, Alembic 1.20.1, `pydantic-settings`, `pytest`, `ruff`; PostgreSQL 16 runs in Docker (`docker-compose.yml`).
+- Backend: Python 3.11 (`backend/.venv`), FastAPI 0.168.1, Uvicorn 0.57.0, SQLAlchemy 2.1.10 (async), `asyncpg` 0.32.0, Alembic 1.20.1, `pydantic-settings`, `pwdlib[argon2]`, `PyJWT`, `pytest`, `ruff`; PostgreSQL 16 runs in Docker (`docker-compose.yml`).
 - Frontend: Next.js 16.5.1, React 19.3.1, TypeScript 5 (strict), ESLint 10, Tailwind CSS 4.3.5, App Router, `src/` directory, npm.
 - Tailwind runs through the `@tailwindcss/turbopack` loader in `next.config.ts`, not PostCSS. Plain CSS in `globals.css` must be inside `@layer base` or `@layer components`.
 - This Next.js version may differ from older Next.js knowledge. Read `frontend/node_modules/next/dist/docs/` before writing Next.js code. Examples: `error.tsx` receives `retry`, not `reset`, and metadata objects merge shallowly. That is why every page uses `createPageMetadata`.
@@ -146,6 +153,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Phase 3: HttpOnly JWT cookie auth + CSRF protection, Argon2 passwords, `users` table + `links.user_id` migration, anonymous rate limiting, `/login` & `/register` API wiring, navbar auth actions, and protected `/dashboard` (ADR-010) | `alembic upgrade head`, `ruff check .`, `pytest -v` (22 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build` (22 routes), live cookie/CSRF/ownership round-trip against PostgreSQL |
 | 2026-12-16 | Phase 2 Step 3: connected `ShortenForm` to `POST /api/v1/links` via `src/lib/links.ts`, added `NEXT_PUBLIC_API_URL` config and copy-to-clipboard result card | `npm run lint`, `npx tsc --noEmit`, `npm run build` (21 static routes), live `GET :3000`, CORS preflight, `POST /api/v1/links`, and `302` redirect |
 | 2026-12-16 | Phase 2 Step 1 & Step 2: Docker PostgreSQL 16 + FastAPI backend (`backend/`), async SQLAlchemy 2.0 + `asyncpg`, Alembic `links` migration, URL validation, Base62 short codes, `POST /api/v1/links`, `GET /{short_code}` redirect, and tests (ADR-009) | `alembic upgrade head`, `ruff check .`, `pytest -v` (17 passed), and live `GET /health`, `POST /api/v1/links`, `GET /{short_code}` (302), `404`, `422` against PostgreSQL |
 | 2026-12-16 | Migrated AI workflow configuration to Google Antigravity: consolidated reusable rules into `AGENTS.md`, added `.agents/skills/` (`session-start`, `verify-frontend`, `task-handoff`), added ADR-008, retained `CLAUDE.md`/`.claude/` | Secret scan of `.claude/` logs; YAML frontmatter & relative link checks; `git diff` review (no app code touched) |
@@ -159,12 +167,11 @@ Site-wide:
 
 ## 8. Latest Verification
 
-2026-12-16, in `frontend/` and live local stack (Phase 2 Step 3):
-- `npm run lint`: passed.
-- `npx tsc --noEmit`: passed.
-- `npm run build`: passed, with 21 static routes.
-- Live HTTP check: `GET http://localhost:3000/` (`200`), CORS preflight `OPTIONS http://127.0.0.1:8000/api/v1/links` (`200`, `Access-Control-Allow-Origin: http://localhost:3000`), `POST /api/v1/links` (`201`), `GET /{short_code}` (`302`), test row removed from PostgreSQL.
-- Chrome DevTools visual/clipboard check did not run (`DevToolsActivePort` unavailable); manual browser check recommended.
+2026-12-16 (Phase 3):
+- **Backend:** `alembic upgrade head` (`0002_users_and_owner`), `ruff check .` (0 errors), `pytest -v` (22 passed across `test_auth.py` and `test_links.py`).
+- **Frontend:** `npm run lint` passed, `npx tsc --noEmit` passed, `npm run build` passed (22 static routes including `/dashboard`).
+- **Live E2E HTTP check:** Verified `/`, `/login`, `/register`, `/dashboard` (`200`), CORS preflight with `Access-Control-Allow-Credentials: true`, `POST /api/v1/auth/register` (`201`), CSRF-checked `POST /api/v1/links` (`201`, `user_id` set), `GET /api/v1/links` (`200`), `GET /api/v1/links/{id}` (`200`), `POST /api/v1/auth/logout` (`200`), `GET /api/v1/auth/me` after logout (`401`), and `POST /api/v1/auth/login` (`200`). Test user and link removed from PostgreSQL afterwards.
+- Chrome DevTools visual check did not run (`DevToolsActivePort` unavailable); manual browser test of `/login`, `/register`, and `/dashboard` recommended.
 
 2026-12-16, in `backend/` (Phase 2 Step 2):
 - `docker-compose ps`: `shrto9-postgres` (`postgres:16-alpine`) `Up (healthy)` on port `5434`.
@@ -182,7 +189,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Test the home page shortener in your browser (`http://localhost:3000`, shorten + copy + redirect + dark mode + mobile), then start Phase 3 (Authentication: user accounts, login/register API integration, and protected sessions).
+Test account registration, login, dashboard link creation, and logout in your browser (`http://localhost:3000`), then start **Phase 4 (Link management: custom aliases, tags, search, editing, deleting, and expiration)**.
 
 ## 10. Instructions for Continuing
 

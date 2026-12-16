@@ -1,0 +1,192 @@
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+import jwt
+from fastapi import Depends, HTTPException, Request, Response, status
+from pwdlib import PasswordHash
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import get_db
+from app.models import User
+
+ACCESS_COOKIE_NAME = "shrto9_access"
+CSRF_COOKIE_NAME = "shrto9_csrf"
+JWT_ALGORITHM = "HS256"
+
+password_hasher = PasswordHash.recommended()
+
+
+def hash_password(password: str) -> str:
+    """Hash a plain-text password with Argon2."""
+    return password_hasher.hash(password)
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    """Verify a plain-text password against its stored Argon2 hash."""
+    return password_hasher.verify(password, password_hash)
+
+
+def create_access_token(user_id: int) -> str:
+    """Create a signed, expiring JWT access token for a user ID."""
+    now = datetime.now(UTC)
+    expires_at = now + timedelta(minutes=settings.access_token_expire_minutes)
+    payload = {
+        "sub": str(user_id),
+        "iat": int(now.timestamp()),
+        "exp": int(expires_at.timestamp()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=JWT_ALGORITHM)
+
+
+def generate_csrf_token() -> str:
+    """Generate a random CSRF double-submit token."""
+    return secrets.token_urlsafe(32)
+
+
+def set_auth_cookies(response: Response, access_token: str, csrf_token: str) -> None:
+    """Attach HttpOnly session cookie and readable CSRF cookie."""
+    max_age = settings.access_token_expire_minutes * 60
+    response.set_cookie(
+        key=ACCESS_COOKIE_NAME,
+        value=access_token,
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        max_age=max_age,
+        path="/",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=csrf_token,
+        httponly=False,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        max_age=max_age,
+        path="/",
+    )
+
+
+def clear_auth_cookies(response: Response) -> None:
+    """Clear authentication and CSRF cookies on logout."""
+    response.delete_cookie(
+        key=ACCESS_COOKIE_NAME,
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        path="/",
+    )
+    response.delete_cookie(
+        key=CSRF_COOKIE_NAME,
+        httponly=False,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        path="/",
+    )
+
+
+def verify_csrf(request: Request) -> None:
+    """Enforce Origin check and double-submit CSRF token validation."""
+    origin = request.headers.get("origin")
+    if origin:
+        allowed = {item.rstrip("/") for item in settings.cors_origins_list}
+        if origin.rstrip("/") not in allowed:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Origin not allowed.",
+            )
+
+    cookie_csrf = request.cookies.get(CSRF_COOKIE_NAME)
+    header_csrf = request.headers.get("x-csrf-token")
+    if not cookie_csrf or not header_csrf or not secrets.compare_digest(cookie_csrf, header_csrf):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="CSRF verification failed.",
+        )
+
+
+def _extract_token(request: Request) -> tuple[str | None, bool]:
+    """Return (token, from_cookie). Supports HttpOnly cookie now and Bearer for future API use."""
+    cookie_token = request.cookies.get(ACCESS_COOKIE_NAME)
+    if cookie_token:
+        return cookie_token, True
+
+    auth_header = request.headers.get("authorization")
+    if auth_header and auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip(), False
+
+    return None, False
+
+
+def _decode_user_id(token: str) -> int:
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[JWT_ALGORITHM])
+    except jwt.ExpiredSignatureError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired. Please log in again.",
+        ) from exc
+    except jwt.InvalidTokenError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials.",
+        ) from exc
+
+    subject = payload.get("sub")
+    if not isinstance(subject, str) or not subject.isdigit():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication credentials.",
+        )
+    return int(subject)
+
+
+async def get_current_user(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User:
+    """Require a valid authenticated session and return the current User."""
+    token, _ = _extract_token(request)
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+
+    user_id = _decode_user_id(token)
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+    return user
+
+
+async def get_optional_current_user(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> tuple[User | None, bool]:
+    """Return (User, from_cookie) when valid credentials exist, or (None, False) otherwise.
+
+    Expired or invalid cookies fall back to anonymous on public endpoints so visitors on the
+    homepage shortener are not blocked by stale cookies.
+    """
+    token, from_cookie = _extract_token(request)
+    if not token:
+        return None, False
+
+    try:
+        user_id = _decode_user_id(token)
+    except HTTPException:
+        return None, False
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None:
+        return None, False
+
+    return user, from_cookie

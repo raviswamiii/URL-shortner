@@ -69,11 +69,12 @@ def build_short_url(
 async def create_short_link(
     db: AsyncSession,
     original_url: str,
+    user_id: int | None = None,
     code_generator: Callable[[], str] = generate_short_code,
 ) -> Link:
     """Persist a Link with a unique short code, retrying if a code collides."""
     for _ in range(MAX_GENERATION_ATTEMPTS):
-        link = Link(short_code=code_generator(), original_url=original_url)
+        link = Link(short_code=code_generator(), original_url=original_url, user_id=user_id)
         db.add(link)
         try:
             await db.commit()

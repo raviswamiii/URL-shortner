@@ -180,10 +180,16 @@ export function CheckboxField({
 }
 
 /** Polite live region for the form's overall result, announced by screen readers. */
-export function FormStatus({ message }: { message: string | null }) {
+export function FormStatus({
+  message,
+  tone = "success",
+}: {
+  message: string | null;
+  tone?: "error" | "success";
+}) {
   return (
     <p role="status" aria-live="polite" className="text-sm">
-      {message ? <MarkedText tone="success">{message}</MarkedText> : null}
+      {message ? <MarkedText tone={tone}>{message}</MarkedText> : null}
     </p>
   );
 }

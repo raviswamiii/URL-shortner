@@ -47,9 +47,9 @@
 - [x] Redirect from a short code to the original URL; clear message for unknown codes.
 - [x] Connect the home page form; copy-to-clipboard button.
 
-### Phase 3: Authentication
-- [ ] Register, log in, log out (connect the existing `/login` and `/register` pages).
-- [ ] Secure password storage and sessions.
+### Phase 3: Authentication (completed)
+- [x] Register, log in, log out (connect the existing `/login` and `/register` pages).
+- [x] Secure password storage and sessions.
 
 ### Phase 4: Link management
 - [ ] Custom aliases.
@@ -94,7 +94,7 @@
 | M0: Documentation system | Engineering rules and docs exist and are audited | Done (2026-12-14) |
 | M1: Public website | Phase 1 pages built and verified | Done (2026-12-15), pending owner review of legal text and prices |
 | M2: Shorten and redirect | Phase 2 working end to end | Done (2026-12-16) |
-| M3: Accounts and link management | Phases 3 and 4 | Pending |
+| M3: Accounts and link management | Phase 3 (auth & dashboard) done; Phase 4 (link editor) pending | In progress (Phase 3 done) |
 | M4: Tracking and analytics | Phases 5 and 6 | Pending |
 | M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
 | M6: Production | Phases 10 and 11 | Pending |

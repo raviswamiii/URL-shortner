@@ -1,18 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { loginHref, mainNav, registerHref } from "@/config/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { dashboardHref, loginHref, mainNav, registerHref } from "@/config/navigation";
 import { CloseIcon, MenuIcon } from "@/components/ui/icons";
 import { buttonClass } from "@/components/ui/styles";
 
 const MENU_ID = "mobile-menu";
 
-/** Collapsible navigation for screens narrower than the desktop nav breakpoint (xl). */
+/** Collapsible navigation for screens narrower than the desktop nav breakpoint (lg). */
 export function MobileMenu() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, logout } = useAuth();
 
   useEffect(() => {
     if (!open) return;
@@ -26,6 +29,14 @@ export function MobileMenu() {
   }, [open]);
 
   const close = () => setOpen(false);
+
+  async function handleLogout() {
+    close();
+    await logout();
+    if (pathname === dashboardHref) {
+      router.push(loginHref);
+    }
+  }
 
   return (
     <div className="lg:hidden">
@@ -69,14 +80,29 @@ export function MobileMenu() {
             </ul>
           </nav>
           {/* The navbar shows these from the sm breakpoint up, so the menu only repeats them on phones. */}
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:hidden">
-            <Link href={loginHref} onClick={close} className={`${buttonClass("secondary")} w-full`}>
-              Log in
-            </Link>
-            <Link href={registerHref} onClick={close} className={`${buttonClass("primary")} w-full`}>
-              Sign up
-            </Link>
-          </div>
+          {user ? (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:hidden">
+              <Link href={dashboardHref} onClick={close} className={`${buttonClass("primary")} w-full`}>
+                Dashboard
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className={`${buttonClass("secondary")} w-full`}
+              >
+                Log out
+              </button>
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:hidden">
+              <Link href={loginHref} onClick={close} className={`${buttonClass("secondary")} w-full`}>
+                Log in
+              </Link>
+              <Link href={registerHref} onClick={close} className={`${buttonClass("primary")} w-full`}>
+                Sign up
+              </Link>
+            </div>
+          )}
         </div>
       )}
     </div>

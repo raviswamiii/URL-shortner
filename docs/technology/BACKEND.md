@@ -7,7 +7,9 @@ These guidelines apply to backend technologies such as Node.js, Express, FastAPI
 Selected in ADR-006 and ADR-009:
 - FastAPI 0.168.1 (Python 3.11) + Uvicorn in `backend/`.
 - Configuration via `pydantic-settings` in `backend/app/config.py` reading `backend/.env` (never commit real `.env` files).
-- Endpoints live in `backend/app/routes.py` (`GET /health`, `POST /api/v1/links`, `GET /{short_code}`).
+- Endpoints live in `backend/app/routes.py` (`GET /health`, `/api/v1/auth/*`, `/api/v1/links*`, `GET /{short_code}`).
+- Auth & CSRF live in `backend/app/security.py` (Argon2 via `pwdlib[argon2]`, `PyJWT` in `HttpOnly` `SameSite=Lax` cookie `shrto9_access`, double-submit `shrto9_csrf` + `Origin` checks).
+- Anonymous link creation rate limiting lives in `backend/app/rate_limit.py`.
 - URL validation and Base62 short-code generation live in `backend/app/shortener.py`.
 - Linting: `ruff check .` inside `backend/`.
 

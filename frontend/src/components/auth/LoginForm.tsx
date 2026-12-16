@@ -1,8 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { readField, useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
 import { buttonClass } from "@/components/ui/styles";
+import { dashboardHref } from "@/config/navigation";
+import { loginAccount } from "@/lib/auth";
 import { isValidEmail } from "@/lib/email";
 
 type Field = "email" | "password";
@@ -21,15 +26,62 @@ function validate(formData: FormData): FieldErrors<Field> {
   return errors;
 }
 
-/**
- * Log in form. Accounts arrive with the backend (Phase 3), so a valid form only
- * explains that signing in isn't available yet. Nothing is sent.
- */
+/** Log in form backed by FastAPI HttpOnly cookie authentication. */
 export function LoginForm() {
-  const { errors, isValidSubmit, handleSubmit, handleChange } = useValidatedForm(validate, fieldOrder);
+  const router = useRouter();
+  const { user, isLoading, sessionNotice, clearSessionNotice, setUser } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && user) {
+      router.replace(dashboardHref);
+    }
+  }, [isLoading, user, router]);
+
+  const { errors, handleSubmit, handleChange } = useValidatedForm(
+    validate,
+    fieldOrder,
+    async (formData) => {
+      if (submitting) return;
+      setSubmitting(true);
+      setServerError(null);
+      clearSessionNotice();
+
+      try {
+        const loggedInUser = await loginAccount({
+          email: readField(formData, "email"),
+          password: String(formData.get("password") ?? ""),
+        });
+        setUser(loggedInUser);
+        router.push(dashboardHref);
+      } catch (error) {
+        setServerError(
+          error instanceof Error ? error.message : "Couldn't log in right now. Please try again.",
+        );
+      } finally {
+        setSubmitting(false);
+      }
+    },
+  );
+
+  function onFormChange(event: FormEvent<HTMLFormElement>) {
+    handleChange(event);
+    if (serverError) setServerError(null);
+    if (sessionNotice) clearSessionNotice();
+  }
+
+  const statusMessage = serverError ?? sessionNotice;
 
   return (
-    <form noValidate onSubmit={handleSubmit} onChange={handleChange} aria-label="Log in" className={formCardClass}>
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      onChange={onFormChange}
+      aria-label="Log in"
+      aria-busy={submitting}
+      className={formCardClass}
+    >
       <div className="space-y-5">
         <TextField
           label="Email"
@@ -48,11 +100,15 @@ export function LoginForm() {
         />
       </div>
 
-      <button type="submit" className={`${buttonClass("primary")} mt-6 w-full`}>
-        Log in
+      <button
+        type="submit"
+        disabled={submitting}
+        className={`${buttonClass("primary")} mt-6 w-full disabled:opacity-70`}
+      >
+        {submitting ? "Logging in..." : "Log in"}
       </button>
       <div className="mt-4">
-        <FormStatus message={isValidSubmit ? "Signing in isn't available yet. Nothing was sent." : null} />
+        <FormStatus tone="error" message={statusMessage} />
       </div>
     </form>
   );

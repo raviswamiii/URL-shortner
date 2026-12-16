@@ -16,8 +16,8 @@ type FormState =
 const INVALID_URL_MESSAGE =
   "Enter a full web address that starts with http:// or https://, like https://example.com/page.";
 
-/** The hero's URL shortening form, connected to the FastAPI backend. */
-export function ShortenForm() {
+/** The URL shortening form, connected to the FastAPI backend. */
+export function ShortenForm({ onCreated }: { onCreated?: (link: ShortenedLink) => void } = {}) {
   const [url, setUrl] = useState("");
   const [state, setState] = useState<FormState>({ kind: "idle" });
   const [copied, setCopied] = useState(false);
@@ -53,6 +53,7 @@ export function ShortenForm() {
     try {
       const link = await createShortLink(trimmed);
       setState({ kind: "success", link });
+      onCreated?.(link);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Couldn't shorten that link right now. Please try again.";

@@ -4,7 +4,7 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phase 1 (public website) and Phase 2 (core URL shortener) are built across [`frontend/`](frontend/) and [`backend/`](backend/). Visitors can shorten URLs on the home page, copy the short link, and redirect through FastAPI + PostgreSQL 16. Accounts, link management, analytics, and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> **Status:** Phases 1–3 (public website, core URL shortener, and user authentication + dashboard) are built across [`frontend/`](frontend/) and [`backend/`](backend/). Visitors can shorten URLs anonymously (rate-limited) or register/log in to save and view their links on `/dashboard`. Link editing, analytics, branded domains, QR codes, and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -34,7 +34,7 @@ Copy `frontend/.env.example` to `frontend/.env.local` and adjust it if needed:
 | Variable | Purpose | Default |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Public URL of the site, used for canonical links, `sitemap.xml`, `robots.txt` and social-sharing tags. Set it to the real domain in production. | `http://localhost:3000` |
-| `NEXT_PUBLIC_API_URL` | Base URL of the FastAPI backend used by the URL shortener form. | `http://127.0.0.1:8000` |
+| `NEXT_PUBLIC_API_URL` | Base URL of the FastAPI backend (use `http://localhost:8000` locally to match `http://localhost:3000` for session cookies). | `http://localhost:8000` |
 
 ### Frontend scripts
 

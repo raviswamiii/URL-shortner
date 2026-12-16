@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-16):** Phase 1 (public website) and Phase 2 (core URL shortener) are built across `frontend/` and `backend/`. The home page shortener calls `POST /api/v1/links` on FastAPI, stores links in PostgreSQL 16, displays the short URL with a copy button, and redirects via `GET /{short_code}`. Contact, Log in, and Sign up forms still validate client-side only until later phases.
+> **Implementation status (2026-12-16):** Phases 1–3 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection, create owned links, and view their saved links on `/dashboard`. Contact form remains UI-only; link editing, aliases, tags, and expiry arrive in Phase 4.
 
 ## 1. Project Overview
 
@@ -21,10 +21,10 @@
 | Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 | Implemented |
 | Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme (ADR-005) | Tailwind 4.3.5 | Implemented |
 | Package manager | npm | 11.13.0 (Node.js 24.16.0) | Implemented |
-| Backend | FastAPI (Python 3.11) + Uvicorn | FastAPI 0.168.1 | Implemented (Phase 2 core, ADR-006/009) |
-| Database | PostgreSQL (Docker `postgres:16-alpine`) + SQLAlchemy 2.0 + `asyncpg` + Alembic | PostgreSQL 16, SQLAlchemy 2.1.10 | Implemented (`links` table, ADR-009) |
+| Backend | FastAPI (Python 3.11) + Uvicorn + `pwdlib[argon2]` + `PyJWT` | FastAPI 0.168.1 | Implemented (Phases 2–3, ADR-006/009/010) |
+| Database | PostgreSQL (Docker `postgres:16-alpine`) + SQLAlchemy 2.0 + `asyncpg` + Alembic | PostgreSQL 16, SQLAlchemy 2.1.10 | Implemented (`users`, `links`, ADR-009/010) |
 | Cache | Redis, only when needed | — | Approved, not built (ADR-006) |
-| Authentication | Accounts from Phase 3 | — | Not built; `/login` and `/register` are UI only |
+| Authentication | Argon2 + JWT in HttpOnly cookies + CSRF double-submit | pwdlib 0.4.2, PyJWT 2.15.1 | Implemented (Phase 3, ADR-010) |
 | Deployment | Not yet decided | — | — |
 | Testing | `pytest` + `pytest-asyncio` + `httpx` (backend); frontend TBD | pytest 9.2.0 | Implemented for backend (ADR-009); frontend pending |
 
@@ -32,7 +32,7 @@
 
 **Planned (ADR-006):** the Next.js website and third-party clients call a FastAPI REST API, which stores links and clicks in PostgreSQL. Short links redirect through the backend. Redis is added only if measurements show it is needed.
 
-**Implemented:** the Next.js website in `frontend/` and the FastAPI REST service + PostgreSQL `links` table in `backend/`. The home page form calls `POST /api/v1/links`, and `GET /{short_code}` redirects through FastAPI.
+**Implemented:** the Next.js website in `frontend/` and the FastAPI REST service + PostgreSQL (`users`, `links`) in `backend/`. Users can register, log in/out via HttpOnly cookies, view saved links on `/dashboard`, and shorten/redirect links.
 
 ## 4. Actual Folder Structure
 
@@ -46,32 +46,35 @@
 ├── .env.example           Docker PostgreSQL env template
 ├── docker-compose.yml     Local PostgreSQL 16 container with persistent volume & healthcheck
 ├── backend/               FastAPI + SQLAlchemy 2.0 + Alembic backend service
-│   ├── .env.example       Documents DATABASE_URL, SHORT_BASE_URL, CORS_ORIGINS
+│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, SHORT_BASE_URL, CORS_ORIGINS
 │   ├── pyproject.toml     pytest and ruff configuration
-│   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic)
+│   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`)
-│   ├── main.py            FastAPI entrypoint, CORS middleware, lifespan, router wiring
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`)
+│   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
 │   │   ├── database.py    AsyncEngine, async_sessionmaker, Base, get_db dependency
-│   │   ├── models.py      Link ORM model (`links` table)
-│   │   ├── schemas.py     HealthResponse, LinkCreateRequest, LinkResponse
+│   │   ├── models.py      User and Link ORM models (`users`, `links` tables)
+│   │   ├── rate_limit.py  In-memory sliding-window rate limiter for anonymous shortening
+│   │   ├── schemas.py     Auth, health, and link Pydantic schemas
+│   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
 │   │   ├── shortener.py   URL validation, Base62 short-code generator, collision retry
-│   │   └── routes.py      `GET /health`, `POST /api/v1/links`, `GET /{short_code}`
-│   └── tests/             Backend unit & API tests (`test_links.py`)
+│   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`), `/health`, and `/{short_code}`
+│   └── tests/             Backend unit & API tests (`test_links.py`, `test_auth.py`)
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
-│   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL
+│   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL and NEXT_PUBLIC_API_URL
 │   ├── src/app/            App Router: root layout, global styles and theme tokens, one folder per page,
 │   │                       not-found.tsx, error.tsx, icon.svg, apple-icon.tsx, opengraph-image.tsx, sitemap.ts, robots.ts
 │   ├── src/components/
-│   │   ├── layout/         Navbar, MainNav, MobileMenu, Footer
+│   │   ├── layout/         Navbar, AuthNavActions, MainNav, MobileMenu, Footer
 │   │   ├── shared/         Used by several pages: PageHeader, SectionHeading, InPageNav, CallToAction, FaqList,
 │   │   │                   IconCardGrid, StepList, DnsRecordTable, DocLayout, DataTable
 │   │   ├── forms/          useValidatedForm hook and accessible field components (TextField, SelectField, ...)
-│   │   ├── auth/           AuthShell, LoginForm, RegisterForm (UI only until Phase 3)
+│   │   ├── auth/           AuthProvider, AuthShell, LoginForm, RegisterForm
+│   │   ├── dashboard/      DashboardClient (protected saved-links view)
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
@@ -83,7 +86,7 @@
 │   ├── src/config/
 │   │   ├── site.ts         Site name, description, public URL (`NEXT_PUBLIC_SITE_URL`), backend API URL (`NEXT_PUBLIC_API_URL`)
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
-│   ├── src/lib/            url.ts and email.ts validation helpers; links.ts API client; metadata.ts (createPageMetadata)
+│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, metadata.ts (createPageMetadata)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
@@ -112,7 +115,7 @@
 | `/about`, `/contact` | About us; contact form, tips and a short FAQ |
 | `/faq` | All questions, grouped by topic |
 | `/privacy`, `/terms`, `/cookies`, `/acceptable-use` | Legal policies, marked as drafts |
-| `/login`, `/register` | Auth forms, UI only, `noindex` |
+| `/login`, `/register`, `/dashboard` | Auth pages and protected user dashboard (`noindex`) |
 | `/sitemap.xml`, `/robots.txt`, `/opengraph-image` | SEO files generated by Next.js |
 | any other path | `not-found.tsx` (HTTP 404) |
 
@@ -125,8 +128,9 @@
 **Forms:**
 - Contact, Log in and Sign up use `useValidatedForm` and the field components in `components/forms/`.
 - On submit, the hook validates the fields, shows each error under its field with `aria-invalid` and `aria-describedby`, and moves focus to the first invalid field.
-- A valid Contact, Log in, or Sign up form shows a `role="status"` message saying that nothing was sent, because those backend endpoints arrive in later phases.
-- The home URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits to `POST ${siteConfig.apiUrl}/api/v1/links` via `createShortLink` (`src/lib/links.ts`), displays the returned `short_url`, and provides a copy-to-clipboard button.
+- A valid Contact form shows a `role="status"` message saying that nothing was sent, because there is no contact endpoint.
+- `LoginForm` and `RegisterForm` authenticate against `/api/v1/auth/login` and `/api/v1/auth/register`, store session state via `AuthProvider` (backed by HttpOnly cookies, no `localStorage`), and redirect to `/dashboard`.
+- The URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
 
 **Navigation** (`src/config/navigation.ts`):
 - **Navbar:** Features, Plans, About us and Contact us, plus Log in and Sign up. The navbar is kept short on purpose.
@@ -163,22 +167,28 @@ Note: this Next.js version ships its own docs in `frontend/node_modules/next/dis
 
 ## 6. Backend Architecture
 
-Implemented for Phase 2 core in `backend/` (FastAPI 0.168.1, Python 3.11):
-- **Endpoints:** `GET /health` (runs `SELECT 1`), `POST /api/v1/links` (validates `http`/`https` URLs, generates 7-char Base62 short codes with `IntegrityError` retry, returns `201 Created` with `LinkResponse`), and `GET /{short_code}` (returns `302` redirect or `404` JSON error).
-- **CORS:** Configured from `CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`).
+Implemented for Phases 2–3 in `backend/` (FastAPI 0.168.1, Python 3.11):
+- **Auth endpoints:** `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`, `GET /api/v1/auth/me`.
+- **Link endpoints:** `POST /api/v1/links` (optional owner; anonymous requests rate-limited per IP, authenticated cookie requests CSRF-checked), `GET /api/v1/links` (owner's links), `GET /api/v1/links/{id}` (owner-only), `GET /{short_code}` (`302` redirect or `404`), plus `GET /health` (`SELECT 1`).
+- **CORS:** Configured from `CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`) with `allow_credentials=True`.
 
 ## 7. Database Architecture
 
 PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data`) and is accessed asynchronously via SQLAlchemy 2.0 + `asyncpg`. Schema changes are managed with Alembic (`backend/alembic/`).
-- **`links` table (`0001_create_links`):** `id` (`BIGINT` PK), `short_code` (`VARCHAR(16)`, unique indexed), `original_url` (`TEXT`), `created_at` (`TIMESTAMPTZ`, default `now()`).
+- **`users` table (`0002_users_and_owner`):** `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`, unique indexed), `password_hash` (`VARCHAR(255)`), `created_at` (`TIMESTAMPTZ`).
+- **`links` table (`0001_create_links`, `0002_users_and_owner`):** `id` (`BIGINT` PK), `short_code` (`VARCHAR(16)`, unique indexed), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`).
 
 ## 8. Authentication and Security
 
-Accounts are planned for Phase 3. Today `/login` and `/register` validate input in the browser only and send nothing. No secrets are committed to Git; local DB credentials live in gitignored `.env` and `backend/.env` files.
+Implemented in Phase 3 (ADR-010):
+- Passwords hashed with Argon2 (`pwdlib[argon2]`).
+- Expiring JWTs (`PyJWT`, `HS256`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (no `localStorage` tokens).
+- Double-submit `shrto9_csrf` cookie + `X-CSRF-Token` header + `Origin` validation on cookie-authenticated mutations.
+- Protected endpoints return `401` on missing/expired sessions and `403` on unauthorized link access or CSRF failure. No secrets are committed to Git.
 
 ## 9. Data Flow
 
-`ShortenForm` on `/` sends `POST ${siteConfig.apiUrl}/api/v1/links` (`createShortLink` in `src/lib/links.ts`) to the FastAPI backend, which validates the URL, stores a unique 7-character Base62 `short_code` in PostgreSQL, and returns `short_url`. Visiting `GET /{short_code}` on the backend resolves the code in PostgreSQL and returns a `302` redirect (or `404`). Other frontend pages and forms remain static.
+`AuthProvider` loads session state via `GET /api/v1/auth/me` with `credentials: "include"`. `ShortenForm` sends `POST /api/v1/links` (with CSRF when signed in, setting `user_id`, or anonymously under per-IP rate limiting). `/dashboard` fetches `GET /api/v1/links` for the signed-in user. Visiting `GET /{short_code}` redirects (`302`) to `original_url`.
 
 ## 10. External Integrations
 
@@ -191,6 +201,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-16: Implemented Phase 3 authentication & authorization (`users` table, Argon2 + JWT HttpOnly cookies, CSRF protection, anonymous rate limiting, `/login`, `/register`, `/dashboard`, navbar auth state; ADR-010).
 
 2026-12-16: Connected `ShortenForm` to `POST /api/v1/links` with copy-to-clipboard and loading/error states (Phase 2 Step 3 complete).
 

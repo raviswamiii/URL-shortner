@@ -15,7 +15,11 @@ class Settings(BaseSettings):
     )
 
     database_url: str
-    short_base_url: str = "http://127.0.0.1:8000"
+    jwt_secret_key: str
+    access_token_expire_minutes: int = 60
+    cookie_secure: bool = False
+    anon_rate_limit_per_minute: int = 10
+    short_base_url: str = "http://localhost:8000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     @property

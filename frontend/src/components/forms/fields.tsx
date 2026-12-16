@@ -33,8 +33,8 @@ function MarkedText({ tone, children }: { tone: "error" | "success"; children: R
   );
 }
 
-/** Ids and aria attributes linking a control to its hint and error message. */
-function useFieldIds(name: string, hint?: string, error?: string) {
+/** Ids and aria attributes linking a control to its hint and error message. Shared with `DateField`. */
+export function useFieldIds(name: string, hint?: string, error?: string) {
   const baseId = `${useId()}-${name}`;
   const hintId = `${baseId}-hint`;
   const errorId = `${baseId}-error`;
@@ -42,7 +42,7 @@ function useFieldIds(name: string, hint?: string, error?: string) {
   return { id: baseId, hintId, errorId, describedBy };
 }
 
-function FieldMessages({ hint, hintId, error, errorId }: { hint?: string; hintId: string; error?: string; errorId: string }) {
+export function FieldMessages({ hint, hintId, error, errorId }: { hint?: string; hintId: string; error?: string; errorId: string }) {
   return (
     <>
       {hint ? (

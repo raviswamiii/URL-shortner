@@ -77,7 +77,8 @@
 │   │   ├── shared/         Used by several pages: PageHeader, SectionHeading, InPageNav, CallToAction, FaqList,
 │   │   │                   IconCardGrid, StepList, DnsRecordTable, DocLayout, DataTable
 │   │   ├── forms/          useValidatedForm hook, accessible field components (TextField, SelectField, ...) and
-│   │   │                   listbox.tsx (custom dropdown list used by SelectField and tag suggestions)
+│   │   │                   listbox.tsx (custom dropdown list used by SelectField and tag suggestions),
+│   │   │                   date-field.tsx (DateField: custom calendar date picker)
 │   │   ├── auth/           AuthProvider, AuthShell, LoginForm, RegisterForm
 │   │   ├── dashboard/      DashboardContext (shared dashboard state, auth guard, edit/delete dialogs), DashboardNav
 │   │   │                   (sidebar, page chips), DashboardTopBar, one view per page (ShortenView, OverviewView,

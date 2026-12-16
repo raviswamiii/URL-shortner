@@ -29,6 +29,32 @@ Record only functionality that has actually been implemented and verified.
   - Playwright with a test user: sign-up lands on Shorten; creating plain and customized links and the new-link card; menu navigation to each page (title and current item update); an Overview card opening Links filtered to Expiring soon; Clear filters; top bar search with Enter from Settings opening Links; edit dialog; delete with the notice; Log out from the sidebar.
   - 1440px light screenshots of all pages; 390px: all four pages without sideways scrolling. Instant-navigation dev errors fixed; the only console errors left are the expected `401` from `/auth/me` while signed out. The test user and its links were deleted.
 
+**Custom date picker (2026-12-16):**
+- **What changed:** the link expiration's "Custom date" no longer uses the browser's native `<input type="date">` calendar. It was the only native date input on the site.
+- **New:** `components/forms/date-field.tsx` (`DateField`).
+  - A button shows the chosen day; it opens a themed calendar in the top layer, reusing `useAnchoredPopover` from `listbox.tsx`.
+  - It follows the WAI-ARIA date picker dialog pattern: arrows, Home/End, Page Up/Down (Shift for a year), Enter/Space, Escape.
+  - Days outside `min`/`max` are struck through and can't be picked; today has a dashed outline and the chosen day is lime.
+  - The value is still a `yyyy-mm-dd` string, so `expiryPayload` and `customDateError` are unchanged.
+- **Changed:**
+  - `ExpiryField` uses `DateField` and limits the range to today through 10 years (`MAX_EXPIRY_DAYS`).
+  - `useAnchoredPopover` is exported and has a `fit: "content"` mode.
+  - `useFieldIds` and `FieldMessages` are exported from `fields.tsx`.
+  - New icons: `CalendarIcon`, `ChevronLeftIcon` and `ChevronRightIcon`.
+- **Verified:**
+  - Checks: `npx tsc --noEmit`, `npm run lint` and `npm run build` pass.
+  - Playwright with a test user, create form:
+    - keyboard navigation and focus;
+    - past days can't be picked and the previous-month button is disabled;
+    - month buttons, Tab into the grid, outside click closes;
+    - picking a next-month day from the grid;
+    - the saved `expires_at` is the end of the chosen local day.
+  - Edit dialog at 390px: no overflow, and Escape closes only the calendar and returns focus to its button.
+  - Dark theme screenshot; no console errors. The test user was deleted.
+- Fixed while testing:
+  - a 4px horizontal scrollbar;
+  - clicking a next-month day picked the wrong date, because the month switched on focus before the click landed.
+
 **Custom dropdowns (2026-12-16):**
 - **What changed:** every native dropdown on the site was replaced with a styled one that matches the design:
   - `SelectField`, used for the contact topic, the dashboard filters, link expiration and the default expiration;
@@ -219,7 +245,7 @@ Site-wide:
 ## 3. Work In Progress
 
 - Nothing in progress. Phases 1–4 are implemented; ready for Phase 5 (Click tracking) when the owner directs.
-- The Phase 1–3 audit fixes, Phase 4, the custom dropdowns and the dashboard redesign are not committed to git yet.
+- The Phase 1–3 audit fixes, Phase 4, the custom dropdowns, the dashboard redesign and the custom date picker are not committed to git yet.
 
 ## 4. Pending Work
 
@@ -266,6 +292,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-16 | Custom date picker (`DateField`) replaces the native date input for a link's custom expiry date | `tsc`, `lint`, `build`; Playwright create form and edit dialog, keyboard, 1280px and 390px, both themes |
 | 2026-12-16 | Dashboard redesign as an app: sidebar and top bar, one page each for Shorten, Overview, Links and Settings, account and Log out in the sidebar; site navbar/footer hidden on `/dashboard*`; `GET /api/v1/links/summary` and `status=expiring` | `ruff`, `pytest` (60 passed); `tsc`, `lint`, `build` (25 routes); Playwright at 1440px and 390px |
 | 2026-12-16 | Phase 4 link management (ADR-012): aliases with availability check, rename, tags, server-side search/filter/sort/paging, edit, soft delete, account default and per-link expiry, `410` pages, PostgreSQL integration tests | migration up/down/up on `shrto9_test`; `ruff check`, `ruff format --check`, `pytest` (59 passed); `npm run lint`, `npx tsc --noEmit`, `npm run build`; Playwright E2E of every Phase 4 flow, 390px both themes |
 | 2026-12-16 | Phase 1–3 audit fixes (ADR-011): dashboard `require_auth`, login/sign-up rate limits, constant-time login, `404` for foreign links, HTML 404 page for unknown short links, API and Next.js security headers, API docs toggle, self-link variants, localhost-only PostgreSQL | `ruff check`, `ruff format --check`, `pytest` (34 passed), `npm run lint`, `npx tsc --noEmit`, `npm run build`; live headers; Playwright expired-session flow; 404 page in browser |

@@ -70,6 +70,9 @@ Forms:
   - `SelectField` is controlled with `value` + `onChange(value)`, or uncontrolled with `defaultValue`. A hidden input keeps `name` working with `FormData`.
   - Suggestion lists, like tag suggestions in `TagInput`, render `ListboxPopup` from `components/forms/listbox.tsx` next to a `role="combobox"` input.
   - `ListboxPopup` opens in the browser's top layer (Popover API), so dialogs and `overflow` can't clip it. It flips above the field when there is more room there.
+- **Dates:** never use a native `<input type="date">` (or `datetime-local`, `month`, `week`, `time`); the browser draws its calendar.
+  - Use `DateField` (`components/forms/date-field.tsx`). Its value is a local `yyyy-mm-dd` string (`toDateInputValue` in `lib/expiry.ts`), with optional `min`/`max` in the same format.
+  - It follows the WAI-ARIA date picker dialog pattern. The calendar opens in the top layer through `useAnchoredPopover(..., "content")`, and a hidden input keeps `name` working.
 - **Dialogs:** use `components/ui/Dialog` (native `<dialog>` + `showModal()`), which gives focus trapping, Esc and the backdrop for free. Its `onClose` also fires when the parent closes it, so the handler must be safe to run twice.
 - **Backend-owned rules:** alias and tag rules live in the backend; show its error messages (`ApiError.message`, availability `reason`) instead of copying the rules into the frontend.
 - **Validation helpers:** reuse `isValidEmail` (`@/lib/email`) and `isShortenableUrl` (`@/lib/url`).

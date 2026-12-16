@@ -10,13 +10,17 @@ const MAX_HEIGHT = 288;
 
 /**
  * Shows `popover` in the browser's top layer, pinned under `anchor` (or above it when there is
- * more room there). The top layer keeps the list above dialogs and outside any parent's
+ * more room there). The top layer keeps the popup above dialogs and outside any parent's
  * `overflow` clipping. The position follows scrolling and resizing while open.
+ *
+ * `fit: "anchor"` gives a list the control's width and caps its height; `fit: "content"` keeps
+ * the popup's own size (a calendar) and only shifts it left to stay inside the window.
  */
-function useAnchoredPopover(
+export function useAnchoredPopover(
   open: boolean,
   anchorRef: RefObject<HTMLElement | null>,
   popoverRef: RefObject<HTMLElement | null>,
+  fit: "anchor" | "content" = "anchor",
 ) {
   useLayoutEffect(() => {
     const popover = popoverRef.current;
@@ -29,10 +33,17 @@ function useAnchoredPopover(
       const spaceBelow = window.innerHeight - rect.bottom - GAP - EDGE;
       const spaceAbove = rect.top - GAP - EDGE;
       const flip = popover.scrollHeight > spaceBelow && spaceAbove > spaceBelow;
+      const space = flip ? spaceAbove : spaceBelow;
 
-      popover.style.left = `${rect.left}px`;
-      popover.style.width = `${rect.width}px`;
-      popover.style.maxHeight = `${Math.min(MAX_HEIGHT, flip ? spaceAbove : spaceBelow)}px`;
+      if (fit === "anchor") {
+        popover.style.left = `${rect.left}px`;
+        popover.style.width = `${rect.width}px`;
+        popover.style.maxHeight = `${Math.min(MAX_HEIGHT, space)}px`;
+      } else {
+        const maxLeft = window.innerWidth - popover.offsetWidth - EDGE;
+        popover.style.left = `${Math.max(EDGE, Math.min(rect.left, maxLeft))}px`;
+        popover.style.maxHeight = `${space}px`;
+      }
       popover.style.top = flip ? "auto" : `${rect.bottom + GAP}px`;
       popover.style.bottom = flip ? `${window.innerHeight - rect.top + GAP}px` : "auto";
     };
@@ -45,7 +56,7 @@ function useAnchoredPopover(
       window.removeEventListener("scroll", place, true);
       if (popover.isConnected && popover.matches(":popover-open")) popover.hidePopover();
     };
-  }, [open, anchorRef, popoverRef]);
+  }, [open, anchorRef, popoverRef, fit]);
 }
 
 export type ListboxOption = { value: string; label: string };

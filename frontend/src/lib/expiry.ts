@@ -16,7 +16,7 @@ export type ExpiryMode = "keep" | "never" | "preset" | "custom";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Local calendar date as yyyy-mm-dd, the format of <input type="date">. */
+/** Local calendar date as yyyy-mm-dd, the value format of `DateField`. */
 export function toDateInputValue(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");

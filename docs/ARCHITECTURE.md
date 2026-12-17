@@ -20,6 +20,7 @@
 | Frontend language | TypeScript (`strict: true`) | ^5 | Implemented |
 | Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 | Implemented |
 | Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme (ADR-005) | Tailwind 4.3.5 | Implemented |
+| QR codes | `uqr` (module grid only; SVG and PNG drawn by `lib/qr.ts` and `lib/qrImage.ts`) | 0.1.3 | Implemented (Phase 8, ADR-019) |
 | Package manager | npm | 11.13.0 (Node.js 24.16.0) | Implemented |
 | Backend | FastAPI (Python 3.11) + Uvicorn + `pwdlib[argon2]` + `PyJWT`; `dnspython` for TXT lookups | FastAPI 0.168.1, dnspython 2.9.2 | Implemented (Phases 2–3, ADR-006/009/010; dnspython ADR-018) |
 | Database | PostgreSQL (Docker `postgres:16-alpine`) + SQLAlchemy 2.0 + `asyncpg` + Alembic | PostgreSQL 16, SQLAlchemy 2.1.10 | Implemented (`users`, `links`, ADR-009/010) |
@@ -108,6 +109,7 @@
 │   │   │                   useChartCursor, chartScale.ts, labels.ts
 │   │   ├── domains/        DomainsView (the /dashboard/domains page), AddDomainForm, DomainCard, DomainStates,
 │   │   │                   RemoveDomainDialog, useVerifiedDomains (domain menu in CreateLinkForm)
+│   │   ├── qr/             QrCodeButton (opens the dialog), QrCodeDialog (preview, notes, downloads), QrCodeImage
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
@@ -121,7 +123,8 @@
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
 │   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, contact.ts, expiry.ts, metadata.ts (createPageMetadata),
 │   │                       analytics.ts (API call and types), analyticsRange.ts (date presets and range checks),
-│   │                       domains.ts (domain API calls and types), domainName.ts (domain input check)
+│   │                       domains.ts (domain API calls and types), domainName.ts (domain input check),
+│   │                       qr.ts (QR matrix, style, SVG, PNG scale, file names), qrImage.ts (canvas PNG, download)
 │   ├── tests/              Node built-in test runner tests for pure helpers (`npm test`)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
@@ -182,6 +185,7 @@
 - `TagInput` adds tags on Enter or comma, and suggests the user's existing tags in a custom list (`forms/listbox.tsx`).
 - `ExpiryField` offers keep / never / 90 days / custom date. A custom date means the end of that day in the user's time zone (`src/lib/expiry.ts`).
 - `LinkEditorDialog` and `DeleteLinkDialog` are built on `ui/Dialog` (native `<dialog>` with `showModal()`). The editor sends only the fields that changed and warns before a rename frees the old alias.
+- QR codes (ADR-019): `QrCodeButton` sits on each `LinkCard` and `LinkTable` row, the Shorten card and the home `ShortenForm` result. It mounts `QrCodeDialog` only while open. The dialog encodes the link's `short_url` exactly as the backend returned it (`createQrMatrix`, level M), previews it with `QrCodeImage`, and downloads an SVG (`qrSvg`) or a PNG (`qrPngBlob`, whole pixels per module, at most 1024 px). Encoding (`QrMatrix`) and drawing (`QrStyle`) are separate so customization can be added later. Canvases are shrunk to 0 x 0 after use and object URLs revoked after 10 seconds.
 - `ExpiryDefaultsCard` saves the account default with `PATCH /api/v1/account/preferences` and updates `AuthProvider`.
 - Every `401` from these calls goes through one handler, which expires the session and redirects to `/login`.
 
@@ -314,6 +318,7 @@ Implemented in Phase 3 (ADR-010):
 - For an active link the redirect builds the click from the `Referer`, `Accept-Language` and `User-Agent` headers and the client IP (used for the location lookup, then dropped), sends the `302`, and then inserts the click in a background task with its own database session. Bots are not recorded; a failure is logged and never affects the redirect.
 - Domains page: add (`POST /api/v1/domains`), then the user creates the records at their DNS provider and selects "Check now" (`POST /api/v1/domains/{id}/verify`). The backend looks up the TXT record with dnspython and stores the result. Once verified, the Shorten page offers the domain and sends `domain_id` with the new link.
 - A visit to `https://<branded domain>/<code>` reaches the same redirect route. The backend finds the live verified domain for the `Host` and looks the code up among that domain's links only.
+- QR codes are made in the browser from the `short_url` already in the page: no request is sent, and the code opens the short link, so it follows later destination changes.
 - The analytics page sends the browser's time zone and the chosen range; the backend checks the zone in PostgreSQL, converts the local midnights to UTC bounds and groups the clicks by local time in SQL. No figures are cached or stored.
 - The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
@@ -332,6 +337,8 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Phase 8 QR codes (ADR-019): `uqr`, `lib/qr.ts`, `lib/qrImage.ts`, `components/qr/`, QR buttons on link cards, the link table, the Shorten card and the home result; no backend change.
 
 2026-12-17: Phase 7 branded domains (ADR-018): `domains` table, `links.domain_id`, codes unique per domain, TXT verification, Host-based routing, `/dashboard/domains`, certificate-check endpoint.
 

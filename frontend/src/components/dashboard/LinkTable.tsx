@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { QrCodeButton } from "@/components/qr/QrCodeButton";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { ChartIcon, CheckIcon, CopyIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
+import { ChartIcon, CheckIcon, CopyIcon, PencilIcon, QrCodeIcon, TrashIcon } from "@/components/ui/icons";
 import { describeLinkStatus, formatDate } from "@/lib/expiry";
 import type { LinkItemProps, LinkListProps } from "./LinkList";
 import { analyticsHref, formatClicks, splitUrl, TagList } from "./linkDisplay";
@@ -115,6 +116,15 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           >
             {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
           </button>
+          <QrCodeButton
+            shortUrl={link.short_url}
+            status={link.status}
+            label={`QR code for ${link.short_code}`}
+            title="QR code"
+            className={`${iconActionClass} bg-surface`}
+          >
+            <QrCodeIcon width={16} height={16} />
+          </QrCodeButton>
           <Link
             href={analyticsHref(link.id)}
             aria-label={`Analytics for ${link.short_code}`}

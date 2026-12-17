@@ -763,6 +763,35 @@ Option 2:
 
 ---
 
+### ADR-019: QR codes drawn in the browser with uqr
+
+**Date:** 2026-12-17
+
+**Status:** Accepted. Approved by the owner with four decisions (browser generation with `uqr`; anonymous home-page links get QR codes; expired and disabled links can still download, with a note; no customization yet) and five requirements: standard, scannable codes; long and branded URLs tested; canvases, object URLs and dialogs cleaned up; the exact `short_url` from the backend encoded; a design that customization can extend.
+
+**Context:** Phase 8 adds a downloadable QR code for each link. The code must open the short link (so it keeps working when the destination changes), work for branded domains, and be safe to print.
+
+**Decision:**
+- **No backend change.** The browser encodes the `short_url` the backend returned, character for character; the frontend never rebuilds a URL. No new endpoint, table or stored image.
+- **Library:** `uqr` 0.1.3 (MIT, no dependencies; a port of the Nayuki reference encoder). It returns the module grid only; drawing is ours.
+- **Standard settings:** byte mode, error correction level M (15%) with no automatic boost, the smallest version that fits (a short default link is version 3; the longest possible branded link, 326 characters, is version 13), the encoder's mask choice, black on white, and a 4-module quiet zone.
+- **Formats:** SVG as vector paths (one path of horizontal runs, `crispEdges`); PNG up to 1024 px with a whole number of pixels per module, so module edges stay sharp. File names are `<host>-<code>-qr.png|svg`.
+- **Split for later customization.** `lib/qr.ts` (pure, tested) turns text into a `QrMatrix` and draws it with a `QrStyle` (colours, quiet zone, error correction). `lib/qrImage.ts` holds the browser-only parts (canvas PNG, download). Colours, logos or sizes can be added to `QrStyle` later without touching the encoder or the dialog's callers.
+- **UI:** one `QrCodeDialog`, opened by `QrCodeButton` from the link card, the link table, the dashboard Shorten card and the home page result. The dialog only exists while open. Expired and disabled links show what scanning will open.
+- **Cleanup:** the PNG canvas is shrunk to 0 x 0 right after encoding; each object URL is revoked 10 seconds after its download starts; a PNG that finishes after the dialog closed is dropped. The shared `Dialog` close button now closes the native dialog first (like Esc), so focus returns to the button that opened it.
+
+**Alternatives considered:**
+- Server-side images from the backend: an extra endpoint and image library for something the browser does well, and more load per download.
+- Other encoders (`qrcode`): larger, with dependencies and their own renderers we would not use.
+- Level H, or boosting the level when space allows: denser codes with no benefit until logos are added; the level is a `QrStyle` option for that day.
+
+**Consequences:**
+- Scanning was checked with two independent decoders (zxing-cpp and OpenCV), camera-like damage and a second encoder, but not yet with physical Android or iPhone cameras.
+- A QR code for an expired or disabled link opens that link's status page until the link changes.
+- Customization (colours, logo, size) is not offered yet.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

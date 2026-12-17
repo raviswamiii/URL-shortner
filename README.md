@@ -4,7 +4,7 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–7 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard and branded domains.
+> **Status:** Phases 1–8 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard, branded domains and QR codes.
 > - Visitors can shorten URLs anonymously (rate-limited).
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
@@ -14,14 +14,15 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 > - `/dashboard/analytics` charts clicks for all links or one link over any range up to 2 years (in the browser's time zone): clicks over time, top referrers, countries, cities, languages, devices, operating systems and browsers, popular days and hours, and top links.
 >
 > - `/dashboard/domains` connects up to 5 of your own domains (such as `go.yourbrand.com`), verified with a DNS TXT record; new links can use a verified domain. HTTPS for branded domains comes with deployment (Phase 11).
+> - Every short link has a QR code (link list, Shorten page and the home page result), downloadable as PNG (up to 1024 px) or SVG. It opens the short link, so it keeps working when the destination changes.
 >
-> QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> The public API arrives in a later phase. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
 | Part | Technology |
 |---|---|
-| Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, in [`frontend/`](frontend/) |
+| Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, plus `uqr` (QR codes), in [`frontend/`](frontend/) |
 | Admin panel | A second Next.js 16 app with the same stack and design, in [`admin/`](admin/) |
 | Backend | FastAPI (Python 3.11) with SQLAlchemy 2.0 (`asyncpg`), Alembic and `dnspython` (branded domain checks), in [`backend/`](backend/) |
 | Database | PostgreSQL 16 (via Docker Compose for local development) |

@@ -85,7 +85,7 @@
 - [ ] HTTPS for branded domains: moved to Phase 11, with the hosting provider.
 
 ### Phase 8: QR codes
-- [ ] Generate and download a QR code for each link.
+- [x] Generate and download a QR code for each link (2026-12-17, ADR-019).
 
 ### Phase 9: Public API
 - [ ] API keys (create, revoke).
@@ -113,7 +113,7 @@
 | M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
 | M3.5: Admin panel | Admin and super admin panel for users, links and messages (ADR-014) | Done (2026-12-17) |
 | M4: Tracking and analytics | Phases 5 and 6 | Done (2026-12-17) |
-| M5: Domains, QR codes and API | Phases 7, 8 and 9 | In progress (Phase 7 done 2026-12-17) |
+| M5: Domains, QR codes and API | Phases 7, 8 and 9 | In progress (Phases 7 and 8 done 2026-12-17) |
 | M6: Production | Phases 10 and 11 | Pending |
 
 ## 4. Dependencies and Risks

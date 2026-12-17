@@ -135,6 +135,14 @@ export function GlobeIcon(props: IconProps) {
   );
 }
 
+export function DownloadIcon(props: IconProps) {
+  return (
+    <BaseIcon {...props}>
+      <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+    </BaseIcon>
+  );
+}
+
 export function QrCodeIcon(props: IconProps) {
   return (
     <BaseIcon {...props}>

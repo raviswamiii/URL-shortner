@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRightIcon, CheckIcon, CopyIcon } from "@/components/ui/icons";
+import { QrCodeButton } from "@/components/qr/QrCodeButton";
+import { ArrowRightIcon, CheckIcon, CopyIcon, QrCodeIcon } from "@/components/ui/icons";
 import { buttonClass, cardClass, eyebrowClass } from "@/components/ui/styles";
 import type { ShortenedLink } from "@/lib/links";
 import { CreateLinkForm } from "./CreateLinkForm";
@@ -57,7 +58,7 @@ export function ShortenView() {
   );
 }
 
-/** The link just created: its short URL big enough to read out, with copy and a way to all links. */
+/** The link just created: its short URL big enough to read out, with copy, its QR code and a way to all links. */
 function CreatedLinkCard({ link }: { link: ShortenedLink }) {
   const { copied, copy } = useCopyText();
   return (
@@ -90,6 +91,15 @@ function CreatedLinkCard({ link }: { link: ShortenedLink }) {
           {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
           {copied ? "Copied" : "Copy link"}
         </button>
+        <QrCodeButton
+          shortUrl={link.short_url}
+          status={link.status}
+          label={`QR code for ${link.short_code}`}
+          className={buttonClass("secondary", "sm")}
+        >
+          <QrCodeIcon width={16} height={16} />
+          QR code
+        </QrCodeButton>
         <Link href="/dashboard/links" className={buttonClass("secondary", "sm")}>
           All links
           <ArrowRightIcon width={16} height={16} />

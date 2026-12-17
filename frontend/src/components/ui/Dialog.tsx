@@ -14,6 +14,8 @@ type DialogProps = {
  * Modal dialog built on the native <dialog> element, so focus trapping, Esc to close and the
  * backdrop come from the browser. `onClose` runs for Esc and the close button, and also when
  * the parent closes the dialog by setting `open` to false, so it must be safe to call twice.
+ * The close button closes the native dialog first, like Esc, so the page is no longer inert when
+ * `onClose` runs and a parent can move focus back to its trigger.
  * Children only render while open, so forms inside start fresh each time.
  */
 export function Dialog({ open, onClose, title, children }: DialogProps) {
@@ -42,7 +44,7 @@ export function Dialog({ open, onClose, title, children }: DialogProps) {
             </h2>
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => dialogRef.current?.close()}
               aria-label="Close"
               className="-mt-1 -mr-1 rounded-lg p-1 text-muted transition-colors hover:text-foreground"
             >

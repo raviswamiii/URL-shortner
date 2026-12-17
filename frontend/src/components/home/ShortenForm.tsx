@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { BreakableUrl } from "@/components/ui/BreakableUrl";
-import { ArrowRightIcon, CheckIcon, CopyIcon } from "@/components/ui/icons";
+import { QrCodeButton } from "@/components/qr/QrCodeButton";
+import { ArrowRightIcon, CheckIcon, CopyIcon, QrCodeIcon } from "@/components/ui/icons";
 import { buttonClass } from "@/components/ui/styles";
 import { createShortLink, type ShortenedLink } from "@/lib/links";
 import { isShortenableUrl } from "@/lib/url";
@@ -143,14 +144,24 @@ export function ShortenForm() {
                   <BreakableUrl text={state.link.short_url} />
                 </a>
               </div>
-              <button
-                type="button"
-                onClick={() => handleCopy(state.link.short_url)}
-                className={`${buttonClass("secondary", "sm")} shrink-0`}
-              >
-                {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
-                {copied ? "Copied" : "Copy link"}
-              </button>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopy(state.link.short_url)}
+                  className={buttonClass("secondary", "sm")}
+                >
+                  {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
+                  {copied ? "Copied" : "Copy link"}
+                </button>
+                <QrCodeButton
+                  shortUrl={state.link.short_url}
+                  label="QR code for your short link"
+                  className={buttonClass("secondary", "sm")}
+                >
+                  <QrCodeIcon width={16} height={16} />
+                  QR code
+                </QrCodeButton>
+              </div>
             </div>
             {copyError && <p className="mt-2 text-xs text-muted">{copyError}</p>}
           </div>

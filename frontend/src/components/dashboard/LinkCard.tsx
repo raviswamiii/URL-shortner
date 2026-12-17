@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
+import { QrCodeButton } from "@/components/qr/QrCodeButton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
   CalendarIcon,
@@ -11,6 +12,7 @@ import {
   ExternalLinkIcon,
   GlobeIcon,
   PencilIcon,
+  QrCodeIcon,
   TagIcon,
   TrashIcon,
   type IconProps,
@@ -27,7 +29,7 @@ const cardActionClass =
 
 /**
  * One saved link as a card, for narrow link lists: a lavender header with the short URL and a
- * Copy button, labelled tiles for destination, status, tags and dates, then Open / Edit / Delete.
+ * Copy button, labelled tiles for destination, status, tags and dates, then Open / QR code / Edit / Delete.
  */
 export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
   const { copied, copy } = useCopyText();
@@ -109,7 +111,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
         </InfoTile>
       </dl>
 
-      <div className={`mt-3 grid gap-2 ${canEdit ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div className={`mt-3 grid gap-2 ${canEdit ? "grid-cols-2 @sm:grid-cols-4" : "grid-cols-2 @sm:grid-cols-3"}`}>
         <a
           href={link.short_url}
           target="_blank"
@@ -120,6 +122,15 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           <ExternalLinkIcon width={16} height={16} />
           Open
         </a>
+        <QrCodeButton
+          shortUrl={link.short_url}
+          status={link.status}
+          label={`QR code for ${link.short_code}`}
+          className={cardActionClass}
+        >
+          <QrCodeIcon width={16} height={16} />
+          QR code
+        </QrCodeButton>
         {canEdit ? (
           <button
             type="button"
@@ -135,7 +146,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           type="button"
           onClick={() => onDelete(link)}
           aria-label={`Delete ${link.short_code}`}
-          className={`${cardActionClass} hover:bg-pink hover:text-accent-contrast`}
+          className={`${cardActionClass} hover:bg-pink hover:text-accent-contrast ${canEdit ? "" : "col-span-2 @sm:col-span-1"}`}
         >
           <TrashIcon width={16} height={16} />
           Delete

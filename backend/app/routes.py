@@ -18,6 +18,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import raiseload
 
+from app.api_keys.auth import ApiReader, ApiWriter, OptionalLinkCreator
+from app.api_keys.keys import revoke_all_api_keys
 from app.config import settings
 from app.database import get_db
 from app.domains.hostnames import host_from_header
@@ -45,6 +47,8 @@ from app.schemas import (
     LinkSummaryResponse,
     LinkUpdateRequest,
     LoginRequest,
+    PasswordChangeRequest,
+    PasswordChangeResponse,
     PreferencesUpdateRequest,
     RegisterRequest,
     UserResponse,
@@ -58,8 +62,8 @@ from app.security import (
     generate_csrf_token,
     get_current_user,
     get_current_user_for_write,
-    get_optional_current_user,
     hash_password,
+    set_access_cookie,
     set_auth_cookies,
     verify_csrf,
     verify_password,
@@ -85,7 +89,6 @@ logger = logging.getLogger(__name__)
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 WriteUser = Annotated[User, Depends(get_current_user_for_write)]
-OptionalAuth = Annotated[tuple[User | None, bool], Depends(get_optional_current_user)]
 
 anon_rate_limiter = SlidingWindowRateLimiter(
     max_requests=settings.anon_rate_limit_per_minute,
@@ -105,6 +108,11 @@ contact_rate_limiter = SlidingWindowRateLimiter(
     max_requests=settings.contact_rate_limit_per_hour,
     window_seconds=3600,
 )
+# Per account: each attempt checks the current password, like a login.
+password_change_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=settings.auth_rate_limit_per_minute,
+    window_seconds=60,
+)
 
 router = APIRouter()
 
@@ -114,7 +122,12 @@ def _enforce_rate_limit(limiter: SlidingWindowRateLimiter, request: Request, mes
 
     `message` may contain a `{retry_after}` placeholder for the wait in seconds.
     """
-    retry_after = limiter.check(get_client_ip(request))
+    _enforce_rate_limit_for(limiter, get_client_ip(request), message)
+
+
+def _enforce_rate_limit_for(limiter: SlidingWindowRateLimiter, key: str, message: str) -> None:
+    """Raise 429 with Retry-After when `key` (an IP or an account) is over the limiter's budget."""
+    retry_after = limiter.check(key)
     if retry_after is not None:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -432,15 +445,16 @@ async def create_link(
     payload: LinkCreateRequest,
     request: Request,
     db: DbSession,
-    auth: OptionalAuth,
+    auth: OptionalLinkCreator,
     require_auth: bool = False,
 ) -> LinkResponse:
-    """Create a short link for an authenticated user (owned) or anonymous visitor (rate-limited).
+    """Create a short link for a signed-in user or API key (owned), or anonymously (rate-limited).
 
     Signed-in screens such as the dashboard pass `require_auth=true`: if their session has
-    expired, the request fails with 401 instead of silently creating a link with no owner.
+    expired, the request fails with 401 instead of silently creating a link with no owner. An API
+    key must have full access; a bad key answers 401 and never creates an anonymous link.
     """
-    user, from_cookie = auth
+    user, needs_csrf = auth
     uses_account_features = (
         payload.alias is not None
         or bool(payload.tags)
@@ -448,7 +462,7 @@ async def create_link(
         or payload.domain_id is not None
     )
     if user is not None:
-        if from_cookie:
+        if needs_csrf:
             verify_csrf(request)
         user_id: int | None = user.id
     elif require_auth:
@@ -509,7 +523,7 @@ async def create_link(
 
 @router.get("/api/v1/links", response_model=LinkListResponse)
 async def list_my_links(
-    current_user: CurrentUser,
+    current_user: ApiReader,
     db: DbSession,
     q: Annotated[str | None, Query(max_length=200)] = None,
     tag: Annotated[str | None, Query(max_length=64)] = None,
@@ -608,7 +622,7 @@ async def summarize_my_links(current_user: CurrentUser, db: DbSession) -> LinkSu
 
 
 @router.get("/api/v1/tags", response_model=list[str])
-async def list_my_tags(current_user: CurrentUser, db: DbSession) -> list[str]:
+async def list_my_tags(current_user: ApiReader, db: DbSession) -> list[str]:
     """Every tag the user has on a non-deleted link, alphabetically (for the filter menu)."""
     try:
         result = await db.execute(user_tags_query(current_user.id))
@@ -622,7 +636,7 @@ async def list_my_tags(current_user: CurrentUser, db: DbSession) -> list[str]:
 @router.get("/api/v1/links/{link_id}", response_model=LinkResponse)
 async def get_my_link(
     link_id: int,
-    current_user: CurrentUser,
+    current_user: ApiReader,
     db: DbSession,
 ) -> LinkResponse:
     """Return a single link only if owned by the authenticated user."""
@@ -634,7 +648,7 @@ async def get_my_link(
 async def update_link(
     link_id: int,
     payload: LinkUpdateRequest,
-    current_user: WriteUser,
+    current_user: ApiWriter,
     db: DbSession,
 ) -> LinkResponse:
     """Change an owned link's destination, alias, tags or expiration.
@@ -678,7 +692,7 @@ async def update_link(
 
 
 @router.delete("/api/v1/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_link(link_id: int, current_user: WriteUser, db: DbSession) -> Response:
+async def delete_link(link_id: int, current_user: ApiWriter, db: DbSession) -> Response:
     """Soft-delete an owned link: it leaves the dashboard and its short URL answers 410."""
     link = await get_owned_link(db, link_id, current_user, lock=True)
     now = datetime.now(UTC)
@@ -711,6 +725,48 @@ async def update_preferences(
         ) from exc
     await db.refresh(current_user)
     return _to_user_response(current_user)
+
+
+@router.post("/api/v1/account/password", response_model=PasswordChangeResponse)
+async def change_password(
+    payload: PasswordChangeRequest,
+    current_user: WriteUser,
+    db: DbSession,
+    response: Response,
+) -> PasswordChangeResponse:
+    """Replace the account password. 400 when the current one doesn't match.
+
+    Every other session ends (see `credential_fingerprint`); this one gets a new session cookie.
+    API keys keep working unless `revoke_api_keys` is set, which revokes them all in the same
+    transaction, so they fail from the very next request.
+    """
+    _enforce_rate_limit_for(
+        password_change_rate_limiter,
+        f"user:{current_user.id}",
+        "Too many attempts. Try again in {retry_after}s.",
+    )
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect."
+        )
+    if payload.new_password == payload.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose a new password that differs from the current one.",
+        )
+    current_user.password_hash = hash_password(payload.new_password)
+    revoked = 0
+    try:
+        if payload.revoke_api_keys:
+            revoked = await revoke_all_api_keys(db, current_user.id, datetime.now(UTC))
+        await db.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise database_unavailable(
+            exc, "changing password", "Unable to change your password right now."
+        ) from exc
+    set_access_cookie(response, create_access_token(current_user))
+    return PasswordChangeResponse(revoked_api_keys=revoked)
 
 
 @router.get("/{short_code}", status_code=status.HTTP_302_FOUND, response_model=None)

@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
-from app.schemas import MAX_PASSWORD_LENGTH, check_new_password, check_person_name, normalize_email
+from app.schemas import check_person_name, normalize_email
 from app.shortener import EffectiveLinkStatus, LinkStatus
 
 AccountState = Literal["active", "blocked", "deleted"]
@@ -30,23 +30,6 @@ class AdminMeResponse(BaseModel):
     role: str
     must_change_password: bool
     created_at: datetime
-
-
-class PasswordChangeRequest(BaseModel):
-    current_password: str
-    new_password: str
-
-    @field_validator("current_password")
-    @classmethod
-    def validate_current(cls, value: str) -> str:
-        if not value or len(value) > MAX_PASSWORD_LENGTH:
-            raise ValueError("Enter your current password.")
-        return value
-
-    @field_validator("new_password")
-    @classmethod
-    def validate_new(cls, value: str) -> str:
-        return check_new_password(value)
 
 
 class AdminUserItem(BaseModel):

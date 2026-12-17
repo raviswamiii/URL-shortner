@@ -29,7 +29,7 @@
 - [x] About us page.
 - [x] Contact us page (messages are stored by `POST /api/v1/contact`; ADR-013).
 - [x] FAQ page.
-- [x] API documentation page (preview; the API is built in Phase 9).
+- [x] API documentation page (a preview at first; rewritten from the real API in Phase 9).
 - [x] Privacy policy, Terms and conditions, Cookie policy and Acceptable use policy (draft text).
 - [x] 404 Not Found page (and an error page).
 - [x] Responsive layouts.
@@ -88,10 +88,10 @@
 - [x] Generate and download a QR code for each link (2026-12-17, ADR-019).
 
 ### Phase 9: Public API
-- [ ] API keys (create, revoke).
-- [ ] Link CRUD and statistics endpoints.
-- [ ] Rate limiting.
-- [ ] Final API documentation (replace the Phase 1 preview).
+- [x] API keys (create, revoke) (2026-12-17, ADR-020).
+- [x] Link CRUD and statistics endpoints.
+- [x] Rate limiting (in memory; Redis in Phase 10).
+- [x] Final API documentation (replace the Phase 1 preview).
 
 ### Phase 10: Performance and security
 - [ ] Fast redirect path (Redis caching only if measurements show it is needed).
@@ -113,7 +113,7 @@
 | M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
 | M3.5: Admin panel | Admin and super admin panel for users, links and messages (ADR-014) | Done (2026-12-17) |
 | M4: Tracking and analytics | Phases 5 and 6 | Done (2026-12-17) |
-| M5: Domains, QR codes and API | Phases 7, 8 and 9 | In progress (Phases 7 and 8 done 2026-12-17) |
+| M5: Domains, QR codes and API | Phases 7, 8 and 9 | Done (2026-12-17) |
 | M6: Production | Phases 10 and 11 | Pending |
 
 ## 4. Dependencies and Risks

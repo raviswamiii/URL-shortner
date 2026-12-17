@@ -314,3 +314,33 @@ class PreferencesUpdateRequest(BaseModel):
         if value is not None and not 1 <= value <= MAX_DEFAULT_EXPIRY_DAYS:
             raise ValueError(f"Choose between 1 and {MAX_DEFAULT_EXPIRY_DAYS} days.")
         return value
+
+
+class PasswordChangeRequest(BaseModel):
+    """A password change by the signed-in account (dashboard settings and the admin panel).
+
+    `revoke_api_keys` also revokes every API key of the account in the same transaction.
+    Keys otherwise survive a password change, so routine changes don't break integrations.
+    """
+
+    current_password: str
+    new_password: str
+    revoke_api_keys: bool = False
+
+    @field_validator("current_password")
+    @classmethod
+    def validate_current(cls, value: str) -> str:
+        if not value or len(value) > MAX_PASSWORD_LENGTH:
+            raise ValueError("Enter your current password.")
+        return value
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new(cls, value: str) -> str:
+        return check_new_password(value)
+
+
+class PasswordChangeResponse(BaseModel):
+    """A password change succeeded: other sessions ended; says how many API keys were revoked."""
+
+    revoked_api_keys: int

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { FormStatus, TextField, formCardClass } from "@/components/forms/fields";
+import { CheckboxField, FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
 import { buttonClass, textLinkClass } from "@/components/ui/styles";
 import { changePassword } from "@/lib/auth";
@@ -62,6 +62,7 @@ export function ChangePasswordForm() {
       const updated = await changePassword({
         currentPassword: readSecret(formData, "currentPassword"),
         newPassword: readSecret(formData, "newPassword"),
+        revokeApiKeys: formData.get("revokeApiKeys") === "on",
       });
       updateAccount(updated);
       router.replace("/");
@@ -124,6 +125,12 @@ export function ChangePasswordForm() {
           autoComplete="new-password"
           error={errors.confirmPassword}
         />
+        {account.must_change_password ? null : (
+          <CheckboxField
+            name="revokeApiKeys"
+            label="Also revoke all my API keys. They keep working after a password change otherwise."
+          />
+        )}
       </div>
       <button type="submit" disabled={submitting} className={`${buttonClass("primary")} mt-6 w-full disabled:opacity-70`}>
         {submitting ? "Saving..." : "Save new password"}

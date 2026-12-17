@@ -267,7 +267,7 @@ Option 1:
 **Trade-offs:**
 
 - Two languages (TypeScript and Python) and two deployable services.
-- The website and the API need a shared contract; the Phase 1 API documentation page is a preview of it and must be updated when the API is built (Phase 9).
+- The website and the API need a shared contract; the Phase 1 API documentation page was a preview of it and was rewritten from the real API in Phase 9 (ADR-020).
 
 **Consequences:**
 
@@ -426,7 +426,7 @@ Phase 3 adds user accounts, login/logout, a protected dashboard, and link owners
 
 Option 2:
 - **Passwords:** Hashed with Argon2 via `pwdlib[argon2]`.
-- **Sessions:** `PyJWT` (`HS256`, secret from `JWT_SECRET_KEY`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (`Secure` controlled by `COOKIE_SECURE`). `Authorization: Bearer` extraction is kept as a secondary path in `_extract_token` for future Phase 9 API work.
+- **Sessions:** `PyJWT` (`HS256`, secret from `JWT_SECRET_KEY`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (`Secure` controlled by `COOKIE_SECURE`). `Authorization: Bearer` extraction was kept as a secondary path in `_extract_token` for future Phase 9 API work (superseded by ADR-020: `Bearer` now means an API key only).
 - **CSRF protection:** Non-HttpOnly `shrto9_csrf` cookie + `X-CSRF-Token` header verification + `Origin` check against `CORS_ORIGINS` on cookie-authenticated state-changing requests (`/api/v1/auth/logout` and authenticated `POST /api/v1/links`).
 - **Link ownership:** `links.user_id` is nullable (`NULL` for anonymous homepage links, `current_user.id` when signed in). Private endpoints (`GET /api/v1/links`, `GET /api/v1/links/{id}`) enforce owner-only access (`401`/`403`).
 - **Anonymous rate limiting:** In-memory per-IP sliding window (`ANON_RATE_LIMIT_PER_MINUTE`, default `10`) on anonymous `POST /api/v1/links`, returning `429` with `Retry-After`.
@@ -789,6 +789,66 @@ Option 2:
 - Scanning was checked with two independent decoders (zxing-cpp and OpenCV), camera-like damage and a second encoder, but not yet with physical Android or iPhone cameras.
 - A QR code for an expired or disabled link opens that link's status page until the link changes.
 - Customization (colours, logo, size) is not offered yet.
+
+---
+
+### ADR-020: Public REST API with API keys
+
+**Date:** 2026-12-17
+
+**Status:** Accepted. Approved by the owner with six decisions and four groups of requirements.
+- Decisions: the existing `/api/v1` endpoints with an allow-list for keys; `read` and `full` access; the account password to create a key, and keys survive password changes; the docs describe the real responses; `Bearer` means an API key only; 10 live keys per account, 60 requests per minute per key and 30 failed key attempts per minute per IP.
+- Password changes: keys survive a routine change; the user can revoke every key while changing the password; revocation takes effect at once.
+- API security: CORS is never the access control; every request validates its key; secrets never appear in frontend JavaScript, logs, error responses or the docs; key management accepts only a browser session with CSRF protection.
+- Rate limiting: stays in memory for now, with its limits documented and an easy swap to Redis in Phase 10.
+- Key handling: keys come from a cryptographically secure generator, are shown once, stop working as soon as they are revoked, and read-only keys can't change anything.
+
+**Context:** Phase 9 opens the API to scripts and other services. Until now every signed-in endpoint used the session cookie, and `_extract_token` also accepted a session JWT as `Authorization: Bearer` (ADR-010). The Phase 1 `/api-docs` page was a preview with invented ids (`lnk_...`), a `/stats` path and an error envelope the backend never sent.
+
+**Decision:**
+- **Same endpoints, with an allow-list.** Keys work on nine routes only:
+  - `POST` and `GET /api/v1/links`;
+  - `GET`, `PATCH` and `DELETE /api/v1/links/{id}`;
+  - `GET /api/v1/links/{id}/analytics` and `GET /api/v1/analytics`;
+  - `GET /api/v1/tags` and `GET /api/v1/domains`.
+  - Every other signed-in endpoint answers any `Authorization` header with `401` "API keys can't be used on this endpoint." (`refuse_api_credentials`). Tests check the exact list and walk every other signed-in route.
+- **`Bearer` means an API key only.** The session-JWT-as-Bearer path is removed. When an `Authorization` header is present, it decides alone. A missing, malformed, unknown or revoked key answers `401` with `WWW-Authenticate: Bearer`, and the request never falls back to the cookie or to an anonymous one.
+- **Key format and storage:**
+  - A key is `shrto9_` plus `secrets.token_urlsafe(32)` (256 random bits, 50 characters).
+  - Only its SHA-256 hash (unique index) and a 12-character prefix are stored. Requests are matched by hash and compared with `hmac.compare_digest`.
+  - SHA-256 rather than Argon2: the key is long and random, and every API request needs the lookup.
+  - The secret is returned once, with `Cache-Control: no-store`, and never listed again.
+- **Access levels.** `read` keys can use the `GET` routes. `POST`, `PATCH` and `DELETE` need a `full` key (`403` otherwise). Cookie requests on the same routes still need CSRF.
+- **Key management** (`/api/v1/api-keys`: list, create, revoke):
+  - It needs a browser session. Create and revoke also need CSRF and an allowed `Origin`.
+  - Creating a key needs the account password, so a stolen session alone can't make one.
+  - Creation is rate-limited per account and stops at 10 live keys (`409`, with a row lock on the user).
+  - Revocation sets `revoked_at`; the next request with that key gets `401`.
+- **Password changes.** Keys survive a routine change.
+  - New `POST /api/v1/account/password` (users, from the Settings page). The admin `POST /api/v1/admin/password` gains the same option.
+  - Both take `revoke_api_keys`. When it is true, every live key is revoked in the same transaction and the count is returned; for admins the count goes into the activity log details.
+  - Keys of blocked accounts get `403`; keys of deleted accounts get `401`.
+- **Rate limits** (in memory, `app/rate_limit.py`):
+  - 60 requests per minute per key (`API_KEY_RATE_LIMIT_PER_MINUTE`). Answers carry `X-RateLimit-Limit` and `X-RateLimit-Remaining`; a `429` adds `Retry-After`.
+  - 30 failed key attempts per minute per IP (`API_KEY_FAILURE_RATE_LIMIT_PER_MINUTE`).
+  - `hit()` returns the remaining count. In Phase 10 a Redis class can replace the limiter behind the same `hit`, `check` and `reset` calls.
+- **CORS is not an access control.** The key is checked on every request, whatever the `Origin`. CORS only decides what browsers may read.
+- **`last_used_at`** is written at most once a minute per key.
+- **Documentation.** `/api-docs` describes the real responses: numeric ids, `{"detail": ...}` errors and the real status codes. Its endpoint table comes from `frontend/src/content/apiEndpoints.json`, and a backend test fails if that file differs from the routes that take keys.
+- This supersedes ADR-010's note that Bearer extraction was kept for Phase 9.
+
+**Alternatives considered:**
+- A separate public namespace (`/api/public/v1`): duplicate routes and schemas for the same data.
+- Permissions per endpoint: more than the two cases users need now.
+- Argon2-hashed keys: slow on every request, with no gain for 256-bit random secrets.
+- Session JWTs as Bearer tokens: they expire after 60 minutes and carry the account's full power.
+- Revoking keys on every password change: it would break integrations on routine changes, so it is an option instead.
+
+**Consequences:**
+- Limits are per process and reset on restart. With several workers, each worker counts on its own, so the real limit is several times higher. A shared store (Redis) comes in Phase 10.
+- The API also answers on branded hosts (ADR-018).
+- The Plans page still lists "API access" as a Pro feature. Plans don't exist yet, so every account can use the API.
+- A lost key can't be shown again; it must be revoked and replaced.
 
 ---
 

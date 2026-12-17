@@ -163,7 +163,7 @@ export function ManageVisual() {
   );
 }
 
-const apiRequest = `POST /v1/links
+const apiRequest = `POST /api/v1/links
 Authorization: Bearer YOUR_API_KEY
 
 { "url": "https://shop.example.com/sale",

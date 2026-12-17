@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     branded_domain_target: str | None = None
     domain_verify_rate_limit_per_minute: int = 10
     domain_check_rate_limit_per_minute: int = 120
+    # API keys (ADR-020): requests per key, and failed key attempts per IP.
+    api_key_rate_limit_per_minute: int = 60
+    api_key_failure_rate_limit_per_minute: int = 30
     # Separate, disposable database for the PostgreSQL integration tests (never the dev database).
     test_database_url: str | None = None
 

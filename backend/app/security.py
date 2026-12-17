@@ -20,6 +20,7 @@ JWT_ALGORITHM = "HS256"
 # JWT claim holding a digest of the password hash the session was issued against.
 CREDENTIAL_CLAIM = "cred"
 ACCOUNT_BLOCKED_MESSAGE = "This account has been blocked."
+API_KEY_NOT_ACCEPTED_MESSAGE = "API keys can't be used on this endpoint."
 
 password_hasher = PasswordHash.recommended()
 
@@ -139,17 +140,25 @@ def verify_csrf(request: Request) -> None:
         )
 
 
-def _extract_token(request: Request) -> tuple[str | None, bool]:
-    """Return (token, from_cookie). Supports HttpOnly cookie now and Bearer for future API use."""
-    cookie_token = request.cookies.get(ACCESS_COOKIE_NAME)
-    if cookie_token:
-        return cookie_token, True
+def _session_token(request: Request) -> str | None:
+    """The browser session token. Sessions live only in the HttpOnly cookie (ADR-010).
 
-    auth_header = request.headers.get("authorization")
-    if auth_header and auth_header.lower().startswith("bearer "):
-        return auth_header[7:].strip(), False
+    `Authorization: Bearer` carries API keys, never session tokens (ADR-020).
+    """
+    return request.cookies.get(ACCESS_COOKIE_NAME) or None
 
-    return None, False
+
+def refuse_api_credentials(request: Request) -> None:
+    """401 when a request sends an `Authorization` header to an endpoint that only takes sessions.
+
+    API keys work only on the endpoints that opt in (`app.api_keys.auth`); everywhere else a key,
+    or any other `Authorization` value, is refused instead of being ignored.
+    """
+    if request.headers.get("authorization") is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=API_KEY_NOT_ACCEPTED_MESSAGE,
+        )
 
 
 def _decode_token(token: str) -> tuple[int, str]:
@@ -186,8 +195,9 @@ async def get_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> User:
-    """Require a valid authenticated session and return the current User."""
-    token, _ = _extract_token(request)
+    """Require a valid browser session and return the current User (API keys refused)."""
+    refuse_api_credentials(request)
+    token = _session_token(request)
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -221,14 +231,8 @@ async def get_current_user_for_write(
     request: Request,
     user: Annotated[User, Depends(get_current_user)],
 ) -> User:
-    """Require a signed-in user for a state-changing request.
-
-    Browser sessions (cookie) must also pass the CSRF check; Bearer tokens can't be sent by
-    another site automatically, so they skip it.
-    """
-    _, from_cookie = _extract_token(request)
-    if from_cookie:
-        verify_csrf(request)
+    """Require a signed-in browser session that also passes the Origin and CSRF checks."""
+    verify_csrf(request)
     return user
 
 
@@ -236,12 +240,15 @@ async def get_optional_current_user(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> tuple[User | None, bool]:
-    """Return (User, from_cookie) when valid credentials exist, or (None, False) otherwise.
+    """Return (User, True) for a valid session cookie, or (None, False) otherwise.
 
     Expired or invalid cookies fall back to anonymous on public endpoints so visitors on the
-    homepage shortener are not blocked by stale cookies.
+    homepage shortener are not blocked by stale cookies. An `Authorization` header never falls
+    back to anonymous: endpoints that take API keys check it first (`app.api_keys.auth`).
     """
-    token, from_cookie = _extract_token(request)
+    refuse_api_credentials(request)
+    token = _session_token(request)
+    from_cookie = True
     if not token:
         return None, False
 

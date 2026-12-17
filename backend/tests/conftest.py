@@ -14,6 +14,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.api_keys.auth import api_key_failure_rate_limiter, api_key_rate_limiter
+from app.api_keys.routes import api_key_create_rate_limiter
 from app.config import settings
 from app.database import get_db
 from app.domains import dns_check
@@ -23,6 +25,7 @@ from app.routes import (
     anon_rate_limiter,
     contact_rate_limiter,
     login_rate_limiter,
+    password_change_rate_limiter,
     register_rate_limiter,
 )
 from app.tracking import recorder
@@ -36,6 +39,10 @@ RATE_LIMITERS = (
     contact_rate_limiter,
     domain_verify_rate_limiter,
     domain_check_rate_limiter,
+    api_key_rate_limiter,
+    api_key_failure_rate_limiter,
+    api_key_create_rate_limiter,
+    password_change_rate_limiter,
 )
 TEST_ORIGIN = "http://localhost:3000"
 

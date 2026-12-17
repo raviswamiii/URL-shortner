@@ -42,7 +42,6 @@ from app.admin.schemas import (
     MessageHandler,
     MessageStateFilter,
     MessageStats,
-    PasswordChangeRequest,
     RoleChangeRequest,
     StatsResponse,
     UserLinkCounts,
@@ -50,6 +49,7 @@ from app.admin.schemas import (
     UserStateFilter,
     UserStats,
 )
+from app.api_keys.keys import revoke_all_api_keys
 from app.authorization import (
     AdminUser,
     AdminWriter,
@@ -60,6 +60,7 @@ from app.authorization import (
 )
 from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Domain, Link, User
 from app.routes import DbSession, database_unavailable, single_link_click_count
+from app.schemas import PasswordChangeRequest
 from app.security import (
     create_access_token,
     hash_password,
@@ -337,6 +338,7 @@ async def change_own_password(
 
     Every session issued before the change stops working (see `credential_fingerprint`),
     including any opened with a leaked temporary password; this one gets a new session cookie.
+    `revoke_api_keys` also revokes the account's API keys in the same transaction (ADR-020).
     """
     if not verify_password(payload.current_password, admin.password_hash):
         raise HTTPException(
@@ -349,6 +351,9 @@ async def change_own_password(
         )
     admin.password_hash = hash_password(payload.new_password)
     admin.must_change_password = False
+    revoked_keys = 0
+    if payload.revoke_api_keys:
+        revoked_keys = await revoke_all_api_keys(db, admin.id, datetime.now(UTC))
     record_action(
         db,
         admin,
@@ -356,6 +361,7 @@ async def change_own_password(
         target_type="user",
         target_id=admin.id,
         target_label=admin.email,
+        details={"revoked_api_keys": revoked_keys} if revoked_keys else None,
     )
     await _commit(db, "changing password", "Unable to change your password right now.")
     set_access_cookie(response, create_access_token(admin))

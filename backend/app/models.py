@@ -140,6 +140,51 @@ class Domain(Base):
     )
 
 
+# API keys (Phase 9, ADR-020).
+MAX_API_KEY_NAME_LENGTH = 60
+# Characters of the key kept in clear for the list ("shrto9_" and 5 more).
+API_KEY_PREFIX_LENGTH = 12
+ApiKeyAccess = Literal["read", "full"]
+API_KEY_ACCESS_LEVELS: tuple[str, ...] = get_args(ApiKeyAccess)
+
+
+class ApiKey(Base):
+    """A key that lets a program use the API as its owner (Phase 9, ADR-020).
+
+    Only a SHA-256 digest of the key is stored; the key itself is shown once, when created.
+    Revoking sets `revoked_at`, which every request checks, so a revoked key fails at once.
+    `read` keys can only read; `full` keys can also create, change and delete links.
+    """
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(MAX_API_KEY_NAME_LENGTH), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(API_KEY_PREFIX_LENGTH), nullable=False)
+    key_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    access: Mapped[str] = mapped_column(String(8), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    # Written at most once a minute per key, so API calls don't each cause a write.
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_api_keys_user_id", "user_id"),
+        Index("uq_api_keys_key_hash", "key_hash", unique=True),
+        CheckConstraint(
+            "access IN (" + ", ".join(f"'{level}'" for level in API_KEY_ACCESS_LEVELS) + ")",
+            name="access_allowed",
+        ),
+    )
+
+
 class Link(Base):
     """Shortened URL record stored in PostgreSQL."""
 

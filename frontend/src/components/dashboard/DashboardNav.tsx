@@ -8,6 +8,7 @@ import {
   CloseIcon,
   GlobeIcon,
   GridIcon,
+  KeyIcon,
   LinkIcon,
   LogOutIcon,
   MenuIcon,
@@ -26,6 +27,7 @@ export const DASHBOARD_PAGES = [
   { href: "/dashboard/links", label: "Links", icon: LinkIcon },
   { href: "/dashboard/analytics", label: "Analytics", icon: ChartIcon },
   { href: "/dashboard/domains", label: "Domains", icon: GlobeIcon },
+  { href: "/dashboard/api-keys", label: "API keys", icon: KeyIcon },
   { href: "/dashboard/settings", label: "Settings", icon: SlidersIcon },
 ] as const satisfies readonly { href: string; label: string; icon: ComponentType<IconProps> }[];
 

@@ -1,10 +1,10 @@
 # SHRTO9
 
-SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to the original address. It is planned to support link management, click analytics, branded domains, QR codes and a public API.
+SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to the original address. It supports link management, click analytics, branded domains, QR codes and a public API.
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–8 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard, branded domains and QR codes.
+> **Status:** Phases 1–9 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard, branded domains, QR codes and the public API.
 > - Visitors can shorten URLs anonymously (rate-limited).
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
@@ -15,8 +15,9 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 >
 > - `/dashboard/domains` connects up to 5 of your own domains (such as `go.yourbrand.com`), verified with a DNS TXT record; new links can use a verified domain. HTTPS for branded domains comes with deployment (Phase 11).
 > - Every short link has a QR code (link list, Shorten page and the home page result), downloadable as PNG (up to 1024 px) or SVG. It opens the short link, so it keeps working when the destination changes.
+> - `/dashboard/api-keys` creates API keys (read-only or full access, shown once) for scripts and other services. Keys work on the link, analytics, tag and domain endpoints described on `/api-docs`, with 60 requests per minute per key. Settings has a password change that can also revoke every key.
 >
-> The public API arrives in a later phase. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> Performance and security work comes next (Phase 10). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -114,7 +115,7 @@ Locally every visit comes from `127.0.0.1`, so the location stays empty in devel
 
 A domain is verified with a TXT record on `_shrto9-verify.<domain>`, which only works for a real public domain. Tests fake the DNS lookup. To try the flow locally, add a domain on `/dashboard/domains` and mark that test domain verified in the database. Then open a link with a `Host` header, for example `curl -H "Host: go.example.com" http://127.0.0.1:8000/<code>`. Only `localhost`, `127.0.0.1` and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL` serve default links; any other host answers `404`. `BRANDED_DOMAIN_TARGET` (the CNAME target users are told to use) and HTTPS for branded domains are set up at deployment (Phase 11).
 
-PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`, `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE`, `DOMAIN_CHECK_RATE_LIMIT_PER_MINUTE`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
+PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`, `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE`, `DOMAIN_CHECK_RATE_LIMIT_PER_MINUTE`, `API_KEY_RATE_LIMIT_PER_MINUTE`, `API_KEY_FAILURE_RATE_LIMIT_PER_MINUTE`) and the other backend settings are listed in `backend/.env.example`. Rate limits are kept in memory: each backend worker counts on its own and a restart resets them (a shared store comes in Phase 10). For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
 
 ## Admin panel
 

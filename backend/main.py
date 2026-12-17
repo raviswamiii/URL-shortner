@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.admin.routes import router as admin_router
 from app.admin.routes import super_router as super_admin_router
 from app.analytics.routes import router as analytics_router
+from app.api_keys.auth import RATE_LIMIT_STATE_KEY, rate_limit_headers
+from app.api_keys.routes import router as api_keys_router
 from app.config import settings
 from app.database import engine
 from app.domains.routes import router as domains_router
@@ -53,6 +55,10 @@ def create_app() -> FastAPI:
     ) -> Response:
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
+        # Requests made with an API key report the key's rate limit budget (ADR-020).
+        rate_limit = getattr(request.state, RATE_LIMIT_STATE_KEY, None)
+        if rate_limit is not None and rate_limit.limit > 0:
+            response.headers.update(rate_limit_headers(rate_limit))
         if not request.url.path.startswith(API_DOCS_PATHS):
             response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         # HSTS is only meaningful over HTTPS, which is when secure cookies are enabled.
@@ -72,6 +78,7 @@ def create_app() -> FastAPI:
     application.include_router(super_admin_router)
     application.include_router(analytics_router)
     application.include_router(domains_router)
+    application.include_router(api_keys_router)
     application.include_router(router)
     return application
 

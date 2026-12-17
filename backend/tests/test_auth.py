@@ -296,7 +296,7 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
         )
         assert (await client_b.get(f"/api/v1/links/{owned_a_id}")).status_code == 404
 
-    # Future Bearer token compatibility works on owner-only link endpoints.
+    # Bearer means an API key only (ADR-020): a session token sent as Bearer is refused.
     async for bearer_client in _make_client(session):
         from app.security import create_access_token
 
@@ -305,8 +305,8 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
             f"/api/v1/links/{owned_a_id}",
             headers={"Authorization": f"Bearer {token}"},
         )
-        assert res.status_code == 200
-        assert res.json()["id"] == owned_a_id
+        assert res.status_code == 401
+        assert token not in res.text
 
 
 async def test_anonymous_shorten_rate_limit() -> None:

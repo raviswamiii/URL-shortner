@@ -18,7 +18,8 @@ from app.analytics.queries import (
     today_in_zone,
 )
 from app.analytics.schemas import AnalyticsRange, AnalyticsResponse, Interval
-from app.routes import CurrentUser, DbSession, database_unavailable, get_owned_link
+from app.api_keys.auth import ApiReader
+from app.routes import DbSession, database_unavailable, get_owned_link
 
 # Every account keeps 2 years of history until plans exist (ADR-017). Counted back from today,
 # so the longest range is 731 calendar days including today.
@@ -82,7 +83,7 @@ async def _load(
 
 @router.get("/analytics", response_model=AnalyticsResponse)
 async def my_analytics(
-    current_user: CurrentUser,
+    current_user: ApiReader,
     db: DbSession,
     start: StartDate = None,
     end: EndDate = None,
@@ -98,7 +99,7 @@ async def my_analytics(
 @router.get("/links/{link_id}/analytics", response_model=AnalyticsResponse)
 async def link_analytics(
     link_id: int,
-    current_user: CurrentUser,
+    current_user: ApiReader,
     db: DbSession,
     start: StartDate = None,
     end: EndDate = None,

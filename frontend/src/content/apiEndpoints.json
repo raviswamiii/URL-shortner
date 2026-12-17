@@ -1,0 +1,67 @@
+{
+  "endpoints": [
+    {
+      "id": "create-link",
+      "method": "POST",
+      "path": "/api/v1/links",
+      "access": "full",
+      "summary": "Create a short link."
+    },
+    {
+      "id": "list-links",
+      "method": "GET",
+      "path": "/api/v1/links",
+      "access": "read",
+      "summary": "List your links, one page at a time, with search, tag and status filters."
+    },
+    {
+      "id": "get-link",
+      "method": "GET",
+      "path": "/api/v1/links/{link_id}",
+      "access": "read",
+      "summary": "Get one of your links."
+    },
+    {
+      "id": "update-link",
+      "method": "PATCH",
+      "path": "/api/v1/links/{link_id}",
+      "access": "full",
+      "summary": "Change a link's destination, alias, tags or expiration."
+    },
+    {
+      "id": "delete-link",
+      "method": "DELETE",
+      "path": "/api/v1/links/{link_id}",
+      "access": "full",
+      "summary": "Delete a link. Its short URL stops working."
+    },
+    {
+      "id": "link-analytics",
+      "method": "GET",
+      "path": "/api/v1/links/{link_id}/analytics",
+      "access": "read",
+      "summary": "Clicks on one link over a date range."
+    },
+    {
+      "id": "analytics",
+      "method": "GET",
+      "path": "/api/v1/analytics",
+      "access": "read",
+      "summary": "Clicks on all your links over a date range, with the most-clicked links."
+    },
+    {
+      "id": "tags",
+      "method": "GET",
+      "path": "/api/v1/tags",
+      "access": "read",
+      "summary": "Every tag used on your links."
+    },
+    {
+      "id": "domains",
+      "method": "GET",
+      "path": "/api/v1/domains",
+      "access": "read",
+      "summary": "Your branded domains, to find the domain_id for new links."
+    }
+  ]
+}

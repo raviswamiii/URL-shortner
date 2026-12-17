@@ -2,7 +2,7 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 8 (QR codes) complete; Phase 9 (public REST API) next. Certificates and HTTPS for branded domains are deferred to Phase 11
+**Current Phase:** Phase 9 (public REST API) complete; Phase 10 (performance and security) next. Certificates and HTTPS for branded domains are deferred to Phase 11
 
 **Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
@@ -14,12 +14,27 @@
 - `/dashboard/analytics` charts clicks for all links or one link, up to 2 years back, in the browser's time zone (ADR-017).
 - `/dashboard/domains` connects up to 5 branded domains, verified with a DNS TXT record. New links can live on a verified domain, and each host serves only its own links (ADR-018).
 - Every link has a QR code (link card, link table, Shorten card and the home page result), downloadable as PNG or SVG and drawn in the browser from the backend's `short_url` (ADR-019).
+- `/dashboard/api-keys` creates and revokes API keys (`read` or `full` access). Keys work on the link, analytics, tag and domain endpoints, documented on `/api-docs`; users can change their password in Settings and revoke every key at once (ADR-020).
 
 **Last Updated:** 2026-12-17
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 9: Public REST API (2026-12-17, ADR-020):**
+- Migration `0009_api_keys`: `api_keys` table (owner, name, 12-character prefix, SHA-256 hash with a unique index, `access` `read`/`full`, `created_at`, `last_used_at`, `revoked_at`; `ON DELETE CASCADE`). Applied to the dev database with every row count unchanged.
+- Backend `app/api_keys/`:
+  - `keys.py`: generation (`secrets.token_urlsafe`), shape check, hashing, revoke-all;
+  - `auth.py`: key authentication, per-key and per-IP limits, and the `ApiReader`, `ApiWriter` and `OptionalLinkCreator` dependencies;
+  - `schemas.py`, `routes.py` (`GET`/`POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/{id}`).
+- Keys work on nine routes (links, link and overall analytics, tags, domains). Every other signed-in endpoint refuses an `Authorization` header with `401`. The session-JWT-as-Bearer path is gone.
+- `read` keys can't use `POST`, `PATCH` or `DELETE` (`403`). Revoked keys and deleted accounts get `401`, blocked accounts `403`.
+- Limits: 10 live keys per account, 60 requests per minute per key (with `X-RateLimit-*` headers), 30 failed key attempts per minute per IP, and creation limited per account.
+- Password changes: new `POST /api/v1/account/password` and a "Change password" card in Settings. It and the admin password change can revoke every API key at once; keys survive otherwise.
+- Frontend: `/dashboard/api-keys` (create with name, access and password; the key shown once with Copy; revoke with confirmation). `/api-docs` now describes the real API, with the endpoint table in `src/content/apiEndpoints.json` (checked by a backend test). The preview banner is gone.
+- Admin panel: a "revoke all my API keys" checkbox on the change-password form (not shown for a temporary password).
+- Tests: `test_api_keys.py` (18 tests) and `tests/apiKeys.test.ts` (3). The session JWT Bearer test now expects `401`.
 
 **Phase 8: QR codes (2026-12-17, ADR-019):**
 - No backend change. The frontend encodes the exact `short_url` the backend returned with `uqr` 0.1.3 (MIT, no dependencies).
@@ -322,11 +337,11 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–8 and the admin panel are implemented; Phase 8 is not committed yet (the owner commits).
+- Nothing in progress. Phases 1–9 and the admin panel are implemented; Phase 9 is not committed yet (the owner commits).
 
 ## 4. Pending Work
 
-1. Commit Phase 8 when the owner says so, then Phase 9 (public REST API).
+1. Commit Phase 9 when the owner says so, then Phase 10 (performance and security).
 1. QR codes: scan a downloaded code with a real Android and iPhone camera (only software decoders were used so far); customization (colours, logo, size) when the owner wants it (ADR-019).
 1. Phase 11, branded domains (ADR-018):
    - HTTPS certificates through the chosen host (on-demand TLS can ask `/internal/domain-check`);
@@ -336,10 +351,10 @@ Site-wide:
 1. Phase 10/11: delete click data older than 2 years; trust forwarded IP headers behind the production proxy.
 1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
-3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
+3. Owner review of Phase 1 items: draft legal text and placeholder plans (prices, and features such as "API access" and branded domains listed as paid while every account has them).
 4. Frontend component and browser test tools not yet chosen (pure helpers use `npm test`).
 5. Phase 10 security items from the audit:
-   - Redis-backed, proxy-aware rate limits;
+   - Redis-backed, proxy-aware rate limits (the API key limits included, ADR-020);
    - server-side session revocation on logout;
    - abuse checks for links to private or internal addresses.
 6. Install `pip-audit` and `mypy` for backend dependency scanning and type checks (not installed yet).
@@ -360,6 +375,10 @@ Site-wide:
   - a link can't move to another domain after it is created;
   - the admin panel can't list or moderate domains;
   - the 5-domain limit is the same for every account.
+- Public API (ADR-020):
+  - the per-key and failed-attempt limits are in memory: each worker counts on its own and a restart resets them (Phase 10, Redis);
+  - a key is shown only once; a lost key must be revoked and replaced;
+  - after revoking a key, keyboard focus goes to the page body, as after removing a domain.
 - Real DNS verification can't be shown end to end locally without a domain the team controls; tests fake the lookup.
 - Contact messages are only stored; nobody is notified by email yet. Admins read and handle them in the admin panel (ADR-014).
 - The admin app copies about a dozen UI files from `frontend/` (ADR-014); changes to one copy must be made to the other by hand.
@@ -381,7 +400,6 @@ Site-wide:
 - Production must set `COOKIE_SECURE=true` and `ENABLE_API_DOCS=false` in `backend/.env`.
 - Local performance (one Uvicorn worker): redirect p50 ~4 ms one at a time; ~350–400 redirects/s with 20–50 concurrent clients; link creation p50 ~12 ms; login ~60 ms (Argon2).
 - Locally on this machine, port `5432` was occupied by an unrelated container (`pms-db-1`), so local `.env` and `backend/.env` use `POSTGRES_PORT=5434` (`.env.example` keeps `5432`).
-- The API base URL on `/api-docs` is a placeholder (`https://api.example.com/v1`).
 - Legal pages are drafts and need legal review before launch.
 - Analytics figures and tables on the Home and Features pages are examples, labelled "Example data for illustration."
 - `npm install` printed `ERESOLVE overriding peer dependency` warnings. Install and build succeeded, and `npm audit` reported 0 vulnerabilities.
@@ -403,6 +421,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-17 | Phase 9 public REST API (ADR-020): migration `0009_api_keys`; `app/api_keys/` (key generation and hashing, key authentication, per-key and per-IP limits, `/api/v1/api-keys`); keys on nine allow-listed routes, every other signed-in endpoint refuses `Authorization`; session JWT no longer accepted as Bearer; `POST /api/v1/account/password` with optional key revocation, and the same option on the admin password change; `/dashboard/api-keys`, Settings "Change password" card, `/api-docs` rewritten from the real API (`content/apiEndpoints.json`) | migrations up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared; `ruff check`, `ruff format --check`, `pytest` (305 passed, 18 new); six deliberate code breaks each caught; frontend `tsc`, `lint`, `npm test` (33), `build`; admin `tsc`, `lint`, `build`; real `curl` and Playwright checks with throwaway accounts (below) |
 | 2026-12-17 | Phase 8 QR codes (ADR-019): `uqr` dependency; `lib/qr.ts`, `lib/qrImage.ts`; `components/qr/` (QrCodeImage, QrCodeDialog, QrCodeButton); QR buttons on the link card, link table, Shorten card and home result; `DownloadIcon`; `ui/Dialog` close button closes the native dialog first (focus fix); disabled link cards keep "QR code" on one line | frontend `tsc`, `lint`, `npm test` (30, 12 new), `build` (27 routes); three mutations each failed tests; backend `pytest` (287 passed), `ruff check`, `ruff format --check`; admin `tsc`, `lint`, `build`; independent encoder and decoder checks and a Playwright walkthrough (below) |
 | 2026-12-17 | Phase 7 branded domains (ADR-018): migration `0008_branded_domains` (`domains`, `links.domain_id`, codes unique per domain); `app/domains/` (domain checks, TXT verification with dnspython, list/add/verify/remove, `/internal/domain-check`); Host-based redirect routing (unknown hosts `404`); `domain_id` on link create and availability; branded `short_url` in every answer; `/dashboard/domains`; Domain menu in Customize; copy says two DNS records | 0008 up/down/up and a data-preservation check on `shrto9_test`, `upgrade head` on dev with rows compared; `ruff check`, `ruff format --check`, `pytest` (287 passed, 97 new); two mutations each failed their tests; frontend `tsc`, `lint`, `npm test` (18), `build` (27 routes); admin `tsc`, `lint`, `build`; Playwright check (below) |
 | 2026-12-17 | Phase 6 analytics dashboard (ADR-017): `app/analytics/` with two owner-only endpoints; `/dashboard/analytics` with range filters, clicks chart, ranked lists, heatmap and top links; links to it from the dashboard menu, link cards and table; homepage no longer claims unique visitors; frontend `npm test` | `ruff`, `pytest` (190 passed, 26 new); changing the grouping to UTC on purpose made 3 time zone tests fail; frontend `tsc`, `lint`, `npm test` (13), `build` (26 routes); Playwright check (below) |
@@ -430,6 +449,23 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-17 (Phase 9), with the backend, frontend (:3000) and admin (:3001) dev servers running:
+- Migrations: `0009` upgrade, downgrade to `0008` and upgrade again on `shrto9_test`; `upgrade head` on dev with every table's count and highest id compared before and after.
+- Backend: `ruff check`, `ruff format --check`, `pytest` (305 passed, 18 new).
+- Frontend: `tsc --noEmit`, `npm run lint`, `npm test` (33 passed), `npm run build`. Admin: `tsc --noEmit`, `npm run lint`, `npm run build`.
+- Six deliberate code breaks were each caught by the tests, and the files were restored byte for byte: read keys allowed to write, revoked keys accepted, session-only endpoints accepting `Authorization`, blocked accounts' keys accepted, `revoke_api_keys` ignored, and the per-key limit never refusing.
+- Real `curl` against :8000 with a throwaway account (deleted afterwards, with its links):
+  - key creation (`201`, `Cache-Control: no-store`), wrong password `400`, the list never shows a secret;
+  - management without CSRF or with a foreign `Origin` `403`, with a key `401`;
+  - every documented endpoint with a full key (`200`/`201`/`204`), with `X-RateLimit-*` headers;
+  - `409`, `422`, `404`, unknown and malformed keys `401` with `WWW-Authenticate: Bearer`, a session JWT as Bearer `401`, keys on `/auth/me`, `/links/summary`, domain create and password change `401`;
+  - a read key: `GET` `200`, `POST`/`PATCH`/`DELETE` `403`, link unchanged;
+  - a revoked key `401` at once; a password change kept the key, the change with revoke returned `{"revoked_api_keys":1}` and the key then got `401`;
+  - the 61st request in a minute `429` with `Retry-After`, the 31st failed attempt from one IP `429`;
+  - no key appeared in any response body or header except the one-time creation answer.
+- Playwright with a throwaway account (deleted afterwards): API keys page empty state, wrong password, the key shown once and copied exactly, gone from the page, storage and cookies after closing and after reload; revoke dialog; Settings password change with and without revoke; `/api-docs` with nine endpoints; no overflow at 390px; dark mode.
+- The dev database's counts were checked after each run and matched the starting figures.
 
 2026-12-17 (Phase 8), with the backend, frontend (:3000) and admin (:3001) dev servers running:
 - Standard check (scratch tools only, not in the repo): 34 codes from 14 to 2,331 characters (versions 1–13, 19, 29 and 40) were compared module by module with `segno` at the same version, level and mask, and all were identical.
@@ -528,7 +564,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit Phase 8 when the owner says so, then start **Phase 9 (public REST API)**. Scan a downloaded QR code with a real phone when convenient. HTTPS for branded domains waits for Phase 11.
+Commit Phase 9 when the owner says so, then start **Phase 10 (performance and security)**: shared (Redis) rate limits for the API and the rest of the app, abuse checks and the security review. Scan a downloaded QR code with a real phone when convenient. HTTPS for branded domains waits for Phase 11.
 
 ## 10. Instructions for Continuing
 

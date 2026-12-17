@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-17):** Phases 1–7 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017). Users connect branded domains on `/dashboard/domains`; each verified domain serves only its own links (ADR-018).
+> **Implementation status (2026-12-17):** Phases 1–9 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017). Users connect branded domains on `/dashboard/domains`; each verified domain serves only its own links (ADR-018). Links have downloadable QR codes (ADR-019). Scripts call the link, analytics, tag and domain endpoints with API keys made on `/dashboard/api-keys` (ADR-020).
 
 ## 1. Project Overview
 
@@ -47,12 +47,12 @@
 ├── .env.example           Docker PostgreSQL env template
 ├── docker-compose.yml     Local PostgreSQL 16 container with persistent volume & healthcheck
 ├── backend/               FastAPI + SQLAlchemy 2.0 + Alembic backend service
-│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, CONTACT_RATE_LIMIT_PER_HOUR, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS, optional GEOIP_DATABASE_PATH
+│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, CONTACT_RATE_LIMIT_PER_HOUR, API_KEY_RATE_LIMIT_PER_MINUTE, API_KEY_FAILURE_RATE_LIMIT_PER_MINUTE, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS, optional GEOIP_DATABASE_PATH
 │   ├── pyproject.toml     pytest and ruff configuration
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT, ua-parser, maxminddb)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`, `0008_branded_domains.py`, `0009_api_keys.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
@@ -61,11 +61,13 @@
 │   │   ├── authorization.py  Role dependencies: require_admin, require_super_admin (and their write and pending-password variants)
 │   │   ├── cli.py         Owner command: `python -m app.cli grant-super-admin|revoke-super-admin <email>`
 │   │   ├── admin/         Admin API: routes.py (`/api/v1/admin/*`, `/api/v1/admin/super/*`), queries.py, schemas.py, audit.py (activity log)
+│   │   ├── api_keys/      Public API keys (ADR-020): keys.py (generate, hash, revoke all), auth.py (key authentication, limits,
+│   │   │                  ApiReader/ApiWriter dependencies), schemas.py, routes.py (`/api/v1/api-keys*`)
 │   │   ├── analytics/     Analytics (ADR-017): routes.py (`/api/v1/analytics`, `/api/v1/links/{id}/analytics`, range checks), queries.py (grouped click queries), schemas.py
 │   │   ├── domains/       Branded domains (ADR-018): hostnames.py (domain checks, Host header parsing), dns_check.py (TXT lookup),
 │   │   │                  queries.py (verified and usable domains), schemas.py, routes.py (`/api/v1/domains*`, `/internal/domain-check`)
 │   │   ├── tracking/      Click tracking (ADR-016): parsing.py (referrer, language, device), geo.py (optional location database), recorder.py (build and save a click), counts.py (clicks per link)
-│   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
+│   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up, contact, domains, API keys); per process, swappable for Redis
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
 │   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
 │   │   ├── shortener.py   URL validation, Base62 short-code generator, collision retry, alias and tag rules, link status
@@ -73,7 +75,7 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`, `test_domains.py`;
+│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`, `test_domains.py`, `test_api_keys.py`;
 │                          unit tests `test_tracking_parsing.py`, `test_tracking_geo.py`, `test_domain_names.py`;
 │                          fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── admin/                 Separate Next.js admin panel (port 3001, ADR-014)
@@ -102,7 +104,7 @@
 │   │   ├── dashboard/      DashboardContext (shared dashboard state, auth guard, edit/delete dialogs), DashboardNav
 │   │   │                   (sidebar, phone menu), DashboardTopBar, one view per page (ShortenView, OverviewView,
 │   │   │                   LinksView, SettingsView), CreateLinkForm, DashboardStats, LinkFilters, LinkList (LinkCard + LinkTable),
-│   │   │                   LinkListStates, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard,
+│   │   │                   LinkListStates, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard, ChangePasswordCard,
 │   │   │                   useCopyText, and the shared fields AliasField, TagInput, ExpiryField
 │   │   ├── analytics/      AnalyticsView (the /dashboard/analytics page), RangeBar, SummaryTiles, ClicksChart,
 │   │   │                   BreakdownList, ActivityHeatmap, TopLinksTable, ChartCard, AnalyticsStates,
@@ -110,6 +112,8 @@
 │   │   ├── domains/        DomainsView (the /dashboard/domains page), AddDomainForm, DomainCard, DomainStates,
 │   │   │                   RemoveDomainDialog, useVerifiedDomains (domain menu in CreateLinkForm)
 │   │   ├── qr/             QrCodeButton (opens the dialog), QrCodeDialog (preview, notes, downloads), QrCodeImage
+│   │   ├── apiKeys/        ApiKeysView (the /dashboard/api-keys page), CreateApiKeyForm, NewApiKeyDialog (key shown once),
+│   │   │                   ApiKeyCard, RevokeApiKeyDialog, ApiKeyStates
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
@@ -117,14 +121,16 @@
 │   │   ├── contact/        ContactForm
 │   │   ├── theme/          Theme state helpers and ThemeToggle (sun/moon navbar button)
 │   │   └── ui/             Small primitives: icons, Logo, StatusPill, CheckList, Code (InlineCode, CodeBlock), Dialog, styles.ts
-│   ├── src/content/        Copy shared between pages: faqs.ts (grouped FAQ), plans.ts (placeholder prices)
+│   ├── src/content/        Copy shared between pages: faqs.ts (grouped FAQ), plans.ts (placeholder prices),
+│   │                       apiEndpoints.json (the endpoints that take API keys; checked by a backend test)
 │   ├── src/config/
 │   │   ├── site.ts         Site name, description, public URL (`NEXT_PUBLIC_SITE_URL`), backend API URL (`NEXT_PUBLIC_API_URL`)
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
 │   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, contact.ts, expiry.ts, metadata.ts (createPageMetadata),
 │   │                       analytics.ts (API call and types), analyticsRange.ts (date presets and range checks),
 │   │                       domains.ts (domain API calls and types), domainName.ts (domain input check),
-│   │                       qr.ts (QR matrix, style, SVG, PNG scale, file names), qrImage.ts (canvas PNG, download)
+│   │                       qr.ts (QR matrix, style, SVG, PNG scale, file names), qrImage.ts (canvas PNG, download),
+│   │                       apiKeys.ts (API key calls and types), apiKeyName.ts (key name check)
 │   ├── tests/              Node built-in test runner tests for pure helpers (`npm test`)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
@@ -150,7 +156,7 @@
 | `/features` | Features: Create, Track, Manage and API groups |
 | `/how-it-works` | Four-step journey, what happens on a click, what is recorded |
 | `/plans` | Plan cards and comparison (placeholder prices) |
-| `/api-docs` | API documentation, marked as a preview |
+| `/api-docs` | API documentation: authentication, the endpoints that take keys (from `content/apiEndpoints.json`), errors, rate limits |
 | `/about`, `/contact` | About us; contact form, tips and a short FAQ |
 | `/faq` | All questions, grouped by topic |
 | `/privacy`, `/terms`, `/cookies`, `/acceptable-use` | Legal policies, marked as drafts |
@@ -172,10 +178,11 @@
 - The home page URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
 
 **Dashboard (Phase 4, ADR-012):**
-- Pages: `app/dashboard/layout.tsx` wraps six routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links`, `/dashboard/analytics`, `/dashboard/domains` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
+- Pages: `app/dashboard/layout.tsx` wraps seven routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links`, `/dashboard/analytics`, `/dashboard/domains`, `/dashboard/api-keys` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
 - Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1280px (`xl`) (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). Below 1280px a menu button in the top bar drops a panel with the pages and the account with Log out (`DashboardMobileMenu`, the same pattern as the site's `MobileMenu`). The sidebar breakpoint is chosen so the layout only changes one way while the window narrows: with the sidebar the content is still at least 960px wide, above the 56rem (896px) container width where `LinkList` switches from table to cards. A lower breakpoint would make the content wider just below it than just above it, flipping the table and cards back and forth.
 - `DashboardProvider` (`DashboardContext.tsx`) redirects signed-out visitors, loads the tag list (`GET /api/v1/tags`) and the counts (`GET /api/v1/links/summary`), and holds what several pages share: the links filters, the top bar search (applied to `filters.q` 300 ms after typing stops; Enter opens the Links page), the id of a just-created link, and the edit and delete dialogs. `reloadKey` changes after any create, edit or delete, and every page that lists links reloads on it.
-- Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard`.
+- Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard` and `ChangePasswordCard` (with "revoke all API keys").
+- API keys (ADR-020): `/dashboard/api-keys` lists keys (name, access, prefix, created, last used). Creating one asks for a name, the access level and the account password; `NewApiKeyDialog` shows the key once with Copy. The key lives only in that dialog's parent state and is dropped when it closes. Revoke asks first.
 - Domains (ADR-018): `/dashboard/domains` adds a domain (checked as typed by `checkDomainInput`, with the backend's rules). Each domain card shows its status, the TXT and CNAME records with copy buttons, and "Check now" with the last error. Remove asks first, with the link count. The Shorten page's Customize panel shows a Domain menu once the user has a verified domain; the alias check follows the chosen domain.
 - Analytics (ADR-017): `/dashboard/analytics` shows all links; `?link={id}` shows one link (opened from a link's click count or the table's chart icon). A filter row (presets 7 days to 2 years, custom From/To dates, Day/Week/Month) sits above summary tiles, the clicks chart, ranked lists (referrers, countries, cities, languages, devices, operating systems, browsers), the weekday-by-hour heatmap and, for all links, the top links table. Ranges use the browser's time zone. Charts are plain HTML and CSS with hover and keyboard read-outs and a table view. A refetch keeps the previous figures on screen, dimmed. Loading, no clicks, error with retry, link not found and session expiry each have their own state.
 - `LinkList` shows the links as a `LinkTable` (a real `<table>`) when its card is at least 56rem wide and as one `LinkCard` per link below that (a container query hides the other), so it never scrolls sideways. A card has a lavender header with the short URL and Copy link, labelled icon tiles (Destination, Status, Tags, Created; two columns from 28rem) and Open / Edit / Delete. A newly created link is highlighted.
@@ -247,8 +254,12 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - Another user's domain answers `404`.
   - `GET /internal/domain-check?domain=`: `200` for a live verified domain, `404` otherwise. Empty body, per-IP limit, not in OpenAPI; for a proxy's on-demand certificates in Phase 11.
   - `GET /health`: `SELECT 1`.
+- **Public API (ADR-020):**
+  - `GET`/`POST /api/v1/api-keys` and `DELETE /api/v1/api-keys/{id}`: browser session only (CSRF on writes); creating needs the password, at most 10 live keys (`409`). The key is returned once.
+  - `POST /api/v1/account/password`: `{current_password, new_password, revoke_api_keys}`; answers `{revoked_api_keys}` and a new session cookie. The admin `POST /api/v1/admin/password` takes `revoke_api_keys` too.
+  - Keys (`Authorization: Bearer shrto9_...`) work on `POST`/`GET /api/v1/links`, `GET`/`PATCH`/`DELETE /api/v1/links/{id}`, `GET /api/v1/links/{id}/analytics`, `GET /api/v1/analytics`, `GET /api/v1/tags` and `GET /api/v1/domains`. `read` keys get `403` on writes. Every other signed-in endpoint answers `401` to an `Authorization` header.
 - **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
-- **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour) (`app/rate_limit.py`).
+- **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour); per API key (60 per minute) and failed key attempts per IP (30 per minute) (`app/rate_limit.py`). Counters are per process and reset on restart; Phase 10 moves them to a shared store.
 - **Admin endpoints (ADR-014):** under `/api/v1/admin`, for `admin` and `super_admin`: `GET /me`, `POST /password`, `GET /stats`, `GET /users` (`q`, `role`, `state`, `sort`, paging), `GET /users/{id}`, `GET /users/{id}/links`, `POST /users/{id}/block|unblock`, `DELETE /users/{id}` (body `{confirm_email}`), `GET /links` (`q`, `status` incl. `owner_unavailable`, `owner_id`, `sort`), `POST /links/{id}/disable|enable`, `DELETE /links/{id}`, `GET /messages` (`q`, `state`), `POST /messages/{id}/handled|reopen`, `DELETE /messages/{id}`, `GET /activity` (`q`, `action`). Under `/api/v1/admin/super`, for `super_admin` only: `GET /admins`, `POST /users/{id}/role` (`user` or `admin`), `POST /admins` (returns a one-time temporary password). Every change writes an activity log row in the same transaction.
 - **Redirect precedence:** deleted, disabled, owner unavailable (blocked or deleted owner), expired, active; `410` with a page for each stopped state.
 - **Host routing (ADR-018):** the redirect normalizes `Host`.
@@ -301,6 +312,7 @@ Implemented in Phase 3 (ADR-010):
 - Login and sign-up are rate-limited per IP; login runs Argon2 even for unknown emails so response time does not reveal registered accounts (ADR-011).
 - Security headers: the API sends a strict CSP, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy` (HSTS when `COOKIE_SECURE=true`). The Next.js site sets the same family of headers in `next.config.ts`, including `Permissions-Policy` and HSTS in production.
 - PostgreSQL is published on `127.0.0.1` only (`docker-compose.yml`).
+- API keys (ADR-020): `shrto9_` plus 256 random bits from `secrets`; only a SHA-256 hash and a 12-character prefix are stored. `Authorization: Bearer` means an API key only: a bad key gets `401` and never falls back to the cookie. Keys are checked on every request (CORS is not an access control), work only on the allow-listed routes, and can't be managed with a key. Revoking takes effect on the next request; password changes keep keys unless the user asks to revoke them.
 - Branded domains (ADR-018): ownership is always read from the database for the signed-in user. Domain names and `Host` headers are normalized and strictly checked; unknown hosts get `404`. Ownership checks are rate-limited per account and the certificate check per IP; a verified domain is never looked up again.
 
 ## 9. Data Flow
@@ -318,6 +330,7 @@ Implemented in Phase 3 (ADR-010):
 - For an active link the redirect builds the click from the `Referer`, `Accept-Language` and `User-Agent` headers and the client IP (used for the location lookup, then dropped), sends the `302`, and then inserts the click in a background task with its own database session. Bots are not recorded; a failure is logged and never affects the redirect.
 - Domains page: add (`POST /api/v1/domains`), then the user creates the records at their DNS provider and selects "Check now" (`POST /api/v1/domains/{id}/verify`). The backend looks up the TXT record with dnspython and stores the result. Once verified, the Shorten page offers the domain and sends `domain_id` with the new link.
 - A visit to `https://<branded domain>/<code>` reaches the same redirect route. The backend finds the live verified domain for the `Host` and looks the code up among that domain's links only.
+- API clients send `Authorization: Bearer <key>`. The backend hashes the key, loads the live key and its owner, applies the per-key limit, then runs the same route code as the dashboard; the `X-RateLimit-*` headers are added by the middleware in `main.py`.
 - QR codes are made in the browser from the `short_url` already in the page: no request is sent, and the code opens the short link, so it follows later destination changes.
 - The analytics page sends the browser's time zone and the chosen range; the backend checks the zone in PostgreSQL, converts the local midnights to UTC bounds and groups the clicks by local time in SQL. No figures are cached or stored.
 - The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
@@ -337,6 +350,8 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Phase 9 public REST API (ADR-020): `api_keys` table, `app/api_keys/`, key-only Bearer authentication on nine routes, per-key and per-IP limits, user password change with optional key revocation, `/dashboard/api-keys`, `/api-docs` from `content/apiEndpoints.json`.
 
 2026-12-17: Phase 8 QR codes (ADR-019): `uqr`, `lib/qr.ts`, `lib/qrImage.ts`, `components/qr/`, QR buttons on link cards, the link table, the Shorten card and the home result; no backend change.
 

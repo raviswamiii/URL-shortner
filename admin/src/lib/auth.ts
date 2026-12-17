@@ -71,10 +71,19 @@ export async function logoutAccount(): Promise<void> {
 }
 
 /** Replaces the signed-in admin's password. Also clears the "must change password" flag of a new admin. */
-export function changePassword(input: { currentPassword: string; newPassword: string }): Promise<AdminAccount> {
+export function changePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+  /** Also revoke every API key of the account (they survive a password change otherwise). */
+  revokeApiKeys: boolean;
+}): Promise<AdminAccount> {
   return apiRequest<AdminAccount>("/api/v1/admin/password", {
     method: "POST",
-    body: { current_password: input.currentPassword, new_password: input.newPassword },
+    body: {
+      current_password: input.currentPassword,
+      new_password: input.newPassword,
+      revoke_api_keys: input.revokeApiKeys,
+    },
     fallbackError: "Couldn't change your password right now. Please try again.",
   });
 }

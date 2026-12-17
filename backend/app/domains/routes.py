@@ -14,6 +14,7 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api_keys.auth import ApiReader
 from app.config import settings
 from app.domains.dns_check import (
     DnsLookupError,
@@ -28,7 +29,7 @@ from app.domains.queries import verified_domain_id
 from app.domains.schemas import DnsRecord, DomainCreateRequest, DomainListResponse, DomainResponse
 from app.models import MAX_DOMAIN_CHECK_ERROR_LENGTH, Domain, Link, User
 from app.rate_limit import SlidingWindowRateLimiter, get_client_ip
-from app.routes import CurrentUser, DbSession, WriteUser, database_unavailable
+from app.routes import DbSession, WriteUser, database_unavailable
 
 # Same for every account until subscription plans exist (pending domains included).
 MAX_DOMAINS_PER_ACCOUNT = 5
@@ -131,8 +132,11 @@ async def _verified_elsewhere(db: AsyncSession, hostname: str) -> bool:
 
 
 @router.get("/api/v1/domains", response_model=DomainListResponse)
-async def list_domains(current_user: CurrentUser, db: DbSession) -> DomainListResponse:
-    """The user's domains (removed ones excluded), newest first, with their link counts."""
+async def list_domains(current_user: ApiReader, db: DbSession) -> DomainListResponse:
+    """The user's domains (removed ones excluded), newest first, with their link counts.
+
+    Also open to API keys (read), so a program can find the `domain_id` for new links.
+    """
     link_count = func.count(Link.id)
     try:
         rows = (

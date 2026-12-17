@@ -302,7 +302,13 @@ async def test_summary_counts_active_expired_and_expiring_soon(
     sam = await _signed_in(api_client, "sam")
     empty = await sam.get("/api/v1/links/summary")
     assert empty.status_code == 200
-    assert empty.json() == {"total": 0, "active": 0, "expired": 0, "expiring_soon": 0}
+    assert empty.json() == {
+        "total": 0,
+        "active": 0,
+        "expired": 0,
+        "expiring_soon": 0,
+        "disabled": 0,
+    }
 
     await _create(sam, "https://example.com/forever")
     await _create(sam, "https://example.com/soon", expires_at=_in_days(3))
@@ -317,7 +323,13 @@ async def test_summary_counts_active_expired_and_expiring_soon(
     await _create(olga, "https://example.com/not-sams")
 
     summary = await sam.get("/api/v1/links/summary")
-    assert summary.json() == {"total": 4, "active": 3, "expired": 1, "expiring_soon": 1}
+    assert summary.json() == {
+        "total": 4,
+        "active": 3,
+        "expired": 1,
+        "expiring_soon": 1,
+        "disabled": 0,
+    }
 
     # The "expiring" list filter shows exactly the links the summary counts as expiring soon.
     expiring = await sam.get("/api/v1/links", params={"status": "expiring"})

@@ -2,15 +2,16 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 4: Link management (complete; Phase 5 next)
+**Current Phase:** Admin panel (complete, before Phase 5; Phase 5 next)
 
 **Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
 - On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates. They can also search, filter, sort, page, edit, rename and delete their links, and set a default expiration.
 - Expired and deleted short links answer `410` with their own page.
 - The Contact form sends messages, which are stored for the team (ADR-013).
+- A separate admin panel (`admin/`, port 3001) lets admins block and delete accounts, disable and delete links, and handle contact messages; super admins manage admin accounts. Every change is in an append-only activity log (ADR-014).
 
-**Last Updated:** 2026-12-16
+**Last Updated:** 2026-12-17
 
 ## 2. Completed Work
 
@@ -244,12 +245,13 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–4 are implemented; ready for Phase 5 (Click tracking) when the owner directs.
-- All work through Phase 4 and the dashboard and responsiveness fixes is committed (latest: `dcdf39f`). The contact form backend (ADR-013) is not committed yet.
+- Nothing in progress. Phases 1–4 and the admin panel are implemented; ready for Phase 5 (Click tracking) when the owner directs.
+- The admin panel is not committed yet (only its design spec is, in `c7afde5`).
 
 ## 4. Pending Work
 
-1. Phase 5 (Click tracking) when the owner says to start.
+1. Commit the admin panel when the owner says so, then Phase 5 (Click tracking).
+1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
 3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
 4. Frontend testing tools not yet chosen.
@@ -261,7 +263,11 @@ Site-wide:
 
 ## 5. Known Issues and Bugs
 
-- Contact messages are only stored; nobody is notified by email yet, and there is no admin view (ADR-013).
+- Contact messages are only stored; nobody is notified by email yet. Admins read and handle them in the admin panel (ADR-014).
+- The admin app copies about a dozen UI files from `frontend/` (ADR-014); changes to one copy must be made to the other by hand.
+- Locally the admin panel and the customer site share the session cookie, so logging out of one logs out of the other.
+- A deleted account's email can't be registered again (`409`); there is no purge job.
+- Admin list filters live in client state, not the URL (like the dashboard).
 - Rate limits are in memory, per process and keyed by the direct client IP. Behind a proxy every visitor would share one limit (Phase 10).
 - Logout clears cookies but a copied JWT stays valid until it expires (60 minutes).
 - Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
@@ -293,6 +299,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-17 | Admin and super admin panel (ADR-014): migration `0005_admin_roles` (roles, blocked/deleted accounts, disabled links, handled messages, append-only `admin_activity_logs`); `Origin` required on cookie writes; admin API under `/api/v1/admin`; owner CLI for super admin; redirect precedence with "disabled" and "owner unavailable" pages; customer dashboard shows "Disabled by moderator" and hides Edit; new `admin/` Next.js app (port 3001) | migration up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (92 passed, 29 new); frontend `tsc`, `lint`, `build`; admin `tsc`, `lint`, `build`; Playwright walkthrough (below) |
 | 2026-12-16 | Contact form sends messages (ADR-013): `POST /api/v1/contact` stores name, email, topic and message in the new `contact_messages` table (migration `0004_contact_messages`); no account needed; 5 messages per IP per hour; the form shows Sending..., clears on success, keeps the fields and shows the reason on failure | migration up/down/up on `shrto9_test`, then `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (63 passed, 3 new); `tsc`, `lint`, `build`; Playwright on `/contact`: empty submit (3 errors, focus Name), real send (201, row stored, fields cleared), mocked 429 (message shown, fields kept), no overflow at 320px; test row deleted |
 | 2026-12-16 | Site-wide overflow fixes:<br>- `StatusPill` wraps long labels ("Expires within 24 hours").<br>- Link card header lets Copy link drop below a long alias; button icons never shrink.<br>- `DataTable` (cookies, API docs) and the plan comparison become stacked blocks on phones instead of sideways-scrolling tables.<br>- The home page analytics sample fits its card (flexible link column; Change and Status columns hide on narrow cards, with a status dot instead). | `tsc`, `lint`, `build`; Playwright sweep 1600→320px in 16px steps on all 17 pages (public pages signed in and out, dashboard with worst-case data: 50-character alias, 10 long tags, very long URL, every status, long name and email), plus the menu and edit dialog: no element outside its box at any width (code blocks scroll by design) |
 | 2026-12-16 | Dashboard responsiveness: sidebar from 1280px (was 1024px) so the layout only changes one way while narrowing (table and cards no longer flip back and forth); links table slimmed to fit its 896px switch width (flexible truncated destination column, tighter padding, long tags cut with "…"), fixing cut-off dates; single-column grids in the Customize panel and link cards use `grid-cols-1` so inputs can't push out of their box | `tsc`, `lint`, `build`; Playwright sweep 1600→320px in 16px steps on Links, Overview, Settings, Shorten with Customize open and the edit dialog: no overflow at any width, layout changes in one direction only |
@@ -314,6 +321,15 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-17 (admin panel), with the backend, frontend (:3000) and admin (`next start`, :3001) running:
+- Non-admin login on the panel: "This account has no admin access." and the session is ended.
+- Super admin: overview counts; users search; block (link redirect becomes `410` "This short link is unavailable", links show "Owner unavailable"); unblock; disable a link (`410` "This short link has been disabled"; other links still `302`); promote a user; create an admin (temporary password dialog with Copy); mark a message handled; activity log lists every action.
+- New admin: temporary password forces `/change-password`, other pages redirect back and the API answers `403 Password change required.`; after the change the panel opens without the Super admin page, and admin rows have no actions.
+- Customer dashboard: the disabled link shows "Disabled by moderator" without an Edit button.
+- 390px in dark theme: no sideways scroll on Links; phone menu works.
+- Found and fixed during the walkthrough, each with a regression assertion: newest accounts on the overview showed 0 links; an admin disable made the owner's dashboard say "Edited".
+- Walkthrough accounts, links, message and their log rows were deleted afterwards; the dev database's remaining accounts all have the `user` role.
 
 2026-12-16 (Phase 4): see the "Verified" list under Phase 4 in §2.
 
@@ -339,7 +355,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit the Phase 1–3 audit fixes and Phase 4 when the owner says so, then start **Phase 5 (Click tracking)**.
+Commit the admin panel when the owner says so, grant the first super admin with the CLI, then start **Phase 5 (Click tracking)**.
 
 ## 10. Instructions for Continuing
 

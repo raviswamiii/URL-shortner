@@ -50,7 +50,11 @@ class InMemoryAsyncSession:
         # Look up by short_code from compiled bound parameters.
         params = statement.compile().params
         short_code = next(iter(params.values()), None)
-        return _ScalarResult(self.links.get(short_code))
+        link = self.links.get(short_code)
+        if "JOIN users" in sql_text:
+            # The redirect loads (link, owner); links here are anonymous.
+            return _ScalarResult((link, None) if link else None)
+        return _ScalarResult(link)
 
     async def commit(self) -> None:
         self.commit_attempts += 1
@@ -80,6 +84,9 @@ class _ScalarResult:
         self._value = value
 
     def scalar_one_or_none(self):
+        return self._value
+
+    def one_or_none(self):
         return self._value
 
 

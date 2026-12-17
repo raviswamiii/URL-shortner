@@ -1,6 +1,7 @@
 import { apiRequest } from "./api";
 
-export type LinkStatus = "active" | "expired" | "deleted";
+/** "disabled": a moderator stopped the link; its owner can delete it but not edit it. */
+export type LinkStatus = "active" | "expired" | "disabled" | "deleted";
 export type LinkSort = "newest" | "oldest" | "alias" | "expiring";
 export type LinkStatusFilter = "all" | "active" | "expiring" | "expired";
 

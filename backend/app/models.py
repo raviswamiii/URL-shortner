@@ -1,7 +1,9 @@
 from datetime import datetime
+from typing import Any, Literal, get_args
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -12,7 +14,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -22,6 +24,11 @@ SHORT_CODE_MAX_LENGTH = 64
 MAX_DEFAULT_EXPIRY_DAYS = 3650
 MIN_CONTACT_MESSAGE_LENGTH = 10
 MAX_CONTACT_MESSAGE_LENGTH = 5000
+
+# Account roles (ADR-014). Subscription plans, when they exist, are separate from roles.
+Role = Literal["user", "admin", "super_admin"]
+ROLES: tuple[str, ...] = get_args(Role)
+ADMIN_ROLES = frozenset({"admin", "super_admin"})
 
 
 class User(Base):
@@ -35,6 +42,18 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     # Days until new links expire; NULL means new links never expire.
     default_expiry_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Only the owner's CLI grants super_admin; only super admins grant admin (ADR-014).
+    role: Mapped[str] = mapped_column(
+        String(16), server_default=text("'user'"), default="user", nullable=False
+    )
+    # Blocked accounts can't sign in and their links stop redirecting until unblocked.
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Soft delete: the row stays so links, messages and audit history keep their owner.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Set for admin accounts created with a temporary password.
+    must_change_password: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("false"), default=False, nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -46,7 +65,15 @@ class User(Base):
             f"default_expiry_days BETWEEN 1 AND {MAX_DEFAULT_EXPIRY_DAYS}",
             name="default_expiry_days_range",
         ),
+        CheckConstraint(
+            "role IN (" + ", ".join(f"'{role}'" for role in ROLES) + ")",
+            name="role_allowed",
+        ),
     )
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role in ADMIN_ROLES
 
 
 class Link(Base):
@@ -74,6 +101,8 @@ class Link(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Soft delete: the row (and its short code) is kept so the code can never be reused.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Moderation: set by an admin; the owner can't edit or re-enable a disabled link.
+    disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -99,6 +128,12 @@ class ContactMessage(Base):
         server_default=func.now(),
         nullable=False,
     )
+    handled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    handled_by: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -106,4 +141,39 @@ class ContactMessage(Base):
             f"AND {MAX_CONTACT_MESSAGE_LENGTH}",
             name="message_length",
         ),
+    )
+
+
+class AdminActivityLog(Base):
+    """One administrative action. Append-only: a database trigger rejects UPDATE and DELETE.
+
+    The admin's email and role, and a label for the target, are copied at the time of the action
+    so the entry still reads correctly after later changes. The admin foreign key is RESTRICT,
+    not SET NULL, because SET NULL would update log rows (users are soft-deleted anyway).
+    """
+
+    __tablename__ = "admin_activity_logs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    admin_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        index=True,
+        nullable=False,
+    )
+    admin_email: Mapped[str] = mapped_column(String(255), nullable=False)
+    admin_role: Mapped[str] = mapped_column(String(16), nullable=False)
+    action: Mapped[str] = mapped_column(String(40), index=True, nullable=False)
+    target_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    target_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    target_label: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Non-sensitive context such as {"from": "user", "to": "admin"}. Never passwords or tokens.
+    details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, server_default=text("'{}'::jsonb"), default=dict, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        index=True,
+        nullable=False,
     )

@@ -38,6 +38,7 @@ from app.schemas import (
     UserResponse,
 )
 from app.security import (
+    ACCOUNT_BLOCKED_MESSAGE,
     CSRF_COOKIE_NAME,
     DUMMY_PASSWORD_HASH,
     clear_auth_cookies,
@@ -56,6 +57,7 @@ from app.shortener import (
     ShortCodeGenerationError,
     build_short_url,
     create_short_link,
+    effective_link_status,
     link_status,
     validate_alias,
 )
@@ -117,6 +119,15 @@ UNAVAILABLE_PAGES = {
         "This short link was deleted",
         "Its owner removed it. Ask whoever shared it for an updated link.",
     ),
+    "disabled": (
+        "This short link has been disabled",
+        "Our team disabled it because it broke the SHRTO9 acceptable use policy.",
+    ),
+    "owner_unavailable": (
+        "This short link is unavailable",
+        "The account that created it is no longer active. "
+        "Ask whoever shared it for an updated link.",
+    ),
 }
 
 
@@ -149,7 +160,7 @@ def _to_link_response(link: Link, now: datetime | None = None) -> LinkResponse:
     )
 
 
-def _database_unavailable(exc: Exception, action: str, detail: str) -> HTTPException:
+def database_unavailable(exc: Exception, action: str, detail: str) -> HTTPException:
     """Log a database failure and return the 503 to raise, without leaking internals."""
     logger.exception("Database error while %s: %s", action, type(exc).__name__)
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
@@ -161,7 +172,7 @@ async def _get_owned_link(db: AsyncSession, link_id: int, user: User) -> Link:
         result = await db.execute(select(Link).where(Link.id == link_id))
         link = result.scalar_one_or_none()
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "fetching link", "Unable to load short link right now."
         ) from exc
 
@@ -273,11 +284,15 @@ async def login_user(
     # Always run one Argon2 verification so unknown emails fail as slowly as wrong passwords.
     password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
     password_matches = verify_password(payload.password, password_hash)
-    if user is None or not password_matches:
+    # Deleted accounts fail exactly like unknown emails.
+    if user is None or user.deleted_at is not None or not password_matches:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
+    # Only revealed to someone who knows the password.
+    if user.blocked_at is not None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCOUNT_BLOCKED_MESSAGE)
 
     return _issue_session_response(response, user)
 
@@ -340,7 +355,7 @@ async def send_contact_message(
         await db.commit()
     except (SQLAlchemyError, OSError) as exc:
         await db.rollback()
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "saving contact message", "Unable to send your message right now."
         ) from exc
 
@@ -411,7 +426,7 @@ async def create_link(
             detail=str(exc),
         ) from exc
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "creating link", "Unable to save short link right now."
         ) from exc
 
@@ -448,7 +463,7 @@ async def list_my_links(
         )
         links = result.scalars().all()
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "listing links", "Unable to load your links right now."
         ) from exc
 
@@ -475,7 +490,7 @@ async def check_alias_availability(
     try:
         existing = await db.scalar(select(Link.id).where(Link.short_code == clean_alias))
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "checking alias", "Unable to check that alias right now."
         ) from exc
 
@@ -494,16 +509,17 @@ async def summarize_my_links(current_user: CurrentUser, db: DbSession) -> LinkSu
     try:
         row = (await db.execute(link_summary_query(current_user.id, datetime.now(UTC)))).one()
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "summarizing links", "Unable to load your link overview right now."
         ) from exc
 
-    total, expired, expiring_soon = row
+    total, expired, expiring_soon, disabled = row
     return LinkSummaryResponse(
         total=total,
-        active=total - expired,
+        active=total - expired - disabled,
         expired=expired,
         expiring_soon=expiring_soon,
+        disabled=disabled,
     )
 
 
@@ -513,7 +529,7 @@ async def list_my_tags(current_user: CurrentUser, db: DbSession) -> list[str]:
     try:
         result = await db.execute(user_tags_query(current_user.id))
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "listing tags", "Unable to load your tags right now."
         ) from exc
     return list(result.scalars().all())
@@ -542,6 +558,11 @@ async def update_link(
     Renaming the alias frees the old one, so the old short URL stops working.
     """
     link = await _get_owned_link(db, link_id, current_user)
+    if link.disabled_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This link was disabled by a moderator and can't be edited.",
+        )
     changes = payload.model_fields_set
     if "url" in changes and payload.url is not None:
         link.original_url = payload.url
@@ -564,7 +585,7 @@ async def update_link(
         ) from exc
     except (SQLAlchemyError, OSError) as exc:
         await db.rollback()
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "updating link", "Unable to save your changes right now."
         ) from exc
 
@@ -583,7 +604,7 @@ async def delete_link(link_id: int, current_user: WriteUser, db: DbSession) -> R
         await db.commit()
     except (SQLAlchemyError, OSError) as exc:
         await db.rollback()
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "deleting link", "Unable to delete that link right now."
         ) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -601,7 +622,7 @@ async def update_preferences(
         await db.commit()
     except (SQLAlchemyError, OSError) as exc:
         await db.rollback()
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "updating preferences", "Unable to save your preferences right now."
         ) from exc
     await db.refresh(current_user)
@@ -616,18 +637,24 @@ async def redirect_to_original(
 ) -> RedirectResponse | HTMLResponse:
     """Redirect a short code to its original URL.
 
-    Unknown codes answer 404; expired and deleted links answer 410. Browsers get a readable HTML
-    page and API clients get JSON.
+    Unknown codes answer 404. Deleted, disabled, owner-blocked or owner-deleted, and expired links
+    answer 410, checked in that order (`effective_link_status`). Browsers get a readable HTML page
+    and API clients get JSON.
     """
     try:
-        result = await db.execute(select(Link).where(Link.short_code == short_code))
-        link = result.scalar_one_or_none()
+        # One query: the owner (if any) is needed to know whether it is blocked or deleted.
+        result = await db.execute(
+            select(Link, User)
+            .outerjoin(User, User.id == Link.user_id)
+            .where(Link.short_code == short_code)
+        )
+        row = result.one_or_none()
     except (SQLAlchemyError, OSError) as exc:
-        raise _database_unavailable(
+        raise database_unavailable(
             exc, "looking up redirect", "Unable to look up short link right now."
         ) from exc
 
-    if link is None:
+    if row is None:
         if _wants_html(request):
             return short_link_status_page(*NOT_FOUND_PAGE, status.HTTP_404_NOT_FOUND)
         raise HTTPException(
@@ -635,7 +662,8 @@ async def redirect_to_original(
             detail="Short link not found.",
         )
 
-    state = link_status(link, datetime.now(UTC))
+    link, owner = row
+    state = effective_link_status(link, owner, datetime.now(UTC))
     if state != "active":
         title, message = UNAVAILABLE_PAGES[state]
         if _wants_html(request):

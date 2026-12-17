@@ -9,6 +9,7 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
 > - The Contact page sends messages to the team (stored in the database; rate-limited).
+> - A separate admin panel in [`admin/`](admin/) lets admins moderate accounts, links and contact messages, with an activity log of every change.
 >
 > Click analytics, branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
@@ -17,6 +18,7 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 | Part | Technology |
 |---|---|
 | Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, in [`frontend/`](frontend/) |
+| Admin panel | A second Next.js 16 app with the same stack and design, in [`admin/`](admin/) |
 | Backend | FastAPI (Python 3.11) with SQLAlchemy 2.0 (`asyncpg`) and Alembic, in [`backend/`](backend/) |
 | Database | PostgreSQL 16 (via Docker Compose for local development) |
 | Cache | Redis, only if needed later |
@@ -93,6 +95,31 @@ Some tests (search, tags, expiry, delete) need a real PostgreSQL database. They 
 Run step 3 again after every new migration.
 
 PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
+
+## Admin panel
+
+The admin panel is its own Next.js app in [`admin/`](admin/), on port 3001. It uses the same backend and the same session cookie as the customer site. Only accounts with the `admin` or `super_admin` role can use it.
+
+1. Run the backend (above) and apply migration `0005_admin_roles` (`alembic upgrade head`).
+2. Make sure `CORS_ORIGINS` in `backend/.env` includes `http://localhost:3001` (see `backend/.env.example`), then restart the backend.
+3. Register an account on the customer site, then make it a super admin from inside `backend/`:
+
+   ```bash
+   .venv/Scripts/python.exe -m app.cli grant-super-admin you@example.com
+   ```
+
+   `revoke-super-admin <email>` removes the role again (it refuses to remove the last super admin). Super admin access can only be changed this way, never from the panel or the API.
+4. Start the panel:
+
+   ```bash
+   cd admin
+   npm install
+   npm run dev
+   ```
+
+   Open http://localhost:3001 and log in. `npm run build`, `npm start` and `npm run lint` work as in `frontend/`. Copy `admin/.env.example` to `admin/.env.local` to change the URLs.
+
+Super admins create admin accounts in the panel. Each new admin gets a temporary password, shown once, and must replace it at first sign-in. Locally both apps share the cookie (cookies ignore the port), so logging out of one logs out of the other. In production, serve the panel on the same site as the API (for example `admin.` and `api.` subdomains of one domain), add its origin to `CORS_ORIGINS`, and set `COOKIE_SECURE=true`. See [`admin/README.md`](admin/README.md) and ADR-014.
 
 ## Project Documentation
 

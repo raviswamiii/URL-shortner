@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-16):** Phases 1–4 are built across `frontend/` and `backend/`. Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013); click tracking arrives in Phase 5.
+> **Implementation status (2026-12-17):** Phases 1–4 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013); click tracking arrives in Phase 5.
 
 ## 1. Project Overview
 
@@ -32,7 +32,7 @@
 
 **Planned (ADR-006):** the Next.js website and third-party clients call a FastAPI REST API, which stores links and clicks in PostgreSQL. Short links redirect through the backend. Redis is added only if measurements show it is needed.
 
-**Implemented:** the Next.js website in `frontend/` and the FastAPI REST service + PostgreSQL (`users`, `links`) in `backend/`. Users can register, log in/out via HttpOnly cookies, view saved links on `/dashboard`, and shorten/redirect links.
+**Implemented:** the Next.js website in `frontend/` (port 3000), the Next.js admin panel in `admin/` (port 3001) and the FastAPI REST service + PostgreSQL in `backend/`. Both Next.js apps call the same API with the same HttpOnly session cookie; the admin panel only works for accounts with the `admin` or `super_admin` role (ADR-014).
 
 ## 4. Actual Folder Structure
 
@@ -51,12 +51,15 @@
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
 │   │   ├── database.py    AsyncEngine, async_sessionmaker, Base, get_db dependency
-│   │   ├── models.py      User and Link ORM models (`users`, `links` tables)
+│   │   ├── models.py      ORM models: User (with role, blocked/deleted state), Link, ContactMessage, AdminActivityLog
+│   │   ├── authorization.py  Role dependencies: require_admin, require_super_admin (and their write and pending-password variants)
+│   │   ├── cli.py         Owner command: `python -m app.cli grant-super-admin|revoke-super-admin <email>`
+│   │   ├── admin/         Admin API: routes.py (`/api/v1/admin/*`, `/api/v1/admin/super/*`), queries.py, schemas.py, audit.py (activity log)
 │   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
 │   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
@@ -65,7 +68,17 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`, `test_contact.py`; fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
+│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`;
+│                          fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
+├── admin/                 Separate Next.js admin panel (port 3001, ADR-014)
+│   ├── .env.example       NEXT_PUBLIC_ADMIN_URL, NEXT_PUBLIC_API_URL
+│   ├── next.config.ts     Same security headers as the frontend, plus `X-Robots-Tag: noindex, nofollow`
+│   ├── src/app/           login, change-password, and the `(panel)` group: overview, users, users/[id], links, messages,
+│   │                      activity, super-admin; robots.ts disallows everything
+│   ├── src/components/    auth/ (AdminAuthProvider, LoginForm, ChangePasswordForm), panel/ (shell, nav, states, ConfirmDialog,
+│   │                      useAdminData), users/, links/, messages/, activity/, overview/, super-admin/;
+│   │                      ui/, forms/ and theme/ are copies of the frontend's (header comment names the source)
+│   └── src/lib/           api.ts (copy), auth.ts, admin.ts (typed admin API calls), format.ts, permissions.ts
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
 │   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL and NEXT_PUBLIC_API_URL
@@ -207,7 +220,9 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - `GET /health`: `SELECT 1`.
 - **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
 - **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour) (`app/rate_limit.py`).
-- **CORS:** Configured from `CORS_ORIGINS` (`http://localhost:3000`, `http://127.0.0.1:3000`) with `allow_credentials=True`.
+- **Admin endpoints (ADR-014):** under `/api/v1/admin`, for `admin` and `super_admin`: `GET /me`, `POST /password`, `GET /stats`, `GET /users` (`q`, `role`, `state`, `sort`, paging), `GET /users/{id}`, `GET /users/{id}/links`, `POST /users/{id}/block|unblock`, `DELETE /users/{id}` (body `{confirm_email}`), `GET /links` (`q`, `status` incl. `owner_unavailable`, `owner_id`, `sort`), `POST /links/{id}/disable|enable`, `DELETE /links/{id}`, `GET /messages` (`q`, `state`), `POST /messages/{id}/handled|reopen`, `DELETE /messages/{id}`, `GET /activity` (`q`, `action`). Under `/api/v1/admin/super`, for `super_admin` only: `GET /admins`, `POST /users/{id}/role` (`user` or `admin`), `POST /admins` (returns a one-time temporary password). Every change writes an activity log row in the same transaction.
+- **Redirect precedence:** deleted, disabled, owner unavailable (blocked or deleted owner), expired, active; `410` with a page for each stopped state.
+- **CORS:** Configured from `CORS_ORIGINS` (locally `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:3001`, `http://127.0.0.1:3001`) with `allow_credentials=True`. The same list is the allowed `Origin` for cookie-authenticated writes.
 - **Security headers:** middleware in `main.py` (ADR-011). Interactive API docs can be turned off with `ENABLE_API_DOCS=false`.
 
 ## 7. Database Architecture
@@ -215,14 +230,20 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
 PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data`) and is accessed asynchronously via SQLAlchemy 2.0 + `asyncpg`. Schema changes are managed with Alembic (`backend/alembic/`).
 - **`users` table (`0002_users_and_owner`, `0003_link_management`):**
   - `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`, unique indexed), `password_hash` (`VARCHAR(255)`), `created_at` (`TIMESTAMPTZ`);
-  - `default_expiry_days` (`INTEGER` nullable, check 1–3650).
+  - `default_expiry_days` (`INTEGER` nullable, check 1–3650);
+  - `role` (`VARCHAR(16)`, default `user`, check `user`/`admin`/`super_admin`), `blocked_at`, `deleted_at` (`TIMESTAMPTZ`, nullable), `must_change_password` (`BOOLEAN`, default false) (`0005_admin_roles`).
 - **`links` table (`0001_create_links`, `0002_users_and_owner`, `0003_link_management`):**
   - `id` (`BIGINT` PK), `short_code` (`VARCHAR(64)`, unique indexed), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`);
   - `tags` (`VARCHAR(32)[]`, default `'{}'`, GIN index `ix_links_tags`);
-  - `expires_at`, `deleted_at` and `updated_at` (`TIMESTAMPTZ`, nullable).
+  - `expires_at`, `deleted_at` and `updated_at` (`TIMESTAMPTZ`, nullable); `updated_at` is the owner's last edit only;
+  - `disabled_at` (`TIMESTAMPTZ`, nullable): set by a moderator (`0005_admin_roles`).
 - **`contact_messages` table (`0004_contact_messages`):**
   - `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`), `topic` (`VARCHAR(40)`), `message` (`TEXT`, check 10–5000 characters), `created_at` (`TIMESTAMPTZ`).
   - No IP address or account is stored with a message.
+  - `handled_at` (`TIMESTAMPTZ`, nullable) and `handled_by` (FK → `users.id`, `ON DELETE SET NULL`) (`0005_admin_roles`).
+- **`admin_activity_logs` table (`0005_admin_roles`):**
+  - `id`, `admin_id` (FK → `users.id`, `ON DELETE RESTRICT`, indexed), `admin_email` and `admin_role` (snapshots), `action` (indexed), `target_type`, `target_id`, `target_label`, `details` (`JSONB`), `created_at` (indexed).
+  - Append-only: trigger `admin_activity_logs_append_only` rejects every `UPDATE` and `DELETE`.
 - **Test database:** integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), migrated with Alembic. Each test's changes are rolled back.
 
 ## 8. Authentication and Security
@@ -230,7 +251,8 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
 Implemented in Phase 3 (ADR-010):
 - Passwords hashed with Argon2 (`pwdlib[argon2]`).
 - Expiring JWTs (`PyJWT`, `HS256`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (no `localStorage` tokens).
-- Double-submit `shrto9_csrf` cookie + `X-CSRF-Token` header + `Origin` validation on cookie-authenticated mutations.
+- Double-submit `shrto9_csrf` cookie + `X-CSRF-Token` header + `Origin` validation on cookie-authenticated mutations: a missing `Origin` or one not in `CORS_ORIGINS` gets `403`.
+- Roles (ADR-014): every request reloads the user row. Blocked accounts get `403`, deleted accounts `401`. Admin endpoints need `admin` or `super_admin`; super admin endpoints need `super_admin`; an admin with a temporary password can only read `/admin/me` and change the password.
 - Protected endpoints return `401` on missing/expired sessions, `403` on CSRF failure, and `404` for links the user does not own. No secrets are committed to Git.
 - Login and sign-up are rate-limited per IP; login runs Argon2 even for unknown emails so response time does not reveal registered accounts (ADR-011).
 - Security headers: the API sends a strict CSP, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy` (HSTS when `COOKIE_SECURE=true`). The Next.js site sets the same family of headers in `next.config.ts`, including `Permissions-Policy` and HSTS in production.
@@ -247,7 +269,8 @@ Implemented in Phase 3 (ADR-010):
   - After each change the dashboard reloads the current page and the tag list.
   - Any `401` expires the session and redirects to `/login`.
 - `ContactForm` sends `POST /api/v1/contact`; the message is stored for the team, who reply by email.
-- Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`), "expired" (`410`) or "deleted" (`410`) page.
+- Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`) page or a `410` page (deleted, disabled, owner unavailable, expired; in that order).
+- The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
 ## 10. External Integrations
 
@@ -260,6 +283,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Admin and super admin panel (ADR-014): roles, blocking, soft account deletion, link disabling, activity log, owner CLI, `Origin` check on writes, separate `admin/` Next.js app.
 
 2026-12-16: Contact form sends messages: `POST /api/v1/contact`, `contact_messages` table, hourly per-IP limit (ADR-013).
 

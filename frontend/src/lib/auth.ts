@@ -55,7 +55,9 @@ export async function fetchCurrentUser(): Promise<AuthUser | null> {
     setCsrfToken(session.csrf_token);
     return session.user;
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
+    // 401: no valid session. 403: the account was blocked by a moderator. Both mean signed out;
+    // the login form shows the blocked message if they try to sign in again.
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
       setCsrfToken(null);
       return null;
     }

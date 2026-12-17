@@ -15,6 +15,7 @@ from app.models import User
 ACCESS_COOKIE_NAME = "shrto9_access"
 CSRF_COOKIE_NAME = "shrto9_csrf"
 JWT_ALGORITHM = "HS256"
+ACCOUNT_BLOCKED_MESSAGE = "This account has been blocked."
 
 password_hasher = PasswordHash.recommended()
 
@@ -92,15 +93,23 @@ def clear_auth_cookies(response: Response) -> None:
 
 
 def verify_csrf(request: Request) -> None:
-    """Enforce Origin check and double-submit CSRF token validation."""
+    """Enforce the Origin allow-list and double-submit CSRF token validation.
+
+    Browsers send Origin on every cross-origin and same-origin POST, PATCH and DELETE, so a
+    cookie-authenticated write without one did not come from our frontend or admin app.
+    """
     origin = request.headers.get("origin")
-    if origin:
-        allowed = {item.rstrip("/") for item in settings.cors_origins_list}
-        if origin.rstrip("/") not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Origin not allowed.",
-            )
+    if not origin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Origin required.",
+        )
+    allowed = {item.rstrip("/") for item in settings.cors_origins_list}
+    if origin.rstrip("/") not in allowed:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Origin not allowed.",
+        )
 
     cookie_csrf = request.cookies.get(CSRF_COOKIE_NAME)
     header_csrf = request.headers.get("x-csrf-token")
@@ -162,10 +171,17 @@ async def get_current_user(
     user_id = _decode_user_id(token)
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if user is None:
+    # Read from the database on every request, so blocking, deletion and role changes made by an
+    # admin apply to the very next request, whatever the token says.
+    if user is None or user.deleted_at is not None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
+        )
+    if user.blocked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=ACCOUNT_BLOCKED_MESSAGE,
         )
     return user
 
@@ -205,7 +221,8 @@ async def get_optional_current_user(
 
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if user is None:
+    # Blocked or deleted sessions count as anonymous here, like stale cookies.
+    if user is None or user.deleted_at is not None or user.blocked_at is not None:
         return None, False
 
     return user, from_cookie

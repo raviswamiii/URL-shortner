@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.models import Link
+from app.models import Link, User
 
 BASE62_ALPHABET = string.digits + string.ascii_lowercase + string.ascii_uppercase
 SHORT_CODE_LENGTH = 7
@@ -50,7 +50,10 @@ MAX_TAGS_PER_LINK = 10
 MAX_TAG_LENGTH = 32
 TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9 _-]*$")
 
-LinkStatus = Literal["active", "expired", "deleted"]
+# The link's own state, shown to its owner and to admins.
+LinkStatus = Literal["active", "expired", "disabled", "deleted"]
+# What a visitor gets: also covers links whose owner was blocked or deleted (ADR-014).
+EffectiveLinkStatus = Literal["active", "expired", "disabled", "deleted", "owner_unavailable"]
 
 
 class ShortCodeGenerationError(RuntimeError):
@@ -94,9 +97,32 @@ def normalize_tags(raw_tags: Iterable[str]) -> list[str]:
 
 
 def link_status(link: Link, now: datetime) -> LinkStatus:
-    """Return whether a link is active, expired or deleted at the given moment."""
+    """Return the link's own state at the given moment: deleted, disabled, expired or active."""
     if link.deleted_at is not None:
         return "deleted"
+    if link.disabled_at is not None:
+        return "disabled"
+    if link.expires_at is not None and link.expires_at <= now:
+        return "expired"
+    return "active"
+
+
+def owner_is_unavailable(owner: User | None) -> bool:
+    """True when the link's owner account is blocked or deleted. Anonymous links have no owner."""
+    return owner is not None and (owner.blocked_at is not None or owner.deleted_at is not None)
+
+
+def effective_link_status(link: Link, owner: User | None, now: datetime) -> EffectiveLinkStatus:
+    """Whether a visitor is redirected, and why not. The first matching rule wins:
+
+    1. deleted, 2. disabled by a moderator, 3. owner blocked or deleted, 4. expired, 5. active.
+    """
+    if link.deleted_at is not None:
+        return "deleted"
+    if link.disabled_at is not None:
+        return "disabled"
+    if owner_is_unavailable(owner):
+        return "owner_unavailable"
     if link.expires_at is not None and link.expires_at <= now:
         return "expired"
     return "active"

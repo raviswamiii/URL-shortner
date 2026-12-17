@@ -31,11 +31,27 @@ ContactTopic = Literal[
 ]
 
 
-def _normalize_email(raw_email: str) -> str:
+def normalize_email(raw_email: str) -> str:
     email = raw_email.strip().lower()
     if not email or len(email) > 255 or not EMAIL_PATTERN.match(email):
         raise ValueError("Enter a valid email address like name@example.com.")
     return email
+
+
+def check_new_password(value: str) -> str:
+    """Length rules for a password someone chooses (sign-up and password changes)."""
+    if len(value) < MIN_PASSWORD_LENGTH:
+        raise ValueError(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
+    if len(value) > MAX_PASSWORD_LENGTH:
+        raise ValueError(f"Use {MAX_PASSWORD_LENGTH} characters or fewer.")
+    return value
+
+
+def check_person_name(raw_name: str) -> str:
+    name = raw_name.strip()
+    if not name or len(name) > 120:
+        raise ValueError("Enter a name (up to 120 characters).")
+    return name
 
 
 def _future_expiry(value: datetime | None) -> datetime | None:
@@ -74,16 +90,12 @@ class RegisterRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls, value: str) -> str:
-        return _normalize_email(value)
+        return normalize_email(value)
 
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str) -> str:
-        if len(value) < MIN_PASSWORD_LENGTH:
-            raise ValueError(f"Use at least {MIN_PASSWORD_LENGTH} characters.")
-        if len(value) > MAX_PASSWORD_LENGTH:
-            raise ValueError(f"Use {MAX_PASSWORD_LENGTH} characters or fewer.")
-        return value
+        return check_new_password(value)
 
     @field_validator("terms_accepted")
     @classmethod
@@ -102,7 +114,7 @@ class LoginRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls, value: str) -> str:
-        return _normalize_email(value)
+        return normalize_email(value)
 
     @field_validator("password")
     @classmethod
@@ -233,6 +245,8 @@ class LinkSummaryResponse(BaseModel):
     expired: int
     expiring_soon: int
     """Active links that stop working within the next 7 days."""
+    disabled: int = 0
+    """Links a moderator disabled; counted in `total` but not in `active`."""
 
 
 class AliasAvailabilityResponse(BaseModel):
@@ -262,7 +276,7 @@ class ContactMessageRequest(BaseModel):
     @field_validator("email")
     @classmethod
     def validate_email(cls, value: str) -> str:
-        return _normalize_email(value)
+        return normalize_email(value)
 
     @field_validator("message")
     @classmethod

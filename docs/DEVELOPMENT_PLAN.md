@@ -62,6 +62,12 @@
 - [x] Expiry: account default (Never, 90 days or Custom days) and per-link expiry (Never, 90 days or a custom date).
 - [x] Expired and deleted short links show their own page (`410`).
 
+### Admin panel (completed, before Phase 5)
+- [x] Roles `user`, `admin`, `super_admin`; super admin granted only with the server CLI (ADR-014).
+- [x] Separate admin app in `admin/` (port 3001): overview, users, links, contact messages, activity log, super admin page.
+- [x] Block, unblock and soft-delete accounts; disable, enable and delete links; handle contact messages.
+- [x] Append-only activity log of every admin change.
+
 ### Phase 5: Click tracking (next)
 - [ ] Record clicks with timestamp, referrer, approximate location, device language, device type, OS and browser.
 - [ ] Popular days and times.
@@ -100,6 +106,7 @@
 | M1: Public website | Phase 1 pages built and verified | Done (2026-12-15), pending owner review of legal text and prices |
 | M2: Shorten and redirect | Phase 2 working end to end | Done (2026-12-16) |
 | M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
+| M3.5: Admin panel | Admin and super admin panel for users, links and messages (ADR-014) | Done (2026-12-17) |
 | M4: Tracking and analytics | Phases 5 and 6 | Pending |
 | M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
 | M6: Production | Phases 10 and 11 | Pending |

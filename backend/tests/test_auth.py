@@ -60,6 +60,9 @@ class FakeAuthSession:
             if "WHERE links.short_code" in sql:
                 code = next(iter(params.values()), None)
                 match = next((lk for lk in self.links.values() if lk.short_code == code), None)
+                if match and "JOIN users" in sql:
+                    # The redirect loads (link, owner) in one query.
+                    return _Result([(match, self.users.get(match.user_id))])
                 return _Result([match] if match else [])
 
         return _Result([])
@@ -96,6 +99,9 @@ class _Result:
     def scalar_one_or_none(self):
         return self._rows[0] if self._rows else None
 
+    def one_or_none(self):
+        return self._rows[0] if self._rows else None
+
     def scalars(self):
         return self
 
@@ -110,7 +116,12 @@ async def _make_client(session: FakeAuthSession) -> AsyncIterator[AsyncClient]:
         yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://localhost:8000") as c:
+    # Browsers always send Origin on writes; verify_csrf requires it (ADR-014).
+    async with AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://localhost:8000",
+        headers={"Origin": "http://localhost:3000"},
+    ) as c:
         yield c
 
 

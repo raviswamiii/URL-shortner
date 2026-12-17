@@ -1,0 +1,201 @@
+/* Copied from frontend/src/app/globals.css. Keep the two copies in sync (ADR-014). */
+@import "tailwindcss";
+
+/* `dark:` utilities follow the theme class on <html>, not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* `short:` targets phones held sideways, where height (not width) is what runs out. */
+@custom-variant short (@media (orientation: landscape) and (max-height: 30rem));
+
+/*
+ * Theme tokens: "Mature Pastel Neo-Brutalism".
+ * Light is the default (`:root`); `.dark` on <html> overrides it.
+ * Components use these through the Tailwind colors below (bg-surface, border-line, ...),
+ * so every component follows the active theme automatically.
+ */
+:root {
+  --background: #f5f2ec; /* warm off-white: page */
+  --surface: #fffdf9; /* cards, inputs */
+  --lavender: #ddd7ea; /* muted lavender: brand bands */
+  --lavender-soft: #ece8f3;
+  --line: #1f1d26; /* charcoal outlines */
+  --shadow-color: #1f1d26; /* hard offset shadows */
+  --foreground: #1f1d26;
+  --muted: #5c5869;
+  --accent: #c4de6f; /* muted lime: primary actions and rare highlights only */
+  --accent-contrast: #1f1d26;
+  --pink: #e5bac5; /* dusty pink: rare secondary accent */
+  --footer: #1f1d26;
+  --footer-foreground: #f5f2ec;
+  --footer-muted: #aaa5b9;
+  --grain-opacity: 0.05;
+  --line-soft: rgb(31 29 38 / 0.12); /* thin, quiet lines for dividers and the grid pattern */
+}
+
+.dark {
+  --background: #16141b;
+  --surface: #1f1c26;
+  --lavender: #2a2635;
+  --lavender-soft: #221f2b;
+  --line: #c9c2da;
+  --shadow-color: #5b5370;
+  --foreground: #efebf6;
+  --muted: #a29db1;
+  --accent: #b8d36a;
+  --accent-contrast: #16141b;
+  --pink: #d6a2b0;
+  --footer: #0f0e13;
+  --footer-foreground: #efebf6;
+  --footer-muted: #8e889e;
+  --grain-opacity: 0.07;
+  --line-soft: rgb(201 194 218 / 0.14);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-lavender: var(--lavender);
+  --color-lavender-soft: var(--lavender-soft);
+  --color-line: var(--line);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-contrast: var(--accent-contrast);
+  --color-pink: var(--pink);
+  --color-footer: var(--footer);
+  --color-footer-foreground: var(--footer-foreground);
+  --color-footer-muted: var(--footer-muted);
+  --color-line-soft: var(--line-soft);
+
+  --font-sans: var(--font-dm-sans);
+  --font-display: var(--font-outfit);
+  --font-mono: var(--font-dm-mono);
+
+  /* Hard offset shadows with no blur. Use on key interactive elements, not on every component. */
+  --shadow-hard-sm: 2px 2px 0 0 var(--shadow-color);
+  --shadow-hard: 4px 4px 0 0 var(--shadow-color);
+  --shadow-hard-lg: 6px 6px 0 0 var(--shadow-color);
+
+  --animate-rise: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+}
+
+/* Entrance and floating motion. The reduced-motion rule at the end of this file shortens both. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+/*
+ * `.reveal`: fades a section in as it scrolls into view, using CSS scroll-driven animation.
+ * Browsers without support, and people who prefer reduced motion, simply see the content.
+ */
+@layer components {
+  /*
+   * `.grid-pattern`: a faint, crisp line grid that fades out from the top centre.
+   * Used as a decorative backdrop instead of blurred glows, which read as muddy in this flat, hard-edged theme.
+   */
+  .grid-pattern {
+    background-image:
+      linear-gradient(to right, var(--line-soft) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--line-soft) 1px, transparent 1px);
+    background-size: 44px 44px;
+    background-position: center top;
+    mask-image: radial-gradient(ellipse 70% 65% at 50% 0%, #000 35%, transparent 100%);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .reveal {
+        animation: rise linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 35%;
+      }
+    }
+  }
+}
+
+/*
+ * Base styles live in the base layer so Tailwind utility classes can override them.
+ * Unlayered CSS would beat every utility class regardless of specificity.
+ */
+@layer base {
+  /*
+   * The page's own scrollbar is hidden; the page still scrolls by wheel, touch and keyboard.
+   * `scrollbar-width` is not inherited, so scroll areas inside the page keep their scrollbars.
+   */
+  html {
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans), system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Subtle film grain over the whole page. Purely visual and ignores the pointer. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    pointer-events: none;
+    opacity: var(--grain-opacity);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), var(--font-sans), sans-serif;
+  }
+
+  /* Charcoal (light) / lavender-white (dark) focus ring stays visible on every background. */
+  :focus-visible {
+    outline: 3px solid var(--foreground);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--accent-contrast);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

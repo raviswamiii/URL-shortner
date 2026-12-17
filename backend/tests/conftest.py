@@ -14,6 +14,7 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.database import get_db
+from app.models import User
 from app.routes import (
     anon_rate_limiter,
     contact_rate_limiter,
@@ -85,3 +86,37 @@ async def api_client(pg_session: AsyncSession) -> AsyncIterator[ClientFactory]:
 
     for client in clients:
         await client.aclose()
+
+
+async def sign_up(
+    api_client: ClientFactory,
+    name: str,
+    *,
+    role: str = "user",
+    session: AsyncSession | None = None,
+) -> tuple[AsyncClient, int]:
+    """Register `name`@example.com in its own client (CSRF header set) and return (client, id).
+
+    A role other than "user" is set directly in the database, the way the owner's CLI or a super
+    admin would; the public API can't assign roles.
+    """
+    client = await api_client()
+    res = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": name.title(),
+            "email": f"{name}@example.com",
+            "password": "password123",
+            "terms_accepted": True,
+        },
+    )
+    assert res.status_code == 201, res.text
+    client.headers["X-CSRF-Token"] = res.json()["csrf_token"]
+    user_id = res.json()["user"]["id"]
+    if role != "user":
+        assert session is not None, "pass the pg_session to set a role"
+        user = await session.get(User, user_id)
+        assert user is not None
+        user.role = role
+        await session.commit()
+    return client, user_id

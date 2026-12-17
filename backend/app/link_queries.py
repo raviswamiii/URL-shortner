@@ -24,7 +24,7 @@ def _is_expiring_soon(now: datetime) -> ColumnElement[bool]:
     )
 
 
-def _escape_like(value: str) -> str:
+def escape_like(value: str) -> str:
     """Escape LIKE wildcards so a search for "50%" matches the text "50%" literally."""
     return (
         value.replace(LIKE_ESCAPE, LIKE_ESCAPE * 2)
@@ -49,7 +49,7 @@ def link_list_filters(
 
     search_text = (search or "").strip()
     if search_text:
-        pattern = f"%{_escape_like(search_text)}%"
+        pattern = f"%{escape_like(search_text)}%"
         conditions.append(
             or_(
                 Link.short_code.ilike(pattern, escape=LIKE_ESCAPE),
@@ -62,11 +62,15 @@ def link_list_filters(
         # "tags @> ARRAY[tag]" can use the GIN index on links.tags.
         conditions.append(Link.tags.contains([tag_text]))
 
+    # Disabled links show up under "all" only; they are neither active nor merely expired.
     if status == "active":
+        conditions.append(Link.disabled_at.is_(None))
         conditions.append(or_(Link.expires_at.is_(None), Link.expires_at > now))
     elif status == "expiring":
+        conditions.append(Link.disabled_at.is_(None))
         conditions.append(_is_expiring_soon(now))
     elif status == "expired":
+        conditions.append(Link.disabled_at.is_(None))
         conditions.append(Link.expires_at <= now)
 
     return conditions
@@ -83,13 +87,15 @@ def link_list_order(sort: LinkSort) -> list[ColumnElement]:
     return [Link.created_at.desc(), Link.id.desc()]
 
 
-def link_summary_query(user_id: int, now: datetime) -> Select[tuple[int, int, int]]:
-    """Total, expired and expiring-soon counts of one user's non-deleted links, in one pass."""
+def link_summary_query(user_id: int, now: datetime) -> Select[tuple[int, int, int, int]]:
+    """Total, expired, expiring-soon and disabled counts of one user's non-deleted links."""
+    enabled = Link.disabled_at.is_(None)
     return (
         select(
             func.count(),
-            func.count().filter(Link.expires_at <= now),
-            func.count().filter(_is_expiring_soon(now)),
+            func.count().filter(enabled, Link.expires_at <= now),
+            func.count().filter(enabled, _is_expiring_soon(now)),
+            func.count().filter(Link.disabled_at.is_not(None)),
         )
         .select_from(Link)
         .where(Link.user_id == user_id, Link.deleted_at.is_(None))

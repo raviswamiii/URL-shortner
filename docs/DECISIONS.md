@@ -586,6 +586,42 @@ Option 2:
 
 ---
 
+### ADR-014: Admin panel as a separate Next.js app, with roles on the users table
+
+**Date:** 2026-12-17
+
+**Status:** Accepted
+
+**Context:** Before Phase 5 the owner wants to moderate what exists: accounts, short links and contact messages, which until now could only be read in the database (ADR-013). Design: `docs/superpowers/specs/2026-12-17-admin-panel-design.md`.
+
+**Decision:**
+
+- **Roles:** one `users.role` column, `user` (default), `admin` or `super_admin`, with a check constraint. The role is read from the database on every request (it is not in the JWT), so promotions, demotions and blocks apply on the next request.
+- **Super admin:** granted and removed only on the server with `python -m app.cli grant-super-admin|revoke-super-admin <email>`. No API endpoint can block, delete, promote or demote a super admin. The CLI refuses to remove the last super admin.
+- **Permissions:** admins block, unblock and delete user accounts, disable, enable and delete links, handle, reopen and delete contact messages, and read the activity log. Super admins can also manage admin accounts, create admins and promote or demote between `user` and `admin`. Nobody can act on their own account.
+- **Blocking and deletion:** `users.blocked_at` and `users.deleted_at`. Deletion is soft. A deleted account fails login like an unknown email and its sessions get `401`; a blocked account gets `403` at login (only after a correct password) and on every request.
+- **Links:** `links.disabled_at`. Redirect precedence is deleted, disabled, owner unavailable (owner blocked or deleted; links without an owner skip this), expired, active; each stopped state has its own `410` page. Owners see a disabled link as "Disabled by moderator" and can delete it but not edit it.
+- **New admins:** the backend generates a temporary password (`secrets.token_urlsafe(15)`), returns it once and stores only its Argon2 hash. `must_change_password` blocks every admin endpoint except `/admin/me` and `/admin/password` until it is replaced.
+- **Activity log:** `admin_activity_logs` is append-only (a `BEFORE UPDATE OR DELETE` trigger raises an error). `admin_id` references `users` with `ON DELETE RESTRICT`, not `SET NULL`, which the trigger would reject; accounts are never hard-deleted, so the restriction never blocks normal work. Rows keep a snapshot of the admin's email and role, and no secrets.
+- **CSRF:** cookie-authenticated writes now also require an `Origin` listed in `CORS_ORIGINS`. CORS lists exact origins only.
+- **Admin app:** a separate Next.js app in `admin/` (port 3001), built and deployed on its own, using the same backend and session cookie. The UI pieces it shares with `frontend/` are copied, each with a comment naming its source, rather than shared through a package. The app is `noindex` and its `robots.txt` disallows everything.
+
+**Alternatives considered:**
+
+- Admin pages inside `frontend/` (`/admin`): one deployment, but admin code ships in the customer app's bundle and every admin change redeploys the public site.
+- A shared npm workspace package for the common UI: removes copying but adds monorepo tooling for about a dozen small files.
+- An `is_admin` boolean or a roles table: a boolean can't express three levels; a table is more than three fixed roles need.
+
+**Consequences:**
+
+- Migration `0005_admin_roles` is additive (all new columns are nullable or have defaults); its downgrade removes them.
+- The copied files (`globals.css`, `ui/*`, `forms/*`, `theme/*`, `lib/api.ts`, `lib/email.ts`) must be kept in step by hand.
+- Both apps share the session cookie. On localhost cookies ignore the port, so logging out in one app logs out of the other. In production, serve the admin app on the same site as the API (for example `admin.` and `api.` subdomains of one domain) so the `SameSite=Lax` cookie is sent, and add its origin to `CORS_ORIGINS`.
+- The first super admin must be granted with the CLI after the migration.
+- Removing a test admin's log rows requires disabling the trigger on purpose; nothing in the application can.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

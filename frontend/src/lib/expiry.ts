@@ -66,6 +66,7 @@ export function describeLinkStatus(
   expiresAt: string | null,
   now: number = Date.now(),
 ): { label: string; tone: StatusTone } {
+  if (status === "disabled") return { label: "Disabled by moderator", tone: "attention" };
   if (status === "expired") return { label: "Expired", tone: "attention" };
   if (!expiresAt) return { label: "Active", tone: "positive" };
 

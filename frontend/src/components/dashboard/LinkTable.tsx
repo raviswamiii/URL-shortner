@@ -53,7 +53,9 @@ export function LinkTable({ links, newLinkId, onEdit, onDelete }: Omit<LinkListP
 function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
   const { copied, copy } = useCopyText();
   const status = describeLinkStatus(link.status, link.expires_at);
-  const isExpired = link.status === "expired";
+  // Expired and disabled links no longer redirect; only active ones can be edited.
+  const isStopped = link.status === "expired" || link.status === "disabled";
+  const canEdit = link.status !== "disabled";
   const destination = splitUrl(link.url);
 
   return (
@@ -68,7 +70,7 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           rel="noopener noreferrer"
           title={link.short_url}
           className={`inline-flex max-w-[12rem] items-center rounded-lg border-2 border-line px-2.5 py-1 font-mono text-sm font-medium break-all ${
-            isExpired ? "bg-pink/45 line-through dark:bg-pink/20" : "bg-accent/55 dark:bg-accent/25"
+            isStopped ? "bg-pink/45 line-through dark:bg-pink/20" : "bg-accent/55 dark:bg-accent/25"
           }`}
         >
           {link.short_code}
@@ -105,15 +107,17 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           >
             {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
           </button>
-          <button
-            type="button"
-            onClick={() => onEdit(link)}
-            aria-label={`Edit ${link.short_code}`}
-            title="Edit"
-            className={`${iconActionClass} bg-surface`}
-          >
-            <PencilIcon width={16} height={16} />
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              onClick={() => onEdit(link)}
+              aria-label={`Edit ${link.short_code}`}
+              title="Edit"
+              className={`${iconActionClass} bg-surface`}
+            >
+              <PencilIcon width={16} height={16} />
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => onDelete(link)}

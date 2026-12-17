@@ -1,7 +1,7 @@
 # Admin and Super Admin Panel: Design
 
 **Date:** 2026-12-17
-**Status:** Agreed in conversation with the owner. Implementation not started.
+**Status:** Approved by the owner and implemented on 2026-12-17 (ADR-014).
 
 ## 1. Goal
 
@@ -139,14 +139,16 @@ escaped wildcards. Every mutation writes one audit row in the same transaction a
 | `POST /links/{id}/disable` | Not deleted; not already disabled. |
 | `POST /links/{id}/enable` | Must be disabled and not deleted. |
 | `DELETE /links/{id}` | Soft delete; not already deleted. |
-| `GET /messages` | `state` (`open`, `handled`, `all`), `search` (name, email), paging. |
+| `GET /messages` | `state` (`open`, `handled`, `all`; default `open`), `q` (name, email), paging. |
 | `POST /messages/{id}/handled` | Sets `handled_at`, `handled_by`. |
 | `POST /messages/{id}/reopen` | Clears both. |
 | `DELETE /messages/{id}` | Hard delete: the message is visitor personal data with no purpose once handled. The audit row keeps id and topic only. |
-| `GET /activity` | `admin_id`, `action`, paging, newest first. Read only. |
+| `GET /activity` | `q` (admin email or target label), `action`, paging, newest first. Read only. |
 
-No endpoint may block, unblock, delete or change the role of a `super_admin` (`403`). Violations of
-self, state and confirmation rules answer `409` (state) or `400` (confirmation), with a message.
+No endpoint may block, unblock, delete or change the role of a `super_admin` (`403`). Acting on
+your own account and acting beyond your role (an admin moderating another admin) answer `403`;
+state conflicts (already blocked, already deleted, same role) answer `409`; a mistyped confirmation
+email answers `400`. Each comes with a message.
 
 ### 5.6 Super admin endpoints (`/api/v1/admin/super`)
 
@@ -217,12 +219,13 @@ No public page is redesigned.
     block, unblock and delete actions.
   - `/links`: search, status filter, owner pills, disable, enable, delete.
   - `/messages`: state filter, mark handled, reopen, delete.
-  - `/activity`: audit table with admin and action filters.
+  - `/activity`: audit list with a search (admin email or target) and an action filter.
   - `/super-admin`: admins list, create admin (temporary password shown once with a copy button),
     promote a user found by email, demote, remove. Not in an admin's nav; a direct visit shows
     "Super admin only". The backend enforces it regardless.
-- `AdminAuthProvider` loads `/admin/me`: `401` goes to `/login`; `must_change_password` goes to
-  `/change-password`; `403` shows the no-access screen.
+- `AdminAuthProvider` loads `/auth/me` (for the CSRF token), then `/admin/me`: no session goes to
+  `/login`; `must_change_password` goes to `/change-password`; a `403` (signed in on the customer
+  site with a non-admin account) goes to `/login` with a "no admin access" message.
 - Layout mirrors the user dashboard: sticky sidebar, top bar with title and theme toggle, menu
   button below 1280px.
 - Destructive actions use confirmation dialogs; deleting a user requires typing the email. Every

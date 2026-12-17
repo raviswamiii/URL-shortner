@@ -1,0 +1,779 @@
+"""Administration API (ADR-014).
+
+`/api/v1/admin/...` is open to admins and super admins; `/api/v1/admin/super/...` to super admins
+only. Every route checks the role from the database through `app.authorization`, and every change
+writes one entry to the append-only activity log in the same transaction.
+
+Nothing here can assign, remove, block or delete the `super_admin` role: only the owner's CLI
+(`python -m app.cli`) can.
+"""
+
+import logging
+import secrets
+from datetime import UTC, datetime
+from typing import Annotated, NoReturn, TypeVar
+
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.admin import queries
+from app.admin.audit import AuditAction, record_action
+from app.admin.schemas import (
+    AccountState,
+    ActivityItem,
+    ActivityListResponse,
+    AdminLinkItem,
+    AdminLinkListResponse,
+    AdminLinkSort,
+    AdminLinkStatusFilter,
+    AdminMeResponse,
+    AdminMessageItem,
+    AdminMessageListResponse,
+    AdminUserDetail,
+    AdminUserItem,
+    AdminUserListResponse,
+    CreateAdminRequest,
+    CreateAdminResponse,
+    DeleteUserRequest,
+    LinkOwner,
+    LinkStats,
+    MessageHandler,
+    MessageStateFilter,
+    MessageStats,
+    PasswordChangeRequest,
+    RoleChangeRequest,
+    StatsResponse,
+    UserLinkCounts,
+    UserSort,
+    UserStateFilter,
+    UserStats,
+)
+from app.authorization import (
+    AdminUser,
+    AdminWriter,
+    PendingAdmin,
+    PendingAdminWriter,
+    SuperAdminUser,
+    SuperAdminWriter,
+)
+from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Link, User
+from app.routes import DbSession, database_unavailable
+from app.security import hash_password, verify_password
+from app.shortener import build_short_url, effective_link_status, link_status
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
+super_router = APIRouter(prefix="/api/v1/admin/super", tags=["super admin"])
+
+Page = Annotated[int, Query(ge=1, le=10_000)]
+PageSize = Annotated[int, Query(ge=1, le=100)]
+Search = Annotated[str | None, Query(max_length=200)]
+
+ModelT = TypeVar("ModelT", User, ContactMessage)
+
+RECENT_ITEMS = 5
+# 15 random bytes give a 20-character URL-safe password (120 bits).
+TEMPORARY_PASSWORD_BYTES = 15
+SUPER_ADMIN_PROTECTED = "Super admin accounts can only be changed with the owner's server command."
+ADMIN_TARGET_NEEDS_SUPER = "Only a super admin can manage admin accounts."
+
+
+# Helpers -----------------------------------------------------------------------------------------
+
+
+def _conflict(detail: str) -> NoReturn:
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+
+
+def _forbidden(detail: str) -> NoReturn:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+def _account_state(user: User) -> AccountState:
+    if user.deleted_at is not None:
+        return "deleted"
+    if user.blocked_at is not None:
+        return "blocked"
+    return "active"
+
+
+def _to_user_item(user: User, link_count: int = 0) -> AdminUserItem:
+    return AdminUserItem(
+        id=user.id,
+        name=user.name,
+        email=user.email,
+        role=user.role,
+        state=_account_state(user),
+        blocked_at=user.blocked_at,
+        deleted_at=user.deleted_at,
+        created_at=user.created_at,
+        link_count=link_count,
+    )
+
+
+def _to_link_item(link: Link, owner: User | None, now: datetime) -> AdminLinkItem:
+    return AdminLinkItem(
+        id=link.id,
+        short_code=link.short_code,
+        short_url=build_short_url(link.short_code),
+        url=link.original_url,
+        tags=list(link.tags or []),
+        expires_at=link.expires_at,
+        status=link_status(link, now),
+        effective_status=effective_link_status(link, owner, now),
+        disabled_at=link.disabled_at,
+        deleted_at=link.deleted_at,
+        created_at=link.created_at,
+        owner=None
+        if owner is None
+        else LinkOwner(
+            id=owner.id,
+            name=owner.name,
+            email=owner.email,
+            blocked=owner.blocked_at is not None,
+            deleted=owner.deleted_at is not None,
+        ),
+    )
+
+
+def _to_message_item(message: ContactMessage, handler: User | None) -> AdminMessageItem:
+    return AdminMessageItem(
+        id=message.id,
+        name=message.name,
+        email=message.email,
+        topic=message.topic,
+        message=message.message,
+        created_at=message.created_at,
+        handled_at=message.handled_at,
+        handled_by=None if handler is None else MessageHandler(id=handler.id, name=handler.name),
+    )
+
+
+async def _commit(db: AsyncSession, action: str, detail: str) -> None:
+    try:
+        await db.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise database_unavailable(exc, action, detail) from exc
+
+
+async def _get_or_404(db: AsyncSession, model: type[ModelT], item_id: int, label: str) -> ModelT:
+    try:
+        item = await db.get(model, item_id)
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, f"loading {label}", f"Unable to load the {label}.") from exc
+    if item is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=f"{label.capitalize()} not found."
+        )
+    return item
+
+
+def _ensure_can_moderate(actor: User, target: User, verb: str) -> None:
+    """Who may block, unblock or delete whom.
+
+    Nobody acts on their own account or on a super admin through the API; only super admins act on
+    admins; everyone with admin access can act on regular users.
+    """
+    if target.id == actor.id:
+        _forbidden(f"You can't {verb} your own account.")
+    if target.role == "super_admin":
+        _forbidden(SUPER_ADMIN_PROTECTED)
+    if target.role == "admin" and actor.role != "super_admin":
+        _forbidden(ADMIN_TARGET_NEEDS_SUPER)
+
+
+async def _list_links(
+    db: AsyncSession,
+    *,
+    search: str | None,
+    status_filter: AdminLinkStatusFilter,
+    owner_id: int | None,
+    sort: AdminLinkSort,
+    page: int,
+    page_size: int,
+) -> AdminLinkListResponse:
+    now = datetime.now(UTC)
+    conditions = queries.link_filters(now, search=search, status=status_filter, owner_id=owner_id)
+    try:
+        total = await db.scalar(queries.link_count_with_owner().where(*conditions))
+        rows = (
+            await db.execute(
+                queries.links_with_owner()
+                .where(*conditions)
+                .order_by(*queries.link_order(sort))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).all()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "listing links", "Unable to load links right now.") from exc
+    return AdminLinkListResponse(
+        items=[_to_link_item(link, owner, now) for link, owner in rows],
+        total=total or 0,
+        page=page,
+        page_size=page_size,
+    )
+
+
+async def _link_with_owner(db: AsyncSession, link_id: int) -> tuple[Link, User | None]:
+    try:
+        row = (await db.execute(queries.links_with_owner().where(Link.id == link_id))).one_or_none()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "loading link", "Unable to load the link.") from exc
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Link not found.")
+    return row[0], row[1]
+
+
+async def _change_link(
+    db: AsyncSession, actor: User, link_id: int, action: AuditAction
+) -> AdminLinkItem:
+    link, owner = await _link_with_owner(db, link_id)
+    if link.deleted_at is not None:
+        _conflict("This link was already deleted.")
+    now = datetime.now(UTC)
+    if action == "link.disable":
+        if link.disabled_at is not None:
+            _conflict("This link is already disabled.")
+        link.disabled_at = now
+    elif action == "link.enable":
+        if link.disabled_at is None:
+            _conflict("This link isn't disabled.")
+        link.disabled_at = None
+    else:
+        link.deleted_at = now
+    # `updated_at` is left alone: it is the owner's last edit, which the dashboard shows as
+    # "Edited". Moderation times live in disabled_at and deleted_at and in the activity log.
+    record_action(
+        db,
+        actor,
+        action,
+        target_type="link",
+        target_id=link.id,
+        target_label=link.short_code,
+        details={"url": link.original_url[:300], "owner_id": link.user_id},
+    )
+    await _commit(db, "changing link", "Unable to update the link right now.")
+    return _to_link_item(link, owner, now)
+
+
+async def _set_blocked(db: AsyncSession, actor: User, user_id: int, block: bool) -> AdminUserItem:
+    target = await _get_or_404(db, User, user_id, "account")
+    _ensure_can_moderate(actor, target, "block" if block else "unblock")
+    if target.deleted_at is not None:
+        _conflict("This account was deleted.")
+    if block and target.blocked_at is not None:
+        _conflict("This account is already blocked.")
+    if not block and target.blocked_at is None:
+        _conflict("This account isn't blocked.")
+    target.blocked_at = datetime.now(UTC) if block else None
+    record_action(
+        db,
+        actor,
+        "user.block" if block else "user.unblock",
+        target_type="user",
+        target_id=target.id,
+        target_label=target.email,
+        details={"role": target.role},
+    )
+    await _commit(db, "blocking account", "Unable to update the account right now.")
+    return _to_user_item(target)
+
+
+# Admin: own account ------------------------------------------------------------------------------
+
+
+@router.get("/me", response_model=AdminMeResponse)
+async def admin_me(admin: PendingAdmin) -> AdminMeResponse:
+    """The signed-in admin. Works before a required password change, so the app can ask for one."""
+    return AdminMeResponse(
+        id=admin.id,
+        name=admin.name,
+        email=admin.email,
+        role=admin.role,
+        must_change_password=admin.must_change_password,
+        created_at=admin.created_at,
+    )
+
+
+@router.post("/password", response_model=AdminMeResponse)
+async def change_own_password(
+    payload: PasswordChangeRequest, admin: PendingAdminWriter, db: DbSession
+) -> AdminMeResponse:
+    """Replace the admin's password (required after a temporary one). 400 when it doesn't match."""
+    if not verify_password(payload.current_password, admin.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect."
+        )
+    if payload.new_password == payload.current_password:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose a new password that differs from the current one.",
+        )
+    admin.password_hash = hash_password(payload.new_password)
+    admin.must_change_password = False
+    record_action(
+        db,
+        admin,
+        "admin.password_change",
+        target_type="user",
+        target_id=admin.id,
+        target_label=admin.email,
+    )
+    await _commit(db, "changing password", "Unable to change your password right now.")
+    return await admin_me(admin)
+
+
+# Admin: overview ---------------------------------------------------------------------------------
+
+
+@router.get("/stats", response_model=StatsResponse)
+async def platform_stats(_: AdminUser, db: DbSession) -> StatsResponse:
+    """Counts of accounts, links and messages, plus the newest accounts and links."""
+    now = datetime.now(UTC)
+    counts = queries.link_counts_by_user()
+    try:
+        user_row = (await db.execute(queries.user_stats_query())).one()
+        link_row = (await db.execute(queries.link_stats_query(now))).one()
+        message_row = (await db.execute(queries.message_stats_query())).one()
+        recent_users = (
+            await db.execute(
+                select(User, func.coalesce(counts.c.link_count, 0))
+                .outerjoin(counts, counts.c.user_id == User.id)
+                .order_by(*queries.user_order("newest"))
+                .limit(RECENT_ITEMS)
+            )
+        ).all()
+        recent_links = (
+            await db.execute(
+                queries.links_with_owner()
+                .order_by(*queries.link_order("newest"))
+                .limit(RECENT_ITEMS)
+            )
+        ).all()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "loading stats", "Unable to load statistics.") from exc
+
+    users_total, users_active, users_blocked, users_deleted, admins = user_row
+    links_total, active, expired, disabled, deleted, owner_unavailable = link_row
+    messages_total, messages_open = message_row
+    return StatsResponse(
+        users=UserStats(
+            total=users_total,
+            active=users_active,
+            blocked=users_blocked,
+            deleted=users_deleted,
+            admins=admins,
+        ),
+        links=LinkStats(
+            total=links_total,
+            active=active,
+            expired=expired,
+            disabled=disabled,
+            deleted=deleted,
+            owner_unavailable=owner_unavailable,
+        ),
+        messages=MessageStats(total=messages_total, open=messages_open),
+        recent_users=[_to_user_item(user, link_count) for user, link_count in recent_users],
+        recent_links=[_to_link_item(link, owner, now) for link, owner in recent_links],
+    )
+
+
+# Admin: accounts ---------------------------------------------------------------------------------
+
+
+@router.get("/users", response_model=AdminUserListResponse)
+async def list_users(
+    _: AdminUser,
+    db: DbSession,
+    q: Search = None,
+    role: Annotated[str | None, Query(max_length=16)] = None,
+    state: UserStateFilter = "all",
+    sort: UserSort = "newest",
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> AdminUserListResponse:
+    """Accounts, searchable by name or email, filterable by role and state."""
+    conditions = queries.user_filters(search=q, role=role, state=state)
+    counts = queries.link_counts_by_user()
+    try:
+        total = await db.scalar(select(func.count()).select_from(User).where(*conditions))
+        rows = (
+            await db.execute(
+                select(User, func.coalesce(counts.c.link_count, 0))
+                .outerjoin(counts, counts.c.user_id == User.id)
+                .where(*conditions)
+                .order_by(*queries.user_order(sort))
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).all()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "listing users", "Unable to load accounts.") from exc
+    return AdminUserListResponse(
+        items=[_to_user_item(user, link_count) for user, link_count in rows],
+        total=total or 0,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/users/{user_id}", response_model=AdminUserDetail)
+async def get_user(user_id: int, _: AdminUser, db: DbSession) -> AdminUserDetail:
+    """One account with its link counts by status."""
+    user = await _get_or_404(db, User, user_id, "account")
+    try:
+        total, active, expired, disabled, deleted = (
+            await db.execute(queries.user_link_counts_query(user.id, datetime.now(UTC)))
+        ).one()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "counting links", "Unable to load the account.") from exc
+    return AdminUserDetail(
+        **_to_user_item(user, total - deleted).model_dump(),
+        must_change_password=user.must_change_password,
+        default_expiry_days=user.default_expiry_days,
+        links=UserLinkCounts(
+            total=total, active=active, expired=expired, disabled=disabled, deleted=deleted
+        ),
+    )
+
+
+@router.get("/users/{user_id}/links", response_model=AdminLinkListResponse)
+async def list_user_links(
+    user_id: int,
+    _: AdminUser,
+    db: DbSession,
+    status_filter: Annotated[AdminLinkStatusFilter, Query(alias="status")] = "all",
+    sort: AdminLinkSort = "newest",
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> AdminLinkListResponse:
+    """All of one account's links, including disabled and deleted ones."""
+    await _get_or_404(db, User, user_id, "account")
+    return await _list_links(
+        db,
+        search=None,
+        status_filter=status_filter,
+        owner_id=user_id,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post("/users/{user_id}/block", response_model=AdminUserItem)
+async def block_user(user_id: int, admin: AdminWriter, db: DbSession) -> AdminUserItem:
+    """Block an account: it can't sign in, its sessions stop working and its links stop."""
+    return await _set_blocked(db, admin, user_id, block=True)
+
+
+@router.post("/users/{user_id}/unblock", response_model=AdminUserItem)
+async def unblock_user(user_id: int, admin: AdminWriter, db: DbSession) -> AdminUserItem:
+    return await _set_blocked(db, admin, user_id, block=False)
+
+
+@router.delete("/users/{user_id}", response_model=AdminUserItem)
+async def delete_user(
+    user_id: int, payload: DeleteUserRequest, admin: AdminWriter, db: DbSession
+) -> AdminUserItem:
+    """Soft-delete an account after the admin retypes its email.
+
+    The row stays (links, messages and the activity log keep their references); the account can't
+    sign in, its sessions stop working and its links stop redirecting.
+    """
+    target = await _get_or_404(db, User, user_id, "account")
+    _ensure_can_moderate(admin, target, "delete")
+    if target.deleted_at is not None:
+        _conflict("This account was already deleted.")
+    if payload.confirm_email != target.email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Type the account's email address exactly to confirm.",
+        )
+    target.deleted_at = datetime.now(UTC)
+    record_action(
+        db,
+        admin,
+        "user.delete",
+        target_type="user",
+        target_id=target.id,
+        target_label=target.email,
+        details={"role": target.role},
+    )
+    await _commit(db, "deleting account", "Unable to delete the account right now.")
+    return _to_user_item(target)
+
+
+# Admin: links ------------------------------------------------------------------------------------
+
+
+@router.get("/links", response_model=AdminLinkListResponse)
+async def list_links(
+    _: AdminUser,
+    db: DbSession,
+    q: Search = None,
+    status_filter: Annotated[AdminLinkStatusFilter, Query(alias="status")] = "all",
+    owner_id: Annotated[int | None, Query(ge=1)] = None,
+    sort: AdminLinkSort = "newest",
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> AdminLinkListResponse:
+    """Every short link, searchable by short code or destination, with its owner."""
+    return await _list_links(
+        db,
+        search=q,
+        status_filter=status_filter,
+        owner_id=owner_id,
+        sort=sort,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.post("/links/{link_id}/disable", response_model=AdminLinkItem)
+async def disable_link(link_id: int, admin: AdminWriter, db: DbSession) -> AdminLinkItem:
+    """Stop a link from redirecting. Its owner can see it but can't edit or re-enable it."""
+    return await _change_link(db, admin, link_id, "link.disable")
+
+
+@router.post("/links/{link_id}/enable", response_model=AdminLinkItem)
+async def enable_link(link_id: int, admin: AdminWriter, db: DbSession) -> AdminLinkItem:
+    return await _change_link(db, admin, link_id, "link.enable")
+
+
+@router.delete("/links/{link_id}", response_model=AdminLinkItem)
+async def delete_link(link_id: int, admin: AdminWriter, db: DbSession) -> AdminLinkItem:
+    """Soft-delete a link, as its owner would. The short code is never reused."""
+    return await _change_link(db, admin, link_id, "link.delete")
+
+
+# Admin: contact messages -------------------------------------------------------------------------
+
+
+@router.get("/messages", response_model=AdminMessageListResponse)
+async def list_messages(
+    _: AdminUser,
+    db: DbSession,
+    q: Search = None,
+    state: MessageStateFilter = "open",
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> AdminMessageListResponse:
+    """Contact page messages, newest first; open (not yet handled) by default."""
+    conditions = queries.message_filters(state=state, search=q)
+    try:
+        total = await db.scalar(select(func.count()).select_from(ContactMessage).where(*conditions))
+        rows = (
+            await db.execute(
+                select(ContactMessage, User)
+                .outerjoin(User, User.id == ContactMessage.handled_by)
+                .where(*conditions)
+                .order_by(ContactMessage.created_at.desc(), ContactMessage.id.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).all()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "listing messages", "Unable to load messages.") from exc
+    return AdminMessageListResponse(
+        items=[_to_message_item(message, handler) for message, handler in rows],
+        total=total or 0,
+        page=page,
+        page_size=page_size,
+    )
+
+
+async def _set_handled(
+    db: AsyncSession, admin: User, message_id: int, handled: bool
+) -> AdminMessageItem:
+    message = await _get_or_404(db, ContactMessage, message_id, "message")
+    if handled and message.handled_at is not None:
+        _conflict("This message is already marked as handled.")
+    if not handled and message.handled_at is None:
+        _conflict("This message is already open.")
+    message.handled_at = datetime.now(UTC) if handled else None
+    message.handled_by = admin.id if handled else None
+    record_action(
+        db,
+        admin,
+        "message.handle" if handled else "message.reopen",
+        target_type="message",
+        target_id=message.id,
+        target_label=message.topic,
+    )
+    await _commit(db, "updating message", "Unable to update the message right now.")
+    return _to_message_item(message, admin if handled else None)
+
+
+@router.post("/messages/{message_id}/handled", response_model=AdminMessageItem)
+async def mark_message_handled(
+    message_id: int, admin: AdminWriter, db: DbSession
+) -> AdminMessageItem:
+    return await _set_handled(db, admin, message_id, handled=True)
+
+
+@router.post("/messages/{message_id}/reopen", response_model=AdminMessageItem)
+async def reopen_message(message_id: int, admin: AdminWriter, db: DbSession) -> AdminMessageItem:
+    return await _set_handled(db, admin, message_id, handled=False)
+
+
+@router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_message(message_id: int, admin: AdminWriter, db: DbSession) -> Response:
+    """Delete a message permanently. The log keeps its id and topic, not the sender's details."""
+    message = await _get_or_404(db, ContactMessage, message_id, "message")
+    record_action(
+        db,
+        admin,
+        "message.delete",
+        target_type="message",
+        target_id=message.id,
+        target_label=message.topic,
+        details={"received_at": message.created_at.isoformat()},
+    )
+    await db.delete(message)
+    await _commit(db, "deleting message", "Unable to delete the message right now.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# Admin: activity log -----------------------------------------------------------------------------
+
+
+@router.get("/activity", response_model=ActivityListResponse)
+async def list_activity(
+    _: AdminUser,
+    db: DbSession,
+    q: Search = None,
+    action: Annotated[str | None, Query(max_length=40)] = None,
+    page: Page = 1,
+    page_size: PageSize = 20,
+) -> ActivityListResponse:
+    """The administrative activity log, newest first. Read-only: no endpoint changes it."""
+    conditions = queries.activity_filters(search=q, action=action)
+    try:
+        total = await db.scalar(
+            select(func.count()).select_from(AdminActivityLog).where(*conditions)
+        )
+        entries = (
+            await db.execute(
+                select(AdminActivityLog)
+                .where(*conditions)
+                .order_by(AdminActivityLog.created_at.desc(), AdminActivityLog.id.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            )
+        ).scalars()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(
+            exc, "listing activity", "Unable to load the activity log."
+        ) from exc
+    return ActivityListResponse(
+        items=[ActivityItem.model_validate(entry, from_attributes=True) for entry in entries],
+        total=total or 0,
+        page=page,
+        page_size=page_size,
+    )
+
+
+# Super admin -------------------------------------------------------------------------------------
+
+
+@super_router.get("/admins", response_model=list[AdminUserItem])
+async def list_admins(_: SuperAdminUser, db: DbSession) -> list[AdminUserItem]:
+    """Every admin and super admin account, including blocked and deleted ones."""
+    try:
+        admins = (
+            await db.execute(
+                select(User)
+                .where(User.role.in_(ADMIN_ROLES))
+                .order_by(User.role.desc(), User.created_at.asc(), User.id.asc())
+            )
+        ).scalars()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "listing admins", "Unable to load admins.") from exc
+    return [_to_user_item(user) for user in admins]
+
+
+@super_router.post("/users/{user_id}/role", response_model=AdminUserItem)
+async def change_role(
+    user_id: int, payload: RoleChangeRequest, super_admin: SuperAdminWriter, db: DbSession
+) -> AdminUserItem:
+    """Promote a user to admin or demote an admin to user. Takes effect on their next request."""
+    target = await _get_or_404(db, User, user_id, "account")
+    if target.id == super_admin.id:
+        _forbidden("You can't change your own role.")
+    if target.role == "super_admin":
+        _forbidden(SUPER_ADMIN_PROTECTED)
+    if target.deleted_at is not None:
+        _conflict("This account was deleted.")
+    if target.blocked_at is not None:
+        _conflict("Unblock this account before changing its role.")
+    if target.role == payload.role:
+        _conflict(f"This account already has the {payload.role} role.")
+    previous = target.role
+    target.role = payload.role
+    record_action(
+        db,
+        super_admin,
+        "user.role",
+        target_type="user",
+        target_id=target.id,
+        target_label=target.email,
+        details={"from": previous, "to": payload.role},
+    )
+    await _commit(db, "changing role", "Unable to change the role right now.")
+    return _to_user_item(target)
+
+
+@super_router.post(
+    "/admins", response_model=CreateAdminResponse, status_code=status.HTTP_201_CREATED
+)
+async def create_admin(
+    payload: CreateAdminRequest, super_admin: SuperAdminWriter, db: DbSession
+) -> CreateAdminResponse:
+    """Create an admin account with a temporary password, returned in this response only.
+
+    The admin must replace it on first sign-in. Only its Argon2 hash is stored; it is never logged.
+    """
+    try:
+        existing = await db.scalar(select(User.id).where(User.email == payload.email))
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(exc, "checking email", "Unable to create the admin.") from exc
+    if existing is not None:
+        _conflict("An account with this email already exists. Promote it instead.")
+
+    temporary_password = secrets.token_urlsafe(TEMPORARY_PASSWORD_BYTES)
+    new_admin = User(
+        name=payload.name,
+        email=payload.email,
+        password_hash=hash_password(temporary_password),
+        role="admin",
+        must_change_password=True,
+    )
+    db.add(new_admin)
+    try:
+        await db.flush()
+        record_action(
+            db,
+            super_admin,
+            "admin.create",
+            target_type="user",
+            target_id=new_admin.id,
+            target_label=new_admin.email,
+        )
+        await db.commit()
+    except IntegrityError as exc:
+        # Another request created the same email between the check above and this insert.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists. Promote it instead.",
+        ) from exc
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise database_unavailable(exc, "creating admin", "Unable to create the admin.") from exc
+    await db.refresh(new_admin)
+    return CreateAdminResponse(user=_to_user_item(new_admin), temporary_password=temporary_password)

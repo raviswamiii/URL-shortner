@@ -31,7 +31,9 @@ const cardActionClass =
 export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
   const { copied, copy } = useCopyText();
   const status = describeLinkStatus(link.status, link.expires_at);
-  const isExpired = link.status === "expired";
+  // Expired and disabled links no longer redirect; only active ones can be edited.
+  const isStopped = link.status === "expired" || link.status === "disabled";
+  const canEdit = link.status !== "disabled";
   const destination = splitUrl(link.url);
 
   return (
@@ -43,7 +45,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
     >
       <header
         className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-line p-4 ${
-          isExpired ? "bg-pink/45 dark:bg-pink/20" : "bg-lavender"
+          isStopped ? "bg-pink/45 dark:bg-pink/20" : "bg-lavender"
         }`}
       >
         {/* At least 8rem for the alias: when that and the button do not fit side by side, the button wraps below. */}
@@ -59,7 +61,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
             <ExternalLinkIcon width={14} height={14} />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
-          <p className={`mt-0.5 font-mono text-xl font-semibold break-all ${isExpired ? "line-through" : ""}`}>
+          <p className={`mt-0.5 font-mono text-xl font-semibold break-all ${isStopped ? "line-through" : ""}`}>
             {link.short_code}
           </p>
         </div>
@@ -99,7 +101,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
         </InfoTile>
       </dl>
 
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className={`mt-3 grid gap-2 ${canEdit ? "grid-cols-3" : "grid-cols-2"}`}>
         <a
           href={link.short_url}
           target="_blank"
@@ -110,15 +112,17 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           <ExternalLinkIcon width={16} height={16} />
           Open
         </a>
-        <button
-          type="button"
-          onClick={() => onEdit(link)}
-          aria-label={`Edit ${link.short_code}`}
-          className={cardActionClass}
-        >
-          <PencilIcon width={16} height={16} />
-          Edit
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            onClick={() => onEdit(link)}
+            aria-label={`Edit ${link.short_code}`}
+            className={cardActionClass}
+          >
+            <PencilIcon width={16} height={16} />
+            Edit
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => onDelete(link)}

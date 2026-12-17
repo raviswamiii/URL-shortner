@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.admin.routes import router as admin_router
 from app.admin.routes import super_router as super_admin_router
+from app.analytics.routes import router as analytics_router
 from app.config import settings
 from app.database import engine
 from app.routes import router
@@ -68,6 +69,7 @@ def create_app() -> FastAPI:
     # Admin routes come first: the catch-all short-code redirect is registered last.
     application.include_router(admin_router)
     application.include_router(super_admin_router)
+    application.include_router(analytics_router)
     application.include_router(router)
     return application
 

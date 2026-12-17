@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { StatusPill } from "@/components/ui/StatusPill";
-import { CheckIcon, CopyIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
+import { ChartIcon, CheckIcon, CopyIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
 import { describeLinkStatus, formatDate } from "@/lib/expiry";
 import type { LinkItemProps, LinkListProps } from "./LinkList";
-import { formatClicks, splitUrl, TagList } from "./linkDisplay";
+import { analyticsHref, formatClicks, splitUrl, TagList } from "./linkDisplay";
 import { useCopyText } from "./useCopyText";
 
 const headCellClass = "px-4 py-3 font-semibold";
@@ -91,9 +92,13 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
       </td>
       <td className={cellClass}>
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
-        <span className="mt-1 block whitespace-nowrap text-xs text-muted">
+        <Link
+          href={analyticsHref(link.id)}
+          aria-label={`${formatClicks(link.click_count)}: open the analytics for ${link.short_code}`}
+          className="mt-1 block w-fit whitespace-nowrap text-xs text-muted underline decoration-line-soft decoration-2 underline-offset-2 transition-colors hover:text-foreground hover:decoration-foreground"
+        >
           {formatClicks(link.click_count)}
-        </span>
+        </Link>
       </td>
       <td className={`${cellClass} whitespace-nowrap text-muted`}>
         {formatDate(link.created_at)}
@@ -110,6 +115,14 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
           >
             {copied ? <CheckIcon width={16} height={16} /> : <CopyIcon width={16} height={16} />}
           </button>
+          <Link
+            href={analyticsHref(link.id)}
+            aria-label={`Analytics for ${link.short_code}`}
+            title="Analytics"
+            className={`${iconActionClass} bg-surface`}
+          >
+            <ChartIcon width={16} height={16} />
+          </Link>
           {canEdit ? (
             <button
               type="button"

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
 import {
+  ChartIcon,
   CloseIcon,
   GridIcon,
   LinkIcon,
@@ -22,6 +23,7 @@ export const DASHBOARD_PAGES = [
   { href: "/dashboard", label: "Shorten", icon: PlusIcon },
   { href: "/dashboard/overview", label: "Overview", icon: GridIcon },
   { href: "/dashboard/links", label: "Links", icon: LinkIcon },
+  { href: "/dashboard/analytics", label: "Analytics", icon: ChartIcon },
   { href: "/dashboard/settings", label: "Settings", icon: SlidersIcon },
 ] as const satisfies readonly { href: string; label: string; icon: ComponentType<IconProps> }[];
 

@@ -75,7 +75,7 @@ const largestShare = Math.max(...referrers.map((referrer) => referrer.share));
 
 const trackStats = [
   { label: "Clicks", value: "8,214" },
-  { label: "Unique", value: "6,032" },
+  { label: "Top device", value: "Phone" },
   { label: "Countries", value: "23" },
 ];
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { ComponentType, ReactNode } from "react";
 import { StatusPill } from "@/components/ui/StatusPill";
 import {
@@ -17,7 +18,7 @@ import {
 import { buttonClass } from "@/components/ui/styles";
 import { describeLinkStatus, formatDate } from "@/lib/expiry";
 import type { LinkItemProps } from "./LinkList";
-import { formatClicks, splitUrl, TagList } from "./linkDisplay";
+import { analyticsHref, formatClicks, splitUrl, TagList } from "./linkDisplay";
 import { useCopyText } from "./useCopyText";
 
 /** Bottom row buttons: the `buttonClass` look, narrower so three fit on a phone. */
@@ -89,7 +90,13 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
         </InfoTile>
         <InfoTile icon={ClockIcon} label="Status">
           <StatusPill tone={status.tone}>{status.label}</StatusPill>
-          <span className="mt-1 block text-xs text-muted">{formatClicks(link.click_count)}</span>
+          <Link
+            href={analyticsHref(link.id)}
+            aria-label={`${formatClicks(link.click_count)}: open the analytics for ${link.short_code}`}
+            className="mt-1 block w-fit text-xs text-muted underline decoration-line-soft decoration-2 underline-offset-2 transition-colors hover:text-foreground hover:decoration-foreground"
+          >
+            {formatClicks(link.click_count)}
+          </Link>
         </InfoTile>
         <InfoTile icon={TagIcon} label="Tags">
           <TagList tags={link.tags} empty={<span className="text-muted">No tags</span>} />

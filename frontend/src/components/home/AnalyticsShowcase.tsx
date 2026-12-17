@@ -35,7 +35,7 @@ const sampleLinks: SampleLink[] = [
 ];
 
 const highlights = [
-  "Clicks and unique visitors for every link",
+  "Clicks for every link",
   "Trends by day, week and month",
   "Referrers, locations, languages and devices",
   "The days and times people click most",

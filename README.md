@@ -4,15 +4,16 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–5 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management and click tracking.
+> **Status:** Phases 1–6 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking and the analytics dashboard.
 > - Visitors can shorten URLs anonymously (rate-limited).
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
 > - The Contact page sends messages to the team (stored in the database; rate-limited).
 > - A separate admin panel in [`admin/`](admin/) lets admins moderate accounts, links and contact messages, with an activity log of every change.
 > - Every visit to an active short link records an anonymous click (time, referring site, approximate location, language, device type, operating system and browser; bots excluded). The dashboard and the admin panel show each link's total clicks.
+> - `/dashboard/analytics` charts clicks for all links or one link over any range up to 2 years (in the browser's time zone): clicks over time, top referrers, countries, cities, languages, devices, operating systems and browsers, popular days and hours, and top links.
 >
-> The analytics dashboard (charts), branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> Branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -55,6 +56,7 @@ Run these inside `frontend/`:
 | `npm run build` | Create a production build |
 | `npm start` | Run the production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the unit tests in `tests/` (Node's built-in test runner) |
 
 ## Getting Started (backend & database)
 

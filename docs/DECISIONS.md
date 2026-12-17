@@ -680,11 +680,39 @@ Option 2:
 
 ---
 
+### ADR-017: Analytics dashboard: grouped queries over clicks, time zones in PostgreSQL
+
+**Date:** 2026-12-17
+
+**Status:** Accepted
+
+**Context:** Phase 6 shows the Phase 5 clicks as charts and ranked lists, for one link and for all of a user's links, with date range filters, up to 2 years of history, and popular days and times. Days must follow the visitor's own calendar (a click at 23:30 in Kolkata belongs to that day, also across daylight-saving changes). Windows development machines have no `tzdata`, so Python can't convert time zones reliably.
+
+**Decision:**
+
+- **No new tables or columns.** Every figure is a grouped query over `clicks` (index `ix_clicks_link_id_clicked_at`) at request time (`app/analytics/queries.py`). No pre-aggregated tables until measurements need them (Phase 10).
+- **Two endpoints, owner-only:** `GET /api/v1/analytics` (all the user's links that are not deleted, plus the top 10 links) and `GET /api/v1/links/{id}/analytics` (another user's, missing and deleted links answer `404`, like the other link endpoints). Parameters: `start`, `end` (local dates, inclusive), `tz` (IANA name) and `interval` (`day`, `week`, `month`). The default is the last 30 days in UTC by day.
+- **Time zones in PostgreSQL:** `tz` is checked against `pg_timezone_names` (unknown: `422` "Unknown time zone."). Range bounds are local midnights converted with `timezone(tz, ...)`, and clicks are grouped by `timezone(tz, clicked_at)`, so day and hour buckets follow daylight-saving changes.
+- **2-year limit for every account:** `start` may be at most 730 days before today in `tz`, and `end` can't be in the future. Per-plan limits wait for subscription plans.
+- **Answer shape:** total; a zero-filled timeline (weeks start on Monday, months on day 1); top 10 referrers, countries, cities (with country), languages, devices, operating systems and browsers, each with an `other` count for the rest; a 7×24 weekday-by-hour grid (Monday first).
+- **Charts without a library:** HTML and CSS bars, ranked lists and a heatmap in one hue (`components/analytics/`). Each chart has hover and keyboard read-outs and a table view.
+- **Frontend unit tests with Node's built-in runner** (`node --test`, TypeScript type stripping) for the pure date, scale and label helpers. No test dependency was added.
+- **Homepage copy:** "unique visitors" was removed, because only total clicks are recorded (ADR-016).
+
+**Consequences:**
+
+- Large accounts make every view run several grouped queries; fine for now, measured again in Phase 10.
+- The overall view leaves out clicks of deleted links; a deleted link's own view answers `404`.
+- A browser time zone that PostgreSQL doesn't know falls back to UTC in the dashboard.
+- Locations stay "Unknown" until a location database is configured (ADR-016).
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:
 
-- Testing tools (frontend).
+- Testing tools for frontend components and browser flows (pure helpers use Node's built-in runner, ADR-017).
 - Deployment target and production short domain.
 
 ## Rules

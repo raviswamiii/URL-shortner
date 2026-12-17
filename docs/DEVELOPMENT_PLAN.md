@@ -73,9 +73,10 @@
 - [x] Data for popular days and times: every click keeps its UTC time; Phase 6 shows the views.
 - [x] Total click counts on the dashboard and in the admin panel.
 
-### Phase 6: Analytics dashboard (next)
-- [ ] Charts and tables for each link, up to 2 years of history.
-- [ ] Date range filters.
+### Phase 6: Analytics dashboard (completed)
+- [x] Charts and tables for each link and for all links, up to 2 years of history (ADR-017).
+- [x] Date range filters (presets, custom dates, day/week/month).
+- [x] Popular days and times (weekday-by-hour heatmap).
 
 ### Phase 7: Branded domains
 - [ ] Add a domain; DNS verification.
@@ -108,7 +109,7 @@
 | M2: Shorten and redirect | Phase 2 working end to end | Done (2026-12-16) |
 | M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
 | M3.5: Admin panel | Admin and super admin panel for users, links and messages (ADR-014) | Done (2026-12-17) |
-| M4: Tracking and analytics | Phases 5 and 6 | Phase 5 done (2026-12-17); Phase 6 pending |
+| M4: Tracking and analytics | Phases 5 and 6 | Done (2026-12-17) |
 | M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
 | M6: Production | Phases 10 and 11 | Pending |
 

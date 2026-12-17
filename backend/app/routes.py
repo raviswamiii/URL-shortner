@@ -195,9 +195,7 @@ async def single_link_click_count(db: AsyncSession, link_id: int) -> int:
         ) from exc
 
 
-async def _get_owned_link(
-    db: AsyncSession, link_id: int, user: User, *, lock: bool = False
-) -> Link:
+async def get_owned_link(db: AsyncSession, link_id: int, user: User, *, lock: bool = False) -> Link:
     """Load a non-deleted link owned by `user`; anything else answers 404, revealing nothing.
 
     `lock=True` (for edits and deletes) holds a row lock until commit, so a moderator disabling
@@ -581,7 +579,7 @@ async def get_my_link(
     db: DbSession,
 ) -> LinkResponse:
     """Return a single link only if owned by the authenticated user."""
-    link = await _get_owned_link(db, link_id, current_user)
+    link = await get_owned_link(db, link_id, current_user)
     return _to_link_response(link, click_count=await single_link_click_count(db, link.id))
 
 
@@ -596,7 +594,7 @@ async def update_link(
 
     Renaming the alias frees the old one, so the old short URL stops working.
     """
-    link = await _get_owned_link(db, link_id, current_user, lock=True)
+    link = await get_owned_link(db, link_id, current_user, lock=True)
     if link.disabled_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -635,7 +633,7 @@ async def update_link(
 @router.delete("/api/v1/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_link(link_id: int, current_user: WriteUser, db: DbSession) -> Response:
     """Soft-delete an owned link: it leaves the dashboard and its short URL answers 410."""
-    link = await _get_owned_link(db, link_id, current_user, lock=True)
+    link = await get_owned_link(db, link_id, current_user, lock=True)
     now = datetime.now(UTC)
     link.deleted_at = now
     link.updated_at = now

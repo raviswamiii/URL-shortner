@@ -8,7 +8,7 @@ These guidelines apply regardless of the programming language, framework or test
   - Unit and API tests with fake sessions: `test_links.py`, `test_auth.py`.
   - PostgreSQL integration tests: `test_link_management.py`, `test_contact.py`. They use the `pg_session` and `api_client` fixtures in `conftest.py`, and run against `TEST_DATABASE_URL` (the `shrto9_test` database) inside a transaction that is rolled back.
   - Use integration tests for anything that depends on PostgreSQL behaviour (`ILIKE`, arrays, counts, constraints). They are skipped when `TEST_DATABASE_URL` is unset; setup is in the README.
-- **Frontend:** Automated test runner not yet chosen (`npm run lint`, `npx tsc --noEmit`, and `npm run build` are the active checks).
+- **Frontend:** `npm test` runs `frontend/tests/*.test.ts` with Node's built-in runner (`node --test`) for pure helpers (ADR-017). No component or browser test tool is chosen yet; `npm run lint`, `npx tsc --noEmit` and `npm run build` are the other checks.
 
 ## 1. Testing Strategy
 

@@ -124,6 +124,13 @@ export type LinkChanges = Partial<{
   expires_at: string | null;
 }>;
 
+/** One owned link; 404 when it isn't the user's or was deleted. */
+export async function getLink(id: number): Promise<ShortenedLink> {
+  return apiRequest<ShortenedLink>(`/api/v1/links/${id}`, {
+    fallbackError: "Couldn't load that link right now.",
+  });
+}
+
 /** Saves changes to one owned link; only the fields included are changed. */
 export async function updateLink(id: number, changes: LinkChanges): Promise<ShortenedLink> {
   return apiRequest<ShortenedLink>(`/api/v1/links/${id}`, {

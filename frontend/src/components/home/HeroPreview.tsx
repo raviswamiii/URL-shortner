@@ -12,7 +12,7 @@ const destination =
 
 const totals = [
   { label: "Clicks", value: "8,214" },
-  { label: "Unique", value: "6,032" },
+  { label: "Countries", value: "23" },
   { label: "Top source", value: "Email" },
 ];
 

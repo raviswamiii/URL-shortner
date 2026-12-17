@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-17):** Phases 1–4 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013); click tracking arrives in Phase 5.
+> **Implementation status (2026-12-17):** Phases 1–6 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017).
 
 ## 1. Project Overview
 
@@ -60,6 +60,7 @@
 │   │   ├── authorization.py  Role dependencies: require_admin, require_super_admin (and their write and pending-password variants)
 │   │   ├── cli.py         Owner command: `python -m app.cli grant-super-admin|revoke-super-admin <email>`
 │   │   ├── admin/         Admin API: routes.py (`/api/v1/admin/*`, `/api/v1/admin/super/*`), queries.py, schemas.py, audit.py (activity log)
+│   │   ├── analytics/     Analytics (ADR-017): routes.py (`/api/v1/analytics`, `/api/v1/links/{id}/analytics`, range checks), queries.py (grouped click queries), schemas.py
 │   │   ├── tracking/      Click tracking (ADR-016): parsing.py (referrer, language, device), geo.py (optional location database), recorder.py (build and save a click), counts.py (clicks per link)
 │   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
@@ -69,7 +70,7 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`;
+│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`;
 │                          unit tests `test_tracking_parsing.py`, `test_tracking_geo.py`;
 │                          fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── admin/                 Separate Next.js admin panel (port 3001, ADR-014)
@@ -100,6 +101,9 @@
 │   │   │                   LinksView, SettingsView), CreateLinkForm, DashboardStats, LinkFilters, LinkList (LinkCard + LinkTable),
 │   │   │                   LinkListStates, Pagination, LinkEditorDialog, DeleteLinkDialog, ExpiryDefaultsCard,
 │   │   │                   useCopyText, and the shared fields AliasField, TagInput, ExpiryField
+│   │   ├── analytics/      AnalyticsView (the /dashboard/analytics page), RangeBar, SummaryTiles, ClicksChart,
+│   │   │                   BreakdownList, ActivityHeatmap, TopLinksTable, ChartCard, AnalyticsStates,
+│   │   │                   useChartCursor, chartScale.ts, labels.ts
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
@@ -111,7 +115,9 @@
 │   ├── src/config/
 │   │   ├── site.ts         Site name, description, public URL (`NEXT_PUBLIC_SITE_URL`), backend API URL (`NEXT_PUBLIC_API_URL`)
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
-│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, contact.ts, expiry.ts, metadata.ts (createPageMetadata)
+│   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, contact.ts, expiry.ts, metadata.ts (createPageMetadata),
+│   │                       analytics.ts (API call and types), analyticsRange.ts (date presets and range checks)
+│   ├── tests/              Node built-in test runner tests for pure helpers (`npm test`)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
 │   ├── eslint.config.mjs   ESLint configuration
@@ -158,11 +164,11 @@
 - The home page URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
 
 **Dashboard (Phase 4, ADR-012):**
-- Pages: `app/dashboard/layout.tsx` wraps four routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
+- Pages: `app/dashboard/layout.tsx` wraps five routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links`, `/dashboard/analytics` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
 - Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1280px (`xl`) (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). Below 1280px a menu button in the top bar drops a panel with the pages and the account with Log out (`DashboardMobileMenu`, the same pattern as the site's `MobileMenu`). The sidebar breakpoint is chosen so the layout only changes one way while the window narrows: with the sidebar the content is still at least 960px wide, above the 56rem (896px) container width where `LinkList` switches from table to cards. A lower breakpoint would make the content wider just below it than just above it, flipping the table and cards back and forth.
 - `DashboardProvider` (`DashboardContext.tsx`) redirects signed-out visitors, loads the tag list (`GET /api/v1/tags`) and the counts (`GET /api/v1/links/summary`), and holds what several pages share: the links filters, the top bar search (applied to `filters.q` 300 ms after typing stops; Enter opens the Links page), the id of a just-created link, and the edit and delete dialogs. `reloadKey` changes after any create, edit or delete, and every page that lists links reloads on it.
 - Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard`.
-- Only features that exist are shown: there are no click or analytics panels until click tracking is built (Phase 5).
+- Analytics (ADR-017): `/dashboard/analytics` shows all links; `?link={id}` shows one link (opened from a link's click count or the table's chart icon). A filter row (presets 7 days to 2 years, custom From/To dates, Day/Week/Month) sits above summary tiles, the clicks chart, ranked lists (referrers, countries, cities, languages, devices, operating systems, browsers), the weekday-by-hour heatmap and, for all links, the top links table. Ranges use the browser's time zone. Charts are plain HTML and CSS with hover and keyboard read-outs and a table view. A refetch keeps the previous figures on screen, dimmed. Loading, no clicks, error with retry, link not found and session expiry each have their own state.
 - `LinkList` shows the links as a `LinkTable` (a real `<table>`) when its card is at least 56rem wide and as one `LinkCard` per link below that (a container query hides the other), so it never scrolls sideways. A card has a lavender header with the short URL and Copy link, labelled icon tiles (Destination, Status, Tags, Created; two columns from 28rem) and Open / Edit / Delete. A newly created link is highlighted.
 - Loading is derived: tables show skeleton rows (`LinkListStates`) until the first response, then earlier results stay on screen, dimmed, while the next request loads. An empty table links to the Shorten page or, when filtered, offers "Clear filters".
 - `CreateLinkForm` is a command bar: the URL field and "Shorten" button, with alias, tags and expiration behind a "Customize" toggle and a one-line summary of the current choices. It opens the options by itself when the alias is taken or the custom date is invalid. It sends `?require_auth=true` plus the optional alias, tags and expiration. The "Account default" choice leaves `expires_at` out so the backend applies `default_expiry_days`.
@@ -220,6 +226,7 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - `PATCH /api/v1/account/preferences`: `{default_expiry_days}` (null or 1–3650).
   - `GET /{short_code}`: `302` redirect with `Cache-Control: no-store`. An unknown code answers `404`; an expired or deleted link answers `410`. Each gets an HTML page for browsers and JSON otherwise (`app/pages.py`). A redirect of an active link records a click after the response (ADR-016).
   - Link answers (`GET` list and detail, `PATCH`, and the admin link answers) include `click_count`: total clicks, bots excluded; `0` when a link is created.
+  - `GET /api/v1/analytics` and `GET /api/v1/links/{id}/analytics` (ADR-017): owner-only (another user's, missing or deleted link: `404`). Query `start`, `end` (local dates, inclusive), `tz` (IANA name) and `interval` (`day`, `week`, `month`); default the last 30 days in UTC by day. `422` for an unknown time zone, a future end, a start after the end or a start more than 2 years back. Answer: total, zero-filled timeline, top 10 lists with an `other` count, a 7×24 weekday-by-hour grid, and the top 10 links (overall only).
   - `GET /health`: `SELECT 1`.
 - **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
 - **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour) (`app/rate_limit.py`).
@@ -281,6 +288,7 @@ Implemented in Phase 3 (ADR-010):
 - `ContactForm` sends `POST /api/v1/contact`; the message is stored for the team, who reply by email.
 - Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`) page or a `410` page (deleted, disabled, owner unavailable, expired; in that order).
 - For an active link the redirect builds the click from the `Referer`, `Accept-Language` and `User-Agent` headers and the client IP (used for the location lookup, then dropped), sends the `302`, and then inserts the click in a background task with its own database session. Bots are not recorded; a failure is logged and never affects the redirect.
+- The analytics page sends the browser's time zone and the chosen range; the backend checks the zone in PostgreSQL, converts the local midnights to UTC bounds and groups the clicks by local time in SQL. No figures are cached or stored.
 - The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
 ## 10. External Integrations
@@ -296,6 +304,8 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Phase 6 analytics dashboard (ADR-017): analytics endpoints, `/dashboard/analytics`, links to it from the link list, frontend `npm test`.
 
 2026-12-17: Phase 5 click tracking (ADR-016): `clicks` table, recording after each redirect, optional location database, click counts in the link APIs, dashboard and admin panel.
 

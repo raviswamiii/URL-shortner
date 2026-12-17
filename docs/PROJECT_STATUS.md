@@ -2,7 +2,7 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 5 (Click tracking) complete; Phase 6 (Analytics dashboard) next
+**Current Phase:** Phase 6 (Analytics dashboard) complete; Phase 7 (Branded domains) next
 
 **Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
@@ -11,12 +11,29 @@
 - The Contact form sends messages, which are stored for the team (ADR-013).
 - A separate admin panel (`admin/`, port 3001) lets admins block and delete accounts, disable and delete links, and handle contact messages; super admins manage admin accounts. Every change is in an append-only activity log (ADR-014).
 - Every redirect of an active link records an anonymous click (time, referrer host, country and city, language, device type, OS, browser; bots excluded). The dashboard and admin links list show each link's total clicks (ADR-016).
+- `/dashboard/analytics` charts clicks for all links or one link, up to 2 years back, in the browser's time zone (ADR-017).
 
 **Last Updated:** 2026-12-17
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 6: Analytics dashboard (2026-12-17, ADR-017):**
+- No database change: every figure is a grouped query over the Phase 5 `clicks` table.
+- Backend `app/analytics/`:
+  - `GET /api/v1/analytics` (all the user's links that are not deleted, plus the top 10 links) and `GET /api/v1/links/{id}/analytics` (owner-only; another user's, missing and deleted links answer `404`).
+  - Query `start`, `end`, `tz`, `interval` (`day`, `week`, `month`). The time zone is checked in PostgreSQL (`pg_timezone_names`); range bounds and buckets use local time, so daylight-saving days have 23 or 25 hours.
+  - `422` for an unknown zone, a future end, a start after the end, and a start more than 730 days back (the 2-year limit applies to every account until plans exist).
+  - Answer: total, zero-filled timeline, top 10 referrers, countries, cities, languages, devices, operating systems and browsers (each with an `other` count), a 7×24 weekday-by-hour grid, top links.
+  - `_get_owned_link` in `app/routes.py` is now the public `get_owned_link`, shared with the analytics routes.
+- Frontend `/dashboard/analytics` (`components/analytics/`, `lib/analytics.ts`, `lib/analyticsRange.ts`):
+  - All links, or one link with `?link={id}`; an "Analytics" item in the dashboard menu; each link's click count (card and table) and a chart icon in the table open the link's analytics.
+  - One filter row: presets (7 days, 30 days, 90 days, 12 months, 2 years), custom From/To dates, Day/Week/Month. Ranges use the browser's time zone (UTC if PostgreSQL doesn't know it).
+  - Summary tiles; clicks over time (bars with y-axis ticks); ranked lists; weekday-by-hour heatmap; top links (all links only). Charts are plain HTML and CSS with hover tooltips, keyboard read-outs and a table view.
+  - States: loading skeleton, no clicks (with "Show the last 2 years"), error with "Try again", link not found, session expiry (back to `/login`). A refetch keeps the previous figures on screen, dimmed.
+- Home and Features pages no longer claim unique visitors: "Clicks for every link", and the example tiles show "Countries" and "Top device".
+- Tests: `tests/test_analytics.py` (26: time zones, local-midnight edges, spring-forward and fall-back days in New York, week and month zero-fill, ranking ties and `other`, owner scope, `404` for foreign and deleted links, range validation, a real redirect). Frontend `npm test` (Node's built-in runner, 13 tests for dates, presets, range checks, ticks and labels).
 
 **Phase 5: Click tracking (2026-12-17, ADR-016):**
 - Migration `0007_clicks`: one row per successful redirect with `clicked_at`, `referrer_host`, `country_code`, `city`, `language`, `device_type`, `os`, `browser`. No IP address, full referrer URL or user agent is stored.
@@ -254,17 +271,17 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–5 and the admin panel are implemented; Phase 5 is not committed yet (the owner commits).
+- Nothing in progress. Phases 1–6 and the admin panel are implemented; Phase 6 is not committed yet (the owner commits).
 
 ## 4. Pending Work
 
-1. Commit Phase 5 when the owner says so, then Phase 6 (Analytics dashboard).
+1. Commit Phase 6 when the owner says so, then Phase 7 (Branded domains).
 1. Optional: download DB-IP Lite City into `backend/data/` and set `GEOIP_DATABASE_PATH` to record locations (see README).
 1. Phase 10/11: delete click data older than 2 years; trust forwarded IP headers behind the production proxy.
 1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
 3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
-4. Frontend testing tools not yet chosen.
+4. Frontend component and browser test tools not yet chosen (pure helpers use `npm test`).
 5. Phase 10 security items from the audit:
    - Redis-backed, proxy-aware rate limits;
    - server-side session revocation on logout;
@@ -275,6 +292,7 @@ Site-wide:
 
 - Click locations are unknown locally (every visit comes from `127.0.0.1`) and behind a reverse proxy until forwarded headers are trusted (Phase 10/11); they are also unknown until a location database is configured (`GEOIP_DATABASE_PATH`).
 - Click data has no retention job yet; the privacy page promises up to 2 years (Phase 10/11).
+- Analytics: the overall view leaves out clicks of deleted links; locations show "Unknown" until a location database is configured; the 2-year limit is the same for every account (no plans yet); every view runs its grouped queries live (no caching).
 - A click whose background insert fails is lost (logged). iPads that send a desktop Safari user agent count as desktop.
 - `alembic check` reports differences for the unique constraints on `links.short_code` and `users.email` (they predate Phase 5; not investigated or changed).
 - Contact messages are only stored; nobody is notified by email yet. Admins read and handle them in the admin panel (ADR-014).
@@ -317,6 +335,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-17 | Phase 6 analytics dashboard (ADR-017): `app/analytics/` with two owner-only endpoints; `/dashboard/analytics` with range filters, clicks chart, ranked lists, heatmap and top links; links to it from the dashboard menu, link cards and table; homepage no longer claims unique visitors; frontend `npm test` | `ruff`, `pytest` (190 passed, 26 new); changing the grouping to UTC on purpose made 3 time zone tests fail; frontend `tsc`, `lint`, `npm test` (13), `build` (26 routes); Playwright check (below) |
 | 2026-12-17 | Phase 5 click tracking (ADR-016): migration `0007_clicks`; `app/tracking/` (parsers, optional location database, background recorder, counts); `click_count` in owner and admin link answers; counts on the dashboard card and table and the admin links list; DB-IP credit on the privacy page; `ua-parser` and `maxminddb` added | 0007 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (164 passed, 64 new); breaking the recorder on purpose made the matching tests fail; dev database had no clicks from the test run; frontend and admin `tsc`, `lint`, `build`; Playwright check (below) |
 | 2026-12-17 | Security audit (ADR-015): sessions end when the password changes; migration `0006_audit_log_hardening` (TRUNCATE blocked, CLI entries allowed); CLI grants and revokes logged; row locks on every change; admin reply link encodes the sender's email; activity page shows CLI entries | 0006 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (100 passed, 8 new); each new regression test failed with its fix switched off; frontend and admin `tsc`, `lint`, `build`; Playwright walkthrough |
 | 2026-12-17 | Admin and super admin panel (ADR-014): migration `0005_admin_roles` (roles, blocked/deleted accounts, disabled links, handled messages, append-only `admin_activity_logs`); `Origin` required on cookie writes; admin API under `/api/v1/admin`; owner CLI for super admin; redirect precedence with "disabled" and "owner unavailable" pages; customer dashboard shows "Disabled by moderator" and hides Edit; new `admin/` Next.js app (port 3001) | migration up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (92 passed, 29 new); frontend `tsc`, `lint`, `build`; admin `tsc`, `lint`, `build`; Playwright walkthrough (below) |
@@ -341,6 +360,14 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-17 (Phase 6), with the backend and frontend (:3000) dev servers running and a throwaway account with 3 links and 420 inserted clicks plus 2 real redirects:
+- All links, last 30 days in the browser's zone (Asia/Calcutta): 59 clicks, the same as an independent count at +05:30; a custom 1–17 Dec range: 24 (independent count 24); 2 years by month: 422 clicks over 25 bars.
+- Hover tooltips and keyboard read-outs on the chart and heatmap; table views; the invalid range message; a link's view (282 = 280 + 2 redirects) without top links; "not found" for an unknown and a malformed id; the no-clicks state for a link without clicks.
+- The table icon, table click count and card click count open the right link's analytics.
+- 390px without sideways scrolling; dark theme; clearing the cookies and changing the range returned to `/login` with "Your session expired."
+- Home and Features pages contain no "unique". Console: only the expected `401` before login and the intentional `404`s.
+- The throwaway account, links and clicks were deleted afterwards.
 
 2026-12-17 (Phase 5), with the backend, frontend (:3000) and admin (:3001) dev servers running:
 - A throwaway account created a link; opening its short URL twice in the browser redirected both times and stored two rows (`desktop`, `Windows`, `Chrome`, `en-US`, no referrer, no location since the visit came from localhost).
@@ -389,7 +416,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit Phase 5 when the owner says so, then start **Phase 6 (Analytics dashboard)**: per-link charts and tables built on the `clicks` table, date range filters, popular days and times.
+Commit Phase 6 when the owner says so, then start **Phase 7 (Branded domains)**: add a domain, DNS verification and HTTPS for branded domains.
 
 ## 10. Instructions for Continuing
 

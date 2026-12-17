@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-17):** Phases 1–6 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017).
+> **Implementation status (2026-12-17):** Phases 1–7 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017). Users connect branded domains on `/dashboard/domains`; each verified domain serves only its own links (ADR-018).
 
 ## 1. Project Overview
 
@@ -21,7 +21,7 @@
 | Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 | Implemented |
 | Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme (ADR-005) | Tailwind 4.3.5 | Implemented |
 | Package manager | npm | 11.13.0 (Node.js 24.16.0) | Implemented |
-| Backend | FastAPI (Python 3.11) + Uvicorn + `pwdlib[argon2]` + `PyJWT` | FastAPI 0.168.1 | Implemented (Phases 2–3, ADR-006/009/010) |
+| Backend | FastAPI (Python 3.11) + Uvicorn + `pwdlib[argon2]` + `PyJWT`; `dnspython` for TXT lookups | FastAPI 0.168.1, dnspython 2.9.2 | Implemented (Phases 2–3, ADR-006/009/010; dnspython ADR-018) |
 | Database | PostgreSQL (Docker `postgres:16-alpine`) + SQLAlchemy 2.0 + `asyncpg` + Alembic | PostgreSQL 16, SQLAlchemy 2.1.10 | Implemented (`users`, `links`, ADR-009/010) |
 | Cache | Redis, only when needed | — | Approved, not built (ADR-006) |
 | Authentication | Argon2 + JWT in HttpOnly cookies + CSRF double-submit | pwdlib 0.4.2, PyJWT 2.15.1 | Implemented (Phase 3, ADR-010) |
@@ -56,11 +56,13 @@
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
 │   │   ├── database.py    AsyncEngine, async_sessionmaker, Base, get_db dependency
-│   │   ├── models.py      ORM models: User (with role, blocked/deleted state), Link, Click, ContactMessage, AdminActivityLog
+│   │   ├── models.py      ORM models: User (with role, blocked/deleted state), Domain, Link, Click, ContactMessage, AdminActivityLog
 │   │   ├── authorization.py  Role dependencies: require_admin, require_super_admin (and their write and pending-password variants)
 │   │   ├── cli.py         Owner command: `python -m app.cli grant-super-admin|revoke-super-admin <email>`
 │   │   ├── admin/         Admin API: routes.py (`/api/v1/admin/*`, `/api/v1/admin/super/*`), queries.py, schemas.py, audit.py (activity log)
 │   │   ├── analytics/     Analytics (ADR-017): routes.py (`/api/v1/analytics`, `/api/v1/links/{id}/analytics`, range checks), queries.py (grouped click queries), schemas.py
+│   │   ├── domains/       Branded domains (ADR-018): hostnames.py (domain checks, Host header parsing), dns_check.py (TXT lookup),
+│   │   │                  queries.py (verified and usable domains), schemas.py, routes.py (`/api/v1/domains*`, `/internal/domain-check`)
 │   │   ├── tracking/      Click tracking (ADR-016): parsing.py (referrer, language, device), geo.py (optional location database), recorder.py (build and save a click), counts.py (clicks per link)
 │   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
@@ -70,8 +72,8 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`;
-│                          unit tests `test_tracking_parsing.py`, `test_tracking_geo.py`;
+│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`, `test_domains.py`;
+│                          unit tests `test_tracking_parsing.py`, `test_tracking_geo.py`, `test_domain_names.py`;
 │                          fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── admin/                 Separate Next.js admin panel (port 3001, ADR-014)
 │   ├── .env.example       NEXT_PUBLIC_ADMIN_URL, NEXT_PUBLIC_API_URL
@@ -104,6 +106,8 @@
 │   │   ├── analytics/      AnalyticsView (the /dashboard/analytics page), RangeBar, SummaryTiles, ClicksChart,
 │   │   │                   BreakdownList, ActivityHeatmap, TopLinksTable, ChartCard, AnalyticsStates,
 │   │   │                   useChartCursor, chartScale.ts, labels.ts
+│   │   ├── domains/        DomainsView (the /dashboard/domains page), AddDomainForm, DomainCard, DomainStates,
+│   │   │                   RemoveDomainDialog, useVerifiedDomains (domain menu in CreateLinkForm)
 │   │   ├── legal/          LegalPage: shared layout for the four policies
 │   │   ├── home/           Home page sections
 │   │   ├── features/       Features page: FeatureGroup and its example panels
@@ -116,7 +120,8 @@
 │   │   ├── site.ts         Site name, description, public URL (`NEXT_PUBLIC_SITE_URL`), backend API URL (`NEXT_PUBLIC_API_URL`)
 │   │   └── navigation.ts   Navbar, footer, legal and auth links
 │   ├── src/lib/            url.ts, email.ts, api.ts (credentials + CSRF), auth.ts, links.ts, account.ts, contact.ts, expiry.ts, metadata.ts (createPageMetadata),
-│   │                       analytics.ts (API call and types), analyticsRange.ts (date presets and range checks)
+│   │                       analytics.ts (API call and types), analyticsRange.ts (date presets and range checks),
+│   │                       domains.ts (domain API calls and types), domainName.ts (domain input check)
 │   ├── tests/              Node built-in test runner tests for pure helpers (`npm test`)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
@@ -164,10 +169,11 @@
 - The home page URL form (`ShortenForm`) validates with `isShortenableUrl` (`src/lib/url.ts`), submits with credentials + CSRF token via `createShortLink` (`src/lib/links.ts`), displays `short_url`, and provides a copy-to-clipboard button.
 
 **Dashboard (Phase 4, ADR-012):**
-- Pages: `app/dashboard/layout.tsx` wraps five routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links`, `/dashboard/analytics` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
+- Pages: `app/dashboard/layout.tsx` wraps six routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links`, `/dashboard/analytics`, `/dashboard/domains` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
 - Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1280px (`xl`) (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). Below 1280px a menu button in the top bar drops a panel with the pages and the account with Log out (`DashboardMobileMenu`, the same pattern as the site's `MobileMenu`). The sidebar breakpoint is chosen so the layout only changes one way while the window narrows: with the sidebar the content is still at least 960px wide, above the 56rem (896px) container width where `LinkList` switches from table to cards. A lower breakpoint would make the content wider just below it than just above it, flipping the table and cards back and forth.
 - `DashboardProvider` (`DashboardContext.tsx`) redirects signed-out visitors, loads the tag list (`GET /api/v1/tags`) and the counts (`GET /api/v1/links/summary`), and holds what several pages share: the links filters, the top bar search (applied to `filters.q` 300 ms after typing stops; Enter opens the Links page), the id of a just-created link, and the edit and delete dialogs. `reloadKey` changes after any create, edit or delete, and every page that lists links reloads on it.
 - Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard`.
+- Domains (ADR-018): `/dashboard/domains` adds a domain (checked as typed by `checkDomainInput`, with the backend's rules). Each domain card shows its status, the TXT and CNAME records with copy buttons, and "Check now" with the last error. Remove asks first, with the link count. The Shorten page's Customize panel shows a Domain menu once the user has a verified domain; the alias check follows the chosen domain.
 - Analytics (ADR-017): `/dashboard/analytics` shows all links; `?link={id}` shows one link (opened from a link's click count or the table's chart icon). A filter row (presets 7 days to 2 years, custom From/To dates, Day/Week/Month) sits above summary tiles, the clicks chart, ranked lists (referrers, countries, cities, languages, devices, operating systems, browsers), the weekday-by-hour heatmap and, for all links, the top links table. Ranges use the browser's time zone. Charts are plain HTML and CSS with hover and keyboard read-outs and a table view. A refetch keeps the previous figures on screen, dimmed. Loading, no clicks, error with retry, link not found and session expiry each have their own state.
 - `LinkList` shows the links as a `LinkTable` (a real `<table>`) when its card is at least 56rem wide and as one `LinkCard` per link below that (a container query hides the other), so it never scrolls sideways. A card has a lavender header with the short URL and Copy link, labelled icon tiles (Destination, Status, Tags, Created; two columns from 28rem) and Open / Edit / Delete. A newly created link is highlighted.
 - Loading is derived: tables show skeleton rows (`LinkListStates`) until the first response, then earlier results stay on screen, dimmed, while the next request loads. An empty table links to the Shorten page or, when filtered, offers "Clear filters".
@@ -227,11 +233,24 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - `GET /{short_code}`: `302` redirect with `Cache-Control: no-store`. An unknown code answers `404`; an expired or deleted link answers `410`. Each gets an HTML page for browsers and JSON otherwise (`app/pages.py`). A redirect of an active link records a click after the response (ADR-016).
   - Link answers (`GET` list and detail, `PATCH`, and the admin link answers) include `click_count`: total clicks, bots excluded; `0` when a link is created.
   - `GET /api/v1/analytics` and `GET /api/v1/links/{id}/analytics` (ADR-017): owner-only (another user's, missing or deleted link: `404`). Query `start`, `end` (local dates, inclusive), `tz` (IANA name) and `interval` (`day`, `week`, `month`); default the last 30 days in UTC by day. `422` for an unknown time zone, a future end, a start after the end or a start more than 2 years back. Answer: total, zero-filled timeline, top 10 lists with an `other` count, a 7×24 weekday-by-hour grid, and the top 10 links (overall only).
+  - Branded domains (ADR-018):
+    - `POST /api/v1/links` accepts `domain_id`: signed in, one of the user's verified domains, else `422`.
+    - `GET /api/v1/links/availability` takes `domain_id`. Every link answer has `domain_id`, and `short_url` uses the domain.
+  - `GET /api/v1/domains`: the user's live domains and the limit (5).
+  - `POST /api/v1/domains`: `{hostname}` adds a pending domain (`201`). `422` for an invalid or reserved name or one of the app's own hosts; `409` if it is already in the account, verified by someone else, or over the limit.
+  - `POST /api/v1/domains/{id}/verify`: looks for the TXT record (10 per minute per account). Answers the domain, with `last_check_error` when the record is missing or DNS is unreachable; `409` if another account verified it first.
+  - `DELETE /api/v1/domains/{id}`: soft-deletes the domain and its links (`204`).
+  - Another user's domain answers `404`.
+  - `GET /internal/domain-check?domain=`: `200` for a live verified domain, `404` otherwise. Empty body, per-IP limit, not in OpenAPI; for a proxy's on-demand certificates in Phase 11.
   - `GET /health`: `SELECT 1`.
 - **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
 - **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour) (`app/rate_limit.py`).
 - **Admin endpoints (ADR-014):** under `/api/v1/admin`, for `admin` and `super_admin`: `GET /me`, `POST /password`, `GET /stats`, `GET /users` (`q`, `role`, `state`, `sort`, paging), `GET /users/{id}`, `GET /users/{id}/links`, `POST /users/{id}/block|unblock`, `DELETE /users/{id}` (body `{confirm_email}`), `GET /links` (`q`, `status` incl. `owner_unavailable`, `owner_id`, `sort`), `POST /links/{id}/disable|enable`, `DELETE /links/{id}`, `GET /messages` (`q`, `state`), `POST /messages/{id}/handled|reopen`, `DELETE /messages/{id}`, `GET /activity` (`q`, `action`). Under `/api/v1/admin/super`, for `super_admin` only: `GET /admins`, `POST /users/{id}/role` (`user` or `admin`), `POST /admins` (returns a one-time temporary password). Every change writes an activity log row in the same transaction.
 - **Redirect precedence:** deleted, disabled, owner unavailable (blocked or deleted owner), expired, active; `410` with a page for each stopped state.
+- **Host routing (ADR-018):** the redirect normalizes `Host`.
+  - Default hosts (`localhost`, `127.0.0.1`, `::1` and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL`) look the code up among default-domain links.
+  - A live verified domain looks it up among its own links.
+  - Any other host, or a missing or malformed `Host`, answers `404`.
 - **CORS:** Configured from `CORS_ORIGINS` (locally `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:3001`, `http://127.0.0.1:3001`) with `allow_credentials=True`. The same list is the allowed `Origin` for cookie-authenticated writes.
 - **Security headers:** middleware in `main.py` (ADR-011). Interactive API docs can be turned off with `ENABLE_API_DOCS=false`.
 
@@ -243,7 +262,8 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - `default_expiry_days` (`INTEGER` nullable, check 1–3650);
   - `role` (`VARCHAR(16)`, default `user`, check `user`/`admin`/`super_admin`), `blocked_at`, `deleted_at` (`TIMESTAMPTZ`, nullable), `must_change_password` (`BOOLEAN`, default false) (`0005_admin_roles`).
 - **`links` table (`0001_create_links`, `0002_users_and_owner`, `0003_link_management`):**
-  - `id` (`BIGINT` PK), `short_code` (`VARCHAR(64)`, unique indexed), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`);
+  - `id` (`BIGINT` PK), `short_code` (`VARCHAR(64)`), `original_url` (`TEXT`), `user_id` (`BIGINT` nullable FK → `users.id`, indexed), `created_at` (`TIMESTAMPTZ`);
+  - `domain_id` (`BIGINT` nullable FK → `domains.id`, `ON DELETE CASCADE`, indexed; NULL = default domain). Codes are unique per domain: `uq_links_short_code_domain_id` `UNIQUE NULLS NOT DISTINCT (short_code, domain_id)` (`0008`, ADR-018);
   - `tags` (`VARCHAR(32)[]`, default `'{}'`, GIN index `ix_links_tags`);
   - `expires_at`, `deleted_at` and `updated_at` (`TIMESTAMPTZ`, nullable); `updated_at` is the owner's last edit only;
   - `disabled_at` (`TIMESTAMPTZ`, nullable): set by a moderator (`0005_admin_roles`).
@@ -255,6 +275,9 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - `id`, `admin_id` (FK → `users.id`, `ON DELETE RESTRICT`, indexed), `admin_email` and `admin_role` (snapshots), `action` (indexed), `target_type`, `target_id`, `target_label`, `details` (`JSONB`), `created_at` (indexed).
   - Append-only: trigger `admin_activity_logs_append_only` rejects every `UPDATE` and `DELETE`, and `admin_activity_logs_no_truncate` rejects `TRUNCATE` (`0006`).
   - `admin_id` is NULL only for entries written by the owner's CLI (`admin_role` = `cli`, check `actor_present`, `0006`).
+- **`domains` table (`0008_branded_domains`, ADR-018):**
+  - `id` (`BIGINT` PK), `user_id` (FK → `users.id`, `ON DELETE CASCADE`, indexed), `hostname` (`VARCHAR(253)`, check lowercase), `verification_token` (`VARCHAR(64)`), `verified_at`, `last_checked_at`, `created_at`, `deleted_at` (`TIMESTAMPTZ`), `last_check_error` (`VARCHAR(255)`).
+  - Partial unique indexes: `(user_id, hostname)` where not deleted; `hostname` where verified and not deleted.
 - **`clicks` table (`0007_clicks`, ADR-016):**
   - `id` (`BIGINT` PK), `link_id` (FK → `links.id`, `ON DELETE CASCADE`), `clicked_at` (`TIMESTAMPTZ`, default `now()`), `referrer_host` (`VARCHAR(255)`), `country_code` (`CHAR(2)`), `city` (`VARCHAR(120)`), `language` (`VARCHAR(35)`), `device_type` (`VARCHAR(10)`, check `mobile`/`tablet`/`desktop`/`other`), `os` and `browser` (`VARCHAR(60)`). Every column but `device_type` and `clicked_at` may be NULL.
   - Index `ix_clicks_link_id_clicked_at` on `(link_id, clicked_at)`.
@@ -274,6 +297,7 @@ Implemented in Phase 3 (ADR-010):
 - Login and sign-up are rate-limited per IP; login runs Argon2 even for unknown emails so response time does not reveal registered accounts (ADR-011).
 - Security headers: the API sends a strict CSP, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy` (HSTS when `COOKIE_SECURE=true`). The Next.js site sets the same family of headers in `next.config.ts`, including `Permissions-Policy` and HSTS in production.
 - PostgreSQL is published on `127.0.0.1` only (`docker-compose.yml`).
+- Branded domains (ADR-018): ownership is always read from the database for the signed-in user. Domain names and `Host` headers are normalized and strictly checked; unknown hosts get `404`. Ownership checks are rate-limited per account and the certificate check per IP; a verified domain is never looked up again.
 
 ## 9. Data Flow
 
@@ -288,12 +312,16 @@ Implemented in Phase 3 (ADR-010):
 - `ContactForm` sends `POST /api/v1/contact`; the message is stored for the team, who reply by email.
 - Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`) page or a `410` page (deleted, disabled, owner unavailable, expired; in that order).
 - For an active link the redirect builds the click from the `Referer`, `Accept-Language` and `User-Agent` headers and the client IP (used for the location lookup, then dropped), sends the `302`, and then inserts the click in a background task with its own database session. Bots are not recorded; a failure is logged and never affects the redirect.
+- Domains page: add (`POST /api/v1/domains`), then the user creates the records at their DNS provider and selects "Check now" (`POST /api/v1/domains/{id}/verify`). The backend looks up the TXT record with dnspython and stores the result. Once verified, the Shorten page offers the domain and sends `domain_id` with the new link.
+- A visit to `https://<branded domain>/<code>` reaches the same redirect route. The backend finds the live verified domain for the `Host` and looks the code up among that domain's links only.
 - The analytics page sends the browser's time zone and the chosen range; the backend checks the zone in PostgreSQL, converts the local midnights to UTC bounds and groups the clicks by local time in SQL. No figures are cached or stored.
 - The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
 ## 10. External Integrations
 
-Google Fonts (fetched at build time by `next/font`). No runtime integrations.
+Google Fonts (fetched at build time by `next/font`).
+
+DNS: the backend looks up TXT records through the system's DNS resolver (dnspython) when a user checks a branded domain (ADR-018). No hosting-provider or certificate API is called; that is Phase 11.
 
 Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind GeoLite2 City) at `GEOIP_DATABASE_PATH`, read by the backend for click locations. It is downloaded by hand and never committed (`backend/data/` is git-ignored).
 
@@ -304,6 +332,8 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Phase 7 branded domains (ADR-018): `domains` table, `links.domain_id`, codes unique per domain, TXT verification, Host-based routing, `/dashboard/domains`, certificate-check endpoint.
 
 2026-12-17: Phase 6 analytics dashboard (ADR-017): analytics endpoints, `/dashboard/analytics`, links to it from the link list, frontend `npm test`.
 

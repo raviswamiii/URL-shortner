@@ -12,11 +12,12 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -31,6 +32,10 @@ MAX_REFERRER_HOST_LENGTH = 255
 MAX_CITY_LENGTH = 120
 MAX_LANGUAGE_LENGTH = 35
 MAX_FAMILY_LENGTH = 60
+
+# Branded domains (Phase 7): the longest DNS name, and the stored check message.
+MAX_HOSTNAME_LENGTH = 253
+MAX_DOMAIN_CHECK_ERROR_LENGTH = 255
 
 # Account roles (ADR-014). Subscription plans, when they exist, are separate from roles.
 Role = Literal["user", "admin", "super_admin"]
@@ -85,15 +90,64 @@ class User(Base):
         return self.role in ADMIN_ROLES
 
 
+class Domain(Base):
+    """A branded domain a user connects for their short links (Phase 7, ADR-018).
+
+    It serves the user's links once the TXT record holding `verification_token` is found.
+    Removing it is a soft delete: its links are deleted with it, and adding the hostname again
+    creates a new row with a new token, so the old links never come back.
+    """
+
+    __tablename__ = "domains"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    # Lowercase ASCII (international names in their xn-- form), no trailing dot.
+    hostname: Mapped[str] = mapped_column(String(MAX_HOSTNAME_LENGTH), nullable=False)
+    verification_token: Mapped[str] = mapped_column(String(64), nullable=False)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_check_error: Mapped[str | None] = mapped_column(
+        String(MAX_DOMAIN_CHECK_ERROR_LENGTH), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        Index("ix_domains_user_id", "user_id"),
+        # One live owner per hostname, but only once verified: an unverified claim never
+        # blocks the real owner. Also the lookup index for redirects and certificate checks.
+        Index(
+            "uq_domains_hostname_verified",
+            "hostname",
+            unique=True,
+            postgresql_where=text("verified_at IS NOT NULL AND deleted_at IS NULL"),
+        ),
+        Index(
+            "uq_domains_user_id_hostname",
+            "user_id",
+            "hostname",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        CheckConstraint("hostname = lower(hostname)", name="hostname_lowercase"),
+    )
+
+
 class Link(Base):
     """Shortened URL record stored in PostgreSQL."""
 
     __tablename__ = "links"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    short_code: Mapped[str] = mapped_column(
-        String(SHORT_CODE_MAX_LENGTH), unique=True, index=True, nullable=False
-    )
+    # Unique per domain (`uq_links_short_code_domain_id`), not across domains.
+    short_code: Mapped[str] = mapped_column(String(SHORT_CODE_MAX_LENGTH), nullable=False)
     original_url: Mapped[str] = mapped_column(Text, nullable=False)
     user_id: Mapped[int | None] = mapped_column(
         BigInteger,
@@ -118,8 +172,26 @@ class Link(Base):
         nullable=False,
     )
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Branded domain (Phase 7, ADR-018); NULL means the default short domain.
+    domain_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("domains.id", ondelete="CASCADE"), nullable=True
+    )
+    # Loaded with every link (one extra query only when a page has branded links), because
+    # the short URL is built from it.
+    domain: Mapped[Domain | None] = relationship(lazy="selectin")
 
-    __table_args__ = (Index("ix_links_tags", "tags", postgresql_using="gin"),)
+    __table_args__ = (
+        Index("ix_links_tags", "tags", postgresql_using="gin"),
+        Index("ix_links_domain_id", "domain_id"),
+        # NULLS NOT DISTINCT (PostgreSQL 15+): default-domain codes stay unique among
+        # themselves, and each branded domain has its own set of codes.
+        UniqueConstraint(
+            "short_code",
+            "domain_id",
+            name="uq_links_short_code_domain_id",
+            postgresql_nulls_not_distinct=True,
+        ),
+    )
 
 
 class Click(Base):

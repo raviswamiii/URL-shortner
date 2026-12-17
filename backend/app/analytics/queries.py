@@ -23,8 +23,8 @@ from app.analytics.schemas import (
     TimelinePoint,
     TopLink,
 )
-from app.models import Click, Link
-from app.shortener import build_short_url
+from app.models import Click, Domain, Link
+from app.shortener import short_url_on
 
 TOP_ITEMS = 10
 TOP_LINKS = 10
@@ -153,10 +153,11 @@ async def _weekday_hours(
 async def _top_links(db: AsyncSession, conditions: tuple) -> list[TopLink]:
     clicks = func.count(Click.id).label("clicks")
     rows = await db.execute(
-        select(Link.id, Link.short_code, Link.original_url, clicks)
+        select(Link.id, Link.short_code, Link.original_url, Domain.hostname, clicks)
         .join(Click, Click.link_id == Link.id)
+        .outerjoin(Domain, Domain.id == Link.domain_id)
         .where(*conditions)
-        .group_by(Link.id)
+        .group_by(Link.id, Domain.hostname)
         .order_by(clicks.desc(), Link.id.desc())
         .limit(TOP_LINKS)
     )
@@ -164,11 +165,11 @@ async def _top_links(db: AsyncSession, conditions: tuple) -> list[TopLink]:
         TopLink(
             id=link_id,
             short_code=short_code,
-            short_url=build_short_url(short_code),
+            short_url=short_url_on(short_code, hostname),
             url=url,
             clicks=count,
         )
-        for link_id, short_code, url, count in rows.all()
+        for link_id, short_code, url, hostname, count in rows.all()
     ]
 
 

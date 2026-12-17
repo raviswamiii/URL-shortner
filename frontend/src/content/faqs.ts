@@ -62,7 +62,7 @@ const locationAccuracy: Faq = {
 const ownDomain: Faq = {
   question: "Can I use my own domain?",
   answer:
-    "Yes, on the Pro and Business plans. Add a domain or subdomain you own, create one DNS record, and your links can use it once it is verified.",
+    "Yes, on the Pro and Business plans. Add a domain or subdomain you own and create two DNS records: one proves it is yours, the other sends its visits to us. Your links can use it once it is verified.",
 };
 const qrAfterEdit: Faq = {
   question: "Do QR codes still work after I edit a link?",

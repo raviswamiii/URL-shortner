@@ -78,9 +78,11 @@
 - [x] Date range filters (presets, custom dates, day/week/month).
 - [x] Popular days and times (weekday-by-hour heatmap).
 
-### Phase 7: Branded domains
-- [ ] Add a domain; DNS verification.
-- [ ] HTTPS for branded domains.
+### Phase 7: Branded domains (completed; HTTPS moved to Phase 11)
+- [x] Add a domain; DNS ownership verification with a TXT record (ADR-018).
+- [x] Links on a verified domain; each host serves only its own links; removal stops them.
+- [x] Domains dashboard page and certificate-check endpoint (`/internal/domain-check`).
+- [ ] HTTPS for branded domains: moved to Phase 11, with the hosting provider.
 
 ### Phase 8: QR codes
 - [ ] Generate and download a QR code for each link.
@@ -98,6 +100,7 @@
 ### Phase 11: Deployment and testing
 - [ ] Automated tests (unit, integration, end-to-end).
 - [ ] Production configuration, secrets and deployment.
+- [ ] HTTPS certificates for branded domains and the real CNAME target (ADR-018).
 - [ ] Monitoring and logging.
 
 ## 3. Milestones
@@ -110,14 +113,14 @@
 | M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
 | M3.5: Admin panel | Admin and super admin panel for users, links and messages (ADR-014) | Done (2026-12-17) |
 | M4: Tracking and analytics | Phases 5 and 6 | Done (2026-12-17) |
-| M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
+| M5: Domains, QR codes and API | Phases 7, 8 and 9 | In progress (Phase 7 done 2026-12-17) |
 | M6: Production | Phases 10 and 11 | Pending |
 
 ## 4. Dependencies and Risks
 
 - **Risk:** Open redirects and phishing are built into what a URL shortener does. URL validation and abuse protection must come early (Phase 2), not only in Phase 10.
 - **Risk:** Short-code collisions. The generation strategy must guarantee uniqueness.
-- **Dependency:** Branded domains (Phase 7) need DNS and certificate automation decided at deployment (Phase 11).
+- **Dependency:** Branded domains (Phase 7) are built without certificates; HTTPS for them needs the certificate approach decided at deployment (Phase 11).
 
 ## 5. Development Rules
 

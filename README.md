@@ -4,7 +4,7 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–6 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking and the analytics dashboard.
+> **Status:** Phases 1–7 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard and branded domains.
 > - Visitors can shorten URLs anonymously (rate-limited).
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
@@ -13,7 +13,9 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 > - Every visit to an active short link records an anonymous click (time, referring site, approximate location, language, device type, operating system and browser; bots excluded). The dashboard and the admin panel show each link's total clicks.
 > - `/dashboard/analytics` charts clicks for all links or one link over any range up to 2 years (in the browser's time zone): clicks over time, top referrers, countries, cities, languages, devices, operating systems and browsers, popular days and hours, and top links.
 >
-> Branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> - `/dashboard/domains` connects up to 5 of your own domains (such as `go.yourbrand.com`), verified with a DNS TXT record; new links can use a verified domain. HTTPS for branded domains comes with deployment (Phase 11).
+>
+> QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -21,7 +23,7 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 |---|---|
 | Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, in [`frontend/`](frontend/) |
 | Admin panel | A second Next.js 16 app with the same stack and design, in [`admin/`](admin/) |
-| Backend | FastAPI (Python 3.11) with SQLAlchemy 2.0 (`asyncpg`) and Alembic, in [`backend/`](backend/) |
+| Backend | FastAPI (Python 3.11) with SQLAlchemy 2.0 (`asyncpg`), Alembic and `dnspython` (branded domain checks), in [`backend/`](backend/) |
 | Database | PostgreSQL 16 (via Docker Compose for local development) |
 | Cache | Redis, only if needed later |
 
@@ -107,7 +109,11 @@ Clicks record an approximate country and city only when a location database is c
 
 Locally every visit comes from `127.0.0.1`, so the location stays empty in development. Behind a reverse proxy the backend must be told to trust forwarded client addresses before locations work (planned for deployment).
 
-PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
+### Branded domains locally
+
+A domain is verified with a TXT record on `_shrto9-verify.<domain>`, which only works for a real public domain. Tests fake the DNS lookup. To try the flow locally, add a domain on `/dashboard/domains` and mark that test domain verified in the database. Then open a link with a `Host` header, for example `curl -H "Host: go.example.com" http://127.0.0.1:8000/<code>`. Only `localhost`, `127.0.0.1` and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL` serve default links; any other host answers `404`. `BRANDED_DOMAIN_TARGET` (the CNAME target users are told to use) and HTTPS for branded domains are set up at deployment (Phase 11).
+
+PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`, `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE`, `DOMAIN_CHECK_RATE_LIMIT_PER_MINUTE`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
 
 ## Admin panel
 

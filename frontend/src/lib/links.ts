@@ -11,6 +11,8 @@ export interface ShortenedLink {
   short_url: string;
   url: string;
   user_id: number | null;
+  /** Branded domain of the link; null for the default domain. */
+  domain_id: number | null;
   tags: string[];
   /** ISO date-time, or null when the link never expires. */
   expires_at: string | null;
@@ -50,18 +52,21 @@ type CreateLinkOptions = {
   tags?: string[];
   /** ISO date-time; null = never expires; leave out to use the account's default expiration. */
   expiresAt?: string | null;
+  /** One of the user's verified branded domains; leave out for the default domain. */
+  domainId?: number;
 };
 
 /** Sends a validated long URL to the FastAPI backend and returns the created short link. */
 export async function createShortLink(
   url: string,
-  { requireAccount = false, alias, tags, expiresAt }: CreateLinkOptions = {},
+  { requireAccount = false, alias, tags, expiresAt, domainId }: CreateLinkOptions = {},
 ): Promise<ShortenedLink> {
   const path = requireAccount ? "/api/v1/links?require_auth=true" : "/api/v1/links";
   const body: Record<string, unknown> = { url };
   if (alias) body.alias = alias;
   if (tags && tags.length > 0) body.tags = tags;
   if (expiresAt !== undefined) body.expires_at = expiresAt;
+  if (domainId !== undefined) body.domain_id = domainId;
 
   return apiRequest<ShortenedLink>(path, {
     method: "POST",
@@ -108,9 +113,10 @@ export async function listMyTags(): Promise<string[]> {
   });
 }
 
-/** Asks whether a custom alias is valid and still free. */
-export async function checkAliasAvailability(alias: string): Promise<AliasAvailability> {
+/** Asks whether a custom alias is valid and still free on a domain (default: the default domain). */
+export async function checkAliasAvailability(alias: string, domainId?: number): Promise<AliasAvailability> {
   const params = new URLSearchParams({ alias });
+  if (domainId !== undefined) params.set("domain_id", String(domainId));
   return apiRequest<AliasAvailability>(`/api/v1/links/availability?${params.toString()}`, {
     fallbackError: "Couldn't check that alias right now.",
   });

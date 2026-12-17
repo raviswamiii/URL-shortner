@@ -2,7 +2,7 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 6 (Analytics dashboard) complete; Phase 7 (Branded domains) next
+**Current Phase:** Phase 7 (Branded domains) complete, with certificates and HTTPS for branded domains deferred to Phase 11; Phase 8 (QR codes) next
 
 **Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
@@ -12,12 +12,52 @@
 - A separate admin panel (`admin/`, port 3001) lets admins block and delete accounts, disable and delete links, and handle contact messages; super admins manage admin accounts. Every change is in an append-only activity log (ADR-014).
 - Every redirect of an active link records an anonymous click (time, referrer host, country and city, language, device type, OS, browser; bots excluded). The dashboard and admin links list show each link's total clicks (ADR-016).
 - `/dashboard/analytics` charts clicks for all links or one link, up to 2 years back, in the browser's time zone (ADR-017).
+- `/dashboard/domains` connects up to 5 branded domains, verified with a DNS TXT record. New links can live on a verified domain, and each host serves only its own links (ADR-018).
 
 **Last Updated:** 2026-12-17
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 7: Branded domains (2026-12-17, ADR-018):**
+- Certificate issuance and real HTTPS for branded domains are deferred to Phase 11, as the owner asked. Nothing calls a hosting provider (Vercel, Cloudflare, Caddy or Nginx APIs).
+- Migration `0008_branded_domains`:
+  - New `domains` table: owner, hostname, verification token, `verified_at`, `last_checked_at`, `last_check_error`, `created_at`, `deleted_at`.
+  - Partial unique indexes: one live row per hostname in an account, and one live verified row per hostname overall.
+  - `links.domain_id`: nullable, FK with `ON DELETE CASCADE`, indexed.
+  - Short codes are unique per domain: `UNIQUE NULLS NOT DISTINCT (short_code, domain_id)` (PostgreSQL 15+, checked on 16.14) replaces the global unique on `short_code`. Existing links keep `domain_id` NULL, so default-domain codes stay unique exactly as before.
+  - Applied to the dev database: all 25 links, the clicks and the users were identical before and after.
+- Backend `app/domains/`:
+  - `hostnames.py`: domain checks and Host header parsing. It normalizes case, a trailing dot, a scheme and international names (IDNA). It refuses paths, ports, IP addresses, reserved names (`.local`, `.test`, `localhost`, ...) and the app's own hosts and their subdomains.
+  - `dns_check.py`: the TXT lookup (dnspython, 5-second limit).
+  - `queries.py`, `schemas.py`, `routes.py`.
+  - Endpoints: `GET`/`POST /api/v1/domains`, `POST /api/v1/domains/{id}/verify`, `DELETE /api/v1/domains/{id}`, and `GET /internal/domain-check?domain=`.
+- Rules:
+  - Up to 5 domains per account, pending ones included.
+  - Adding a domain already in the account answers `409`, and so does a domain another account has verified. Pending domains block nobody, so a squatter can't hold a domain.
+  - Ownership: a TXT record on `_shrto9-verify.<domain>` with `shrto9-verify=<token>`. Each domain has its own token, and re-adding a domain gives a new one.
+  - Checks are limited to 10 per minute per account. A missing record and unreachable DNS are saved as `last_check_error`. A verified domain is not checked again.
+- Links on a domain:
+  - `domain_id` on create needs a session and one of the user's verified domains (`422` otherwise).
+  - Alias availability is per domain.
+  - `short_url` uses the domain everywhere: the dashboard, the analytics top links and the admin panel.
+- Redirect routing by `Host`:
+  - `localhost`, `127.0.0.1`, `::1` and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL` serve default-domain links.
+  - A verified domain that isn't removed serves only its own links.
+  - Every other host answers `404`: unknown, pending or removed domains, and a missing or malformed `Host`.
+- Removal: soft-deletes the domain and its links in one transaction. Clicks are kept, the links stop at once (`404`), and re-adding the domain never restores them. Deleting an account in the admin panel also releases its domains.
+- `/internal/domain-check` is for a reverse proxy's on-demand certificate check (Phase 11). It answers `200` for a live verified domain and `404` for anything else, with an empty body, a per-IP limit (120 per minute) and no OpenAPI entry.
+- Frontend:
+  - `/dashboard/domains` (`components/domains/`, `lib/domains.ts`, `lib/domainName.ts`): add a domain with an inline check; each domain card shows its status, the TXT and CNAME records with copy buttons, and "Check now" with the last error and time.
+  - Removal asks first, showing the link count and saying that re-adding won't restore the links.
+  - States: loading, error with "Try again", empty, the 5-domain limit, session expiry.
+  - Domains is in the dashboard menu. The Customize panel shows a Domain menu once the user has a verified domain, and the alias check follows the chosen domain.
+  - Home, FAQ, terms and `DnsRecordTable` now say two DNS records (TXT and CNAME).
+- Tests:
+  - `tests/test_domains.py` and `tests/test_domain_names.py`: 97 tests. DNS is faked; an autouse fixture refuses real lookups.
+  - `tests/test_links.py` now uses `http://localhost:8000` as its host.
+  - Frontend `tests/domains.test.ts`: 5 tests for the domain check.
 
 **Phase 6: Analytics dashboard (2026-12-17, ADR-017):**
 - No database change: every figure is a grouped query over the Phase 5 `clicks` table.
@@ -271,12 +311,16 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–6 and the admin panel are implemented; Phase 6 is not committed yet (the owner commits).
+- Nothing in progress. Phases 1–7 and the admin panel are implemented; Phase 7 is not committed yet (the owner commits).
 
 ## 4. Pending Work
 
-1. Commit Phase 6 when the owner says so, then Phase 7 (Branded domains).
-1. Optional: download DB-IP Lite City into `backend/data/` and set `GEOIP_DATABASE_PATH` to record locations (see README).
+1. Commit Phase 7 when the owner says so, then Phase 8 (QR codes).
+1. Phase 11, branded domains (ADR-018):
+   - HTTPS certificates through the chosen host (on-demand TLS can ask `/internal/domain-check`);
+   - set `BRANDED_DOMAIN_TARGET` to the real CNAME target;
+   - test real DNS verification with a domain the team owns.
+1. Location database: set up on this machine (DB-IP Lite City, `backend/data/`); every other environment downloads its own (see README).
 1. Phase 10/11: delete click data older than 2 years; trust forwarded IP headers behind the production proxy.
 1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
@@ -294,7 +338,17 @@ Site-wide:
 - Click data has no retention job yet; the privacy page promises up to 2 years (Phase 10/11).
 - Analytics: the overall view leaves out clicks of deleted links; locations show "Unknown" until a location database is configured; the 2-year limit is the same for every account (no plans yet); every view runs its grouped queries live (no caching).
 - A click whose background insert fails is lost (logged). iPads that send a desktop Safari user agent count as desktop.
-- `alembic check` reports differences for the unique constraints on `links.short_code` and `users.email` (they predate Phase 5; not investigated or changed).
+- `alembic check` reports a difference for the unique constraint on `users.email` (it predates Phase 5; not investigated or changed). The `links.short_code` difference is gone since `0008`.
+- Branded domains (ADR-018):
+  - no certificates or HTTPS until Phase 11;
+  - the CNAME record is shown but not checked;
+  - a verified domain is not re-checked later, so removing the TXT record doesn't unverify it;
+  - `X-Forwarded-Host` is not read (Phase 11 proxy work);
+  - the API also answers on branded hosts;
+  - a link can't move to another domain after it is created;
+  - the admin panel can't list or moderate domains;
+  - the 5-domain limit is the same for every account.
+- Real DNS verification can't be shown end to end locally without a domain the team controls; tests fake the lookup.
 - Contact messages are only stored; nobody is notified by email yet. Admins read and handle them in the admin panel (ADR-014).
 - The admin app copies about a dozen UI files from `frontend/` (ADR-014); changes to one copy must be made to the other by hand.
 - Locally the admin panel and the customer site share the session cookie, so logging out of one logs out of the other.
@@ -335,6 +389,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-17 | Phase 7 branded domains (ADR-018): migration `0008_branded_domains` (`domains`, `links.domain_id`, codes unique per domain); `app/domains/` (domain checks, TXT verification with dnspython, list/add/verify/remove, `/internal/domain-check`); Host-based redirect routing (unknown hosts `404`); `domain_id` on link create and availability; branded `short_url` in every answer; `/dashboard/domains`; Domain menu in Customize; copy says two DNS records | 0008 up/down/up and a data-preservation check on `shrto9_test`, `upgrade head` on dev with rows compared; `ruff check`, `ruff format --check`, `pytest` (287 passed, 97 new); two mutations each failed their tests; frontend `tsc`, `lint`, `npm test` (18), `build` (27 routes); admin `tsc`, `lint`, `build`; Playwright check (below) |
 | 2026-12-17 | Phase 6 analytics dashboard (ADR-017): `app/analytics/` with two owner-only endpoints; `/dashboard/analytics` with range filters, clicks chart, ranked lists, heatmap and top links; links to it from the dashboard menu, link cards and table; homepage no longer claims unique visitors; frontend `npm test` | `ruff`, `pytest` (190 passed, 26 new); changing the grouping to UTC on purpose made 3 time zone tests fail; frontend `tsc`, `lint`, `npm test` (13), `build` (26 routes); Playwright check (below) |
 | 2026-12-17 | Phase 5 click tracking (ADR-016): migration `0007_clicks`; `app/tracking/` (parsers, optional location database, background recorder, counts); `click_count` in owner and admin link answers; counts on the dashboard card and table and the admin links list; DB-IP credit on the privacy page; `ua-parser` and `maxminddb` added | 0007 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (164 passed, 64 new); breaking the recorder on purpose made the matching tests fail; dev database had no clicks from the test run; frontend and admin `tsc`, `lint`, `build`; Playwright check (below) |
 | 2026-12-17 | Security audit (ADR-015): sessions end when the password changes; migration `0006_audit_log_hardening` (TRUNCATE blocked, CLI entries allowed); CLI grants and revokes logged; row locks on every change; admin reply link encodes the sender's email; activity page shows CLI entries | 0006 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (100 passed, 8 new); each new regression test failed with its fix switched off; frontend and admin `tsc`, `lint`, `build`; Playwright walkthrough |
@@ -360,6 +415,33 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-17 (Phase 7), with the backend, frontend (:3000) and admin (:3001) dev servers running:
+- Migration data check on `shrto9_test`: downgrade to `0007` and insert 3 links (tags, an expiry, a deleted one) and 2 clicks. After `upgrade head` the rows were identical, with `domain_id` NULL, and a second default-domain link with the same code was rejected. Rows deleted afterwards.
+- Dev database migrated; links, clicks and users compared before and after: identical.
+- A throwaway account on `/dashboard/domains`:
+  - The empty state showed first.
+  - Inline errors for a path, `localhost` and a `.local` name; adding the same domain twice gave `409`.
+  - Added `https://GO.Example.com/`, stored as `go.example.com`, with both records shown.
+  - The first "Check now" said DNS was unreachable (a slow first answer from the local router). The next two said the TXT record wasn't found, in about 0.1 s.
+- The domain was then marked verified in the database, for that account only.
+- Shorten page:
+  - The Domain menu appeared.
+  - The alias `p7-launch` was free on the domain. After the link was created as `https://go.example.com/p7-launch`, the same alias showed as free on the default domain and taken on the branded one.
+  - The menu reset to the default domain after creating.
+- curl:
+  - `Host: go.example.com` gave `302` to the destination, as did `GO.EXAMPLE.COM:443`.
+  - The same code on `localhost` gave `404`, and `evil.example.org` gave `404`.
+  - `/internal/domain-check` answered `200`.
+- Removal through the dialog ("Its 1 short link stops working right away and is deleted."):
+  - `204`, then `404` on the branded host and from the certificate check.
+  - The link was soft-deleted and its 2 clicks kept.
+- Narrow (530px) light and 1366px dark screenshots looked right. Console: only the expected `401` before login and the `409`.
+- Mutation checks:
+  - Letting unknown hosts fall back to default links failed `test_unknown_and_unverified_hosts_answer_404`.
+  - Treating removed domains as live failed 5 removal and certificate tests.
+  - Both changes were reverted and the files compared byte for byte.
+- Two early curl redirects to a dev link recorded 2 `curl` clicks on the owner's link; those 2 rows were deleted. Afterwards the throwaway account, its domain, link and clicks were deleted too. The dev database is back to 25 links, 5 clicks, 3 users and 0 domains.
 
 2026-12-17 (Phase 6), with the backend and frontend (:3000) dev servers running and a throwaway account with 3 links and 420 inserted clicks plus 2 real redirects:
 - All links, last 30 days in the browser's zone (Asia/Calcutta): 59 clicks, the same as an independent count at +05:30; a custom 1–17 Dec range: 24 (independent count 24); 2 years by month: 422 clicks over 25 bars.
@@ -416,7 +498,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit Phase 6 when the owner says so, then start **Phase 7 (Branded domains)**: add a domain, DNS verification and HTTPS for branded domains.
+Commit Phase 7 when the owner says so, then start **Phase 8 (QR codes)**: generate and download a QR code for each link. HTTPS for branded domains waits for Phase 11.
 
 ## 10. Instructions for Continuing
 

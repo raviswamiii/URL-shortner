@@ -179,6 +179,17 @@ def build_short_url(
     return f"{base_url.rstrip('/')}/{short_code}"
 
 
+def short_url_on(short_code: str, hostname: str | None) -> str:
+    """The short URL on a branded domain (always HTTPS), or on the default domain."""
+    if hostname is None:
+        return build_short_url(short_code)
+    return build_short_url(short_code, f"https://{hostname}")
+
+
+def link_short_url(link: Link) -> str:
+    return short_url_on(link.short_code, link.domain.hostname if link.domain else None)
+
+
 async def create_short_link(
     db: AsyncSession,
     original_url: str,
@@ -188,11 +199,12 @@ async def create_short_link(
     alias: str | None = None,
     tags: list[str] | None = None,
     expires_at: datetime | None = None,
+    domain_id: int | None = None,
 ) -> Link:
-    """Persist a Link with a unique short code.
+    """Persist a Link with a short code that is unique on its domain.
 
-    A custom alias is used as-is and raises AliasTakenError if it exists; generated codes are
-    retried when they collide.
+    A custom alias is used as-is and raises AliasTakenError if it exists on that domain;
+    generated codes are retried when they collide.
     """
 
     def build(short_code: str) -> Link:
@@ -202,6 +214,7 @@ async def create_short_link(
             user_id=user_id,
             tags=list(tags or []),
             expires_at=expires_at,
+            domain_id=domain_id,
         )
 
     if alias is not None:

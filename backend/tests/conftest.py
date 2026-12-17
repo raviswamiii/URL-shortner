@@ -16,6 +16,8 @@ from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from app.database import get_db
+from app.domains import dns_check
+from app.domains.routes import domain_check_rate_limiter, domain_verify_rate_limiter
 from app.models import User
 from app.routes import (
     anon_rate_limiter,
@@ -27,7 +29,14 @@ from app.tracking import recorder
 from app.tracking.recorder import get_click_session_factory
 from main import create_app
 
-RATE_LIMITERS = (anon_rate_limiter, login_rate_limiter, register_rate_limiter, contact_rate_limiter)
+RATE_LIMITERS = (
+    anon_rate_limiter,
+    login_rate_limiter,
+    register_rate_limiter,
+    contact_rate_limiter,
+    domain_verify_rate_limiter,
+    domain_check_rate_limiter,
+)
 TEST_ORIGIN = "http://localhost:3000"
 
 ClientFactory = Callable[[], Awaitable[AsyncClient]]
@@ -54,6 +63,16 @@ def _keep_clicks_out_of_the_dev_database(monkeypatch: pytest.MonkeyPatch) -> Non
         raise RuntimeError("Tests record clicks only through the api_client override.")
 
     monkeypatch.setattr(recorder, "async_session_factory", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may ask real DNS servers; domain tests install their own fake TXT lookup."""
+
+    async def refuse(name: str) -> list[str]:
+        raise RuntimeError("Tests use a fake TXT lookup.")
+
+    monkeypatch.setattr(dns_check, "lookup_txt", refuse)
 
 
 @pytest.fixture

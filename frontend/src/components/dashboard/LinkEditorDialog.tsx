@@ -137,6 +137,7 @@ function LinkEditorForm({ link, tagSuggestions, onCancel, onSaved, onSessionExpi
           value={alias}
           onChange={setAlias}
           currentAlias={link.short_code}
+          domainId={link.domain_id ?? undefined}
           error={errors.alias}
           hint="3–50 letters, numbers, hyphens or underscores."
         />

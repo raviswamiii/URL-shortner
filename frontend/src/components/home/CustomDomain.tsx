@@ -14,17 +14,27 @@ import {
 
 const steps = [
   { title: "Add your domain", body: "Enter a domain or subdomain you own, such as go.yourbrand.com." },
-  { title: "Add one DNS record", body: "Create the CNAME record we show you at your domain provider." },
-  { title: "Shorten on your domain", body: "Once the record is verified, new links can use your domain." },
+  {
+    title: "Add two DNS records",
+    body: "A TXT record proves the domain is yours, and a CNAME record sends its visits to us.",
+  },
+  { title: "Shorten on your domain", body: "Once the domain is verified, new links can use it." },
 ];
 
 const defaultLink = `${siteConfig.name.toLowerCase()}/launch`;
 const brandedLink = "go.yourbrand.com/launch";
 
-const dnsRecord = [
-  { label: "Type", value: "CNAME" },
-  { label: "Name", value: "go" },
-  { label: "Points to", value: "Shown in your dashboard" },
+const dnsRecords = [
+  [
+    { label: "Type", value: "TXT" },
+    { label: "Name", value: `_${siteConfig.name.toLowerCase()}-verify.go` },
+    { label: "Value", value: "Shown in your dashboard" },
+  ],
+  [
+    { label: "Type", value: "CNAME" },
+    { label: "Name", value: "go" },
+    { label: "Points to", value: "Shown in your dashboard" },
+  ],
 ];
 
 export function CustomDomain() {
@@ -63,16 +73,23 @@ export function CustomDomain() {
           </p>
 
           <div className="mt-8 rounded-2xl border-2 border-dashed border-line p-4">
-            <p className="text-xs font-medium text-muted">The one DNS record you add</p>
+            <p className="text-xs font-medium text-muted">The two DNS records you add</p>
             {/* Label/value rows on phones, where three columns don't fit; three columns from sm up. */}
-            <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_auto_1fr] sm:gap-x-6 sm:gap-y-1">
-              {dnsRecord.map((field) => (
-                <div key={field.label} className="contents">
-                  <dt className="text-xs text-muted sm:row-start-1">{field.label}</dt>
-                  <dd className="min-w-0 break-words font-mono sm:row-start-2">{field.value}</dd>
-                </div>
-              ))}
-            </dl>
+            {dnsRecords.map((record, index) => (
+              <dl
+                key={record[0].value}
+                className={`mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-2 text-sm sm:grid-cols-[auto_auto_1fr] sm:gap-x-6 sm:gap-y-1 ${
+                  index > 0 ? "border-t-2 border-dashed border-line-soft pt-3" : ""
+                }`}
+              >
+                {record.map((field) => (
+                  <div key={field.label} className="contents">
+                    <dt className="text-xs text-muted sm:row-start-1">{field.label}</dt>
+                    <dd className="min-w-0 break-words font-mono sm:row-start-2">{field.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            ))}
           </div>
         </div>
       </div>

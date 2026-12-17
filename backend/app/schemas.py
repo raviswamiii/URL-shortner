@@ -2,7 +2,7 @@ import re
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.models import (
     MAX_CONTACT_MESSAGE_LENGTH,
@@ -144,14 +144,17 @@ class AuthSessionResponse(BaseModel):
 class LinkCreateRequest(BaseModel):
     """Request payload for creating a shortened link.
 
-    `alias`, `tags` and `expires_at` need a signed-in account. Leaving `expires_at` out applies
-    the account's default expiration; sending `null` means the link never expires.
+    `alias`, `tags`, `expires_at` and `domain_id` need a signed-in account. Leaving `expires_at`
+    out applies the account's default expiration; sending `null` means the link never expires.
+    `domain_id` must be one of the account's verified branded domains; leaving it out uses the
+    default domain.
     """
 
     url: str
     alias: str | None = None
     tags: list[str] | None = None
     expires_at: datetime | None = None
+    domain_id: int | None = Field(default=None, ge=1)
 
     @field_validator("url")
     @classmethod
@@ -221,6 +224,8 @@ class LinkResponse(BaseModel):
     short_url: str
     url: str
     user_id: int | None = None
+    # Branded domain of the link; null for the default domain.
+    domain_id: int | None = None
     tags: list[str] = []
     expires_at: datetime | None = None
     status: LinkStatus = "active"

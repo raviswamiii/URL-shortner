@@ -708,12 +708,67 @@ Option 2:
 
 ---
 
+### ADR-018: Branded domains: TXT ownership, codes unique per domain, Host-based routing
+
+**Date:** 2026-12-17
+
+**Status:** Accepted. Approved by the owner with five adjustments: unknown hosts answer `404`; removal keeps clicks and never restores links; strict Host checks and rate limits; PostgreSQL 16 compatibility and data preservation; hosting-agnostic, with certificates in Phase 11.
+
+**Context:** Phase 7 lets users publish short links on their own domains. The owner asked for:
+- domains, DNS ownership checks, domain-based routing, a Domains page and a certificate-check endpoint;
+- no hosting-provider API (Vercel, Cloudflare, Caddy, Nginx);
+- certificates and real HTTPS left to Phase 11;
+- existing default-domain links unchanged.
+
+**Decision:**
+
+- **Two DNS records.**
+  - A TXT record on `_shrto9-verify.<domain>` with `shrto9-verify=<token>` proves ownership. Each domain row has its own random token, and re-adding a domain gives a new one.
+  - A CNAME record on the domain, pointing at `BRANDED_DOMAIN_TARGET` (default: the `SHORT_BASE_URL` host), sends visits to the app. It is shown, not checked: where it points depends on the Phase 11 host.
+  - The marketing copy now says two records.
+- **dnspython** (`dnspython>=2.6`) for the TXT lookup, with the system resolver, a 5-second limit and no search domains. "No such name" and "no answer" mean "record not found"; any other DNS failure is "couldn't reach the DNS servers". The lookup is a FastAPI dependency, so tests swap in a fake and never use the network.
+- **Ownership is always read from the database.** Every domain endpoint filters by the signed-in user. Another account's domain answers `404`. Creating a link on a domain needs one of your own live, verified domains, re-read under a share lock in the same transaction.
+- **Duplicates and squatting.**
+  - A hostname can be live once per account, and verified once overall (partial unique indexes).
+  - Pending domains block nobody: verification fails with `409` if someone else verified the domain first.
+  - Flat limit of 5 domains per account, pending included. Adding one locks the user row, so two requests at once can't both pass the limit.
+- **Codes unique per domain.** `UNIQUE NULLS NOT DISTINCT (short_code, domain_id)` replaces the global unique on `short_code`.
+  - `NULLS NOT DISTINCT` (PostgreSQL 15+, checked on 16.14) keeps default-domain codes (`domain_id` NULL) unique, as before.
+  - The migration only adds a nullable column and swaps constraints, so every existing link keeps its row and its behaviour.
+  - The downgrade fails if a code is in use on two domains (data would have to be removed first).
+- **Host-based routing.** The redirect normalizes `Host` (lowercase, port and trailing dot dropped; anything malformed is rejected).
+  - Default hosts serve default-domain links: `localhost`, `127.0.0.1`, `::1`, and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL`.
+  - A live verified domain serves only its own links.
+  - Every other host answers `404`, so an unknown or unverified host never exposes default links.
+  - `X-Forwarded-Host` is not trusted until the Phase 11 proxy is known.
+- **Removal is a soft delete in one transaction.** The domain and its links get `deleted_at`, and clicks stay for history. Removed domains stop routing at once. Re-adding creates a new row with a new token; the old links stay deleted, and their codes are free again. Deleting an account (admin panel) also releases its domains.
+- **Certificate check without a provider.** `GET /internal/domain-check?domain=` answers `200` (empty body) only for a live verified domain and `404` for anything else.
+  - It is the "ask" endpoint that on-demand TLS in a reverse proxy can call in Phase 11.
+  - Per-IP limit (`DOMAIN_CHECK_RATE_LIMIT_PER_MINUTE`, 120), hidden from OpenAPI.
+- **Abuse limits.** Ownership checks are limited per account (`DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE`, 10), and a verified domain is never looked up again. At most 20 TXT values are read.
+
+**Alternatives considered:**
+- One CNAME record only (verify by where it points): it ties verification to the hosting provider, which is undecided.
+- Default links on unknown hosts: rejected by the owner, because it would expose every default link on any domain pointed at the app.
+- A global code namespace: simpler, but users couldn't reuse an alias on their own domain.
+- Hard deletion on removal: it loses click history.
+
+**Consequences:**
+- HTTPS for branded domains needs Phase 11 (a proxy with on-demand TLS, or the host's domain API).
+- A verified domain stays verified if its TXT record is removed later (no periodic re-check yet).
+- A link can't move to another domain after it is created.
+- The API also answers on branded hosts (harmless, but a proxy rule can limit it in Phase 11).
+- The admin panel shows branded short URLs but has no domain moderation yet.
+- Locally, real verification needs a public domain; the tests fake DNS.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:
 
 - Testing tools for frontend components and browser flows (pure helpers use Node's built-in runner, ADR-017).
-- Deployment target and production short domain.
+- Deployment target and production short domain, including how branded domains get certificates (on-demand TLS in a proxy or the host's domain API) and the CNAME target (`BRANDED_DOMAIN_TARGET`) (ADR-018).
 
 ## Rules
 

@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Annotated, NoReturn, TypeVar
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -58,7 +58,7 @@ from app.authorization import (
     SuperAdminUser,
     SuperAdminWriter,
 )
-from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Link, User
+from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Domain, Link, User
 from app.routes import DbSession, database_unavailable, single_link_click_count
 from app.security import (
     create_access_token,
@@ -66,7 +66,7 @@ from app.security import (
     set_access_cookie,
     verify_password,
 )
-from app.shortener import build_short_url, effective_link_status, link_status
+from app.shortener import effective_link_status, link_short_url, link_status
 from app.tracking.counts import click_counts
 
 logger = logging.getLogger(__name__)
@@ -126,7 +126,7 @@ def _to_link_item(
     return AdminLinkItem(
         id=link.id,
         short_code=link.short_code,
-        short_url=build_short_url(link.short_code),
+        short_url=link_short_url(link),
         url=link.original_url,
         tags=list(link.tags or []),
         expires_at=link.expires_at,
@@ -533,6 +533,12 @@ async def delete_user(
             detail="Type the account's email address exactly to confirm.",
         )
     target.deleted_at = datetime.now(UTC)
+    # Release the account's branded domains, so their real owners can connect them again.
+    await db.execute(
+        update(Domain)
+        .where(Domain.user_id == target.id, Domain.deleted_at.is_(None))
+        .values(deleted_at=target.deleted_at)
+    )
     record_action(
         db,
         admin,

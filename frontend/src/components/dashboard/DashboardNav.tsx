@@ -6,6 +6,7 @@ import { useEffect, useState, type ComponentType } from "react";
 import {
   ChartIcon,
   CloseIcon,
+  GlobeIcon,
   GridIcon,
   LinkIcon,
   LogOutIcon,
@@ -24,6 +25,7 @@ export const DASHBOARD_PAGES = [
   { href: "/dashboard/overview", label: "Overview", icon: GridIcon },
   { href: "/dashboard/links", label: "Links", icon: LinkIcon },
   { href: "/dashboard/analytics", label: "Analytics", icon: ChartIcon },
+  { href: "/dashboard/domains", label: "Domains", icon: GlobeIcon },
   { href: "/dashboard/settings", label: "Settings", icon: SlidersIcon },
 ] as const satisfies readonly { href: string; label: string; icon: ComponentType<IconProps> }[];
 

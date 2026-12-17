@@ -16,9 +16,12 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import raiseload
 
 from app.config import settings
 from app.database import get_db
+from app.domains.hostnames import host_from_header
+from app.domains.queries import UnusableDomainError, usable_domain_id, verified_domain_id
 from app.link_queries import (
     LinkSort,
     LinkStatusFilter,
@@ -64,9 +67,9 @@ from app.security import (
 from app.shortener import (
     AliasTakenError,
     ShortCodeGenerationError,
-    build_short_url,
     create_short_link,
     effective_link_status,
+    link_short_url,
     link_status,
     validate_alias,
 )
@@ -167,9 +170,10 @@ def _to_link_response(
     return LinkResponse(
         id=link.id,
         short_code=link.short_code,
-        short_url=build_short_url(link.short_code),
+        short_url=link_short_url(link),
         url=link.original_url,
         user_id=link.user_id,
+        domain_id=link.domain_id,
         tags=list(link.tags or []),
         expires_at=link.expires_at,
         status=link_status(link, now or datetime.now(UTC)),
@@ -218,6 +222,31 @@ async def get_owned_link(db: AsyncSession, link_id: int, user: User, *, lock: bo
             detail="Short link not found.",
         )
     return link
+
+
+async def _require_usable_domain(
+    db: AsyncSession, domain_id: int, user_id: int, *, lock: bool = False
+) -> None:
+    """422 unless `domain_id` is one of the user's verified, not removed, branded domains."""
+    try:
+        await usable_domain_id(db, domain_id, user_id, lock=lock)
+    except UnusableDomainError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(
+            exc, "checking domain", "Unable to check that domain right now."
+        ) from exc
+
+
+def _short_link_not_found(request: Request) -> HTMLResponse:
+    if _wants_html(request):
+        return short_link_status_page(*NOT_FOUND_PAGE, status.HTTP_404_NOT_FOUND)
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Short link not found.",
+    )
 
 
 def _issue_session_response(response: Response, user: User) -> AuthSessionResponse:
@@ -413,7 +442,10 @@ async def create_link(
     """
     user, from_cookie = auth
     uses_account_features = (
-        payload.alias is not None or bool(payload.tags) or "expires_at" in payload.model_fields_set
+        payload.alias is not None
+        or bool(payload.tags)
+        or "expires_at" in payload.model_fields_set
+        or payload.domain_id is not None
     )
     if user is not None:
         if from_cookie:
@@ -427,7 +459,7 @@ async def create_link(
     elif uses_account_features:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Log in to use custom aliases, tags and expiration dates.",
+            detail="Log in to use custom aliases, tags, expiration dates and branded domains.",
         )
     else:
         _enforce_rate_limit(
@@ -444,6 +476,11 @@ async def create_link(
         if user.default_expiry_days is not None:
             expires_at = now + timedelta(days=user.default_expiry_days)
 
+    if payload.domain_id is not None and user is not None:
+        # Checked in the database and share-locked until the link is saved, so the domain
+        # can't be removed in between.
+        await _require_usable_domain(db, payload.domain_id, user.id, lock=True)
+
     try:
         link = await create_short_link(
             db,
@@ -452,6 +489,7 @@ async def create_link(
             alias=payload.alias,
             tags=payload.tags,
             expires_at=expires_at,
+            domain_id=payload.domain_id,
         )
     except AliasTakenError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
@@ -517,15 +555,24 @@ async def check_alias_availability(
     alias: Annotated[str, Query(max_length=100)],
     current_user: CurrentUser,
     db: DbSession,
+    domain_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> AliasAvailabilityResponse:
-    """Say whether a custom alias is valid and free. Deleted links keep their alias reserved."""
+    """Say whether a custom alias is valid and free on a domain (default: the default domain).
+
+    Deleted links keep their alias reserved on their domain.
+    """
     try:
         clean_alias = validate_alias(alias)
     except ValueError as exc:
         return AliasAvailabilityResponse(alias=alias, available=False, reason=str(exc))
 
+    if domain_id is not None:
+        await _require_usable_domain(db, domain_id, current_user.id)
+    same_domain = Link.domain_id == domain_id if domain_id else Link.domain_id.is_(None)
     try:
-        existing = await db.scalar(select(Link.id).where(Link.short_code == clean_alias))
+        existing = await db.scalar(
+            select(Link.id).where(Link.short_code == clean_alias, same_domain)
+        )
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(
             exc, "checking alias", "Unable to check that alias right now."
@@ -676,16 +723,32 @@ async def redirect_to_original(
 ) -> RedirectResponse | HTMLResponse:
     """Redirect a short code to its original URL, recording the click after the response.
 
-    Unknown codes answer 404. Deleted, disabled, owner-blocked or owner-deleted, and expired links
-    answer 410, checked in that order (`effective_link_status`). Browsers get a readable HTML page
-    and API clients get JSON. Only active links record a click (ADR-016).
+    The `Host` header picks the domain (ADR-018): the app's own hosts and local addresses serve
+    default-domain links, a verified branded domain serves its own links, and any other host
+    answers 404. Unknown codes answer 404. Deleted, disabled, owner-blocked or owner-deleted,
+    and expired links answer 410, checked in that order (`effective_link_status`). Browsers get
+    a readable HTML page and API clients get JSON. Only active links record a click (ADR-016).
     """
+    host = host_from_header(request.headers.get("host"))
+    domain_id: int | None = None
+    if host is None or host not in settings.default_hosts:
+        try:
+            domain_id = await verified_domain_id(db, host) if host else None
+        except (SQLAlchemyError, OSError) as exc:
+            raise database_unavailable(
+                exc, "looking up domain", "Unable to look up short link right now."
+            ) from exc
+        if domain_id is None:
+            return _short_link_not_found(request)
+
+    same_domain = Link.domain_id == domain_id if domain_id else Link.domain_id.is_(None)
     try:
         # One query: the owner (if any) is needed to know whether it is blocked or deleted.
         result = await db.execute(
             select(Link, User)
             .outerjoin(User, User.id == Link.user_id)
-            .where(Link.short_code == short_code)
+            .where(Link.short_code == short_code, same_domain)
+            .options(raiseload(Link.domain))
         )
         row = result.one_or_none()
     except (SQLAlchemyError, OSError) as exc:
@@ -694,12 +757,7 @@ async def redirect_to_original(
         ) from exc
 
     if row is None:
-        if _wants_html(request):
-            return short_link_status_page(*NOT_FOUND_PAGE, status.HTTP_404_NOT_FOUND)
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Short link not found.",
-        )
+        return _short_link_not_found(request)
 
     link, owner = row
     state = effective_link_status(link, owner, datetime.now(UTC))

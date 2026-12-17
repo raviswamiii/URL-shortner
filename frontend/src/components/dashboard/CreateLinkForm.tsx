@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { FormStatus } from "@/components/forms/fields";
+import { useVerifiedDomains } from "@/components/domains/useVerifiedDomains";
+import { FormStatus, SelectField } from "@/components/forms/fields";
 import { ArrowRightIcon, ChevronDownIcon, SlidersIcon } from "@/components/ui/icons";
 import { buttonClass } from "@/components/ui/styles";
 import { ApiError, isSessionExpired } from "@/lib/api";
@@ -47,8 +48,9 @@ function describeExpiryChoice(mode: ExpiryMode, customDate: string, defaultExpir
 }
 
 /**
- * Dashboard command bar for a new link: paste a URL and shorten it in one step. An alias, tags
- * and an expiration sit behind "Customize", with a one-line summary of the current choices.
+ * Dashboard command bar for a new link: paste a URL and shorten it in one step. A domain (when the
+ * user has verified ones), an alias, tags and an expiration sit behind "Customize", with a
+ * one-line summary of the current choices.
  */
 export function CreateLinkForm({
   urlInputId,
@@ -66,9 +68,19 @@ export function CreateLinkForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<{ tone: "error" | "success"; message: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { domains, error: domainsError } = useVerifiedDomains(onSessionExpired);
+  // "" is the default domain; otherwise the id of one of the user's verified domains.
+  const [domainId, setDomainId] = useState("");
+  const chosenDomain = domains.find((domain) => String(domain.id) === domainId) ?? null;
 
-  const customizedCount = [alias.trim() !== "", tags.length > 0, expiryMode !== "keep"].filter(Boolean).length;
+  const customizedCount = [
+    chosenDomain !== null,
+    alias.trim() !== "",
+    tags.length > 0,
+    expiryMode !== "keep",
+  ].filter(Boolean).length;
   const summary = [
+    ...(chosenDomain ? [`On ${chosenDomain.hostname}`] : []),
     alias.trim() ? `Alias “${alias.trim()}”` : "Random code",
     tags.length === 0 ? "No tags" : tags.length === 1 ? "1 tag" : `${tags.length} tags`,
     describeExpiryChoice(expiryMode, customDate, defaultExpiryDays),
@@ -99,8 +111,10 @@ export function CreateLinkForm({
         alias: alias.trim() || undefined,
         tags,
         expiresAt: expiryPayload(expiryMode, customDate),
+        domainId: chosenDomain?.id,
       });
       setUrl("");
+      setDomainId("");
       setAlias("");
       setTags([]);
       setExpiryMode("keep");
@@ -191,10 +205,25 @@ export function CreateLinkForm({
         className="@container rounded-2xl border-2 border-line bg-surface p-4 sm:p-5"
       >
         <div className="grid grid-cols-1 gap-5 @lg:grid-cols-2">
+          {domains.length > 0 ? (
+            <SelectField
+              label="Domain"
+              name="domain"
+              value={domainId}
+              onChange={setDomainId}
+              options={[
+                { value: "", label: "Default domain" },
+                ...domains.map((domain) => ({ value: String(domain.id), label: domain.hostname })),
+              ]}
+              className="@lg:col-span-2"
+            />
+          ) : null}
+          {domainsError ? <p className="text-sm text-muted @lg:col-span-2">{domainsError}</p> : null}
           <AliasField
             label="Custom alias (optional)"
             value={alias}
             onChange={setAlias}
+            domainId={chosenDomain?.id}
             error={errors.alias}
             hint="3–50 letters, numbers, hyphens or underscores. Leave blank for a random code."
           />

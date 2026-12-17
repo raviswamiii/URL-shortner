@@ -97,7 +97,10 @@ async def _make_client(session: InMemoryAsyncSession) -> AsyncIterator[AsyncClie
         yield session
 
     app.dependency_overrides[get_db] = override_get_db
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    # Redirects answer on the app's own hosts only (ADR-018), so the client uses one of them.
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://localhost:8000"
+    ) as client:
         yield client
 
 

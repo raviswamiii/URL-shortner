@@ -9,3 +9,4 @@ pwdlib[argon2]>=0.2,<1.0
 PyJWT>=2.9,<3.0
 ua-parser>=1.0,<2.0
 maxminddb>=2.6,<4.0
+dnspython>=2.6,<3.0

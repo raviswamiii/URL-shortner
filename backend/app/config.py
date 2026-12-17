@@ -1,4 +1,5 @@
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -28,6 +29,11 @@ class Settings(BaseSettings):
     # Optional MaxMind-format city database (DB-IP Lite City or GeoLite2 City) used for
     # click locations. A relative path is resolved from backend/. Unset: location unknown.
     geoip_database_path: str | None = None
+    # Branded domains (ADR-018): the CNAME target shown to customers. Set at deployment
+    # (Phase 11); unset, it is the short link host.
+    branded_domain_target: str | None = None
+    domain_verify_rate_limit_per_minute: int = 10
+    domain_check_rate_limit_per_minute: int = 120
     # Separate, disposable database for the PostgreSQL integration tests (never the dev database).
     test_database_url: str | None = None
 
@@ -38,6 +44,24 @@ class Settings(BaseSettings):
     @property
     def normalized_frontend_url(self) -> str:
         return self.frontend_url.rstrip("/")
+
+    @property
+    def default_hosts(self) -> frozenset[str]:
+        """Hosts that serve default-domain links: the app's own hosts and local addresses.
+
+        A request on any other host is answered only if that host is a verified branded domain.
+        """
+        hosts = {"localhost", "127.0.0.1", "::1"}
+        for url in (self.short_base_url, self.frontend_url):
+            hostname = urlsplit(url).hostname
+            if hostname:
+                hosts.add(hostname.lower().rstrip("."))
+        return frozenset(hosts)
+
+    @property
+    def normalized_branded_domain_target(self) -> str:
+        target = self.branded_domain_target or urlsplit(self.short_base_url).hostname
+        return (target or "localhost").strip().lower().rstrip(".")
 
     @property
     def cors_origins_list(self) -> list[str]:

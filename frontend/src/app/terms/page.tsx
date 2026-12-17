@@ -69,7 +69,7 @@ const sections = [
     content: (
       <p>
         You may connect only domains you own or are allowed to use. You are responsible for their DNS settings and
-        renewal. Links on a domain stop working if its DNS record is removed.
+        renewal. Links on a domain stop working if its DNS records are removed.
       </p>
     ),
   },

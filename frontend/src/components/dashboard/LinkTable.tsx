@@ -90,7 +90,7 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
       <td className={cellClass}>
         <TagList tags={link.tags} empty={<span className="text-muted">—</span>} />
       </td>
-      <td className={cellClass}>
+      <td className={`${cellClass} whitespace-nowrap`}>
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
         <Link
           href={analyticsHref(link.id)}

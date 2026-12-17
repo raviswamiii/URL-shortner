@@ -17,6 +17,8 @@ export interface ShortenedLink {
   status: LinkStatus;
   created_at: string;
   updated_at: string | null;
+  /** Total clicks, bots excluded. */
+  click_count: number;
 }
 
 export interface LinkPage {

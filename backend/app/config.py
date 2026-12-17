@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     frontend_url: str = "http://localhost:3000"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     enable_api_docs: bool = True
+    # Optional MaxMind-format city database (DB-IP Lite City or GeoLite2 City) used for
+    # click locations. A relative path is resolved from backend/. Unset: location unknown.
+    geoip_database_path: str | None = None
     # Separate, disposable database for the PostgreSQL integration tests (never the dev database).
     test_database_url: str | None = None
 

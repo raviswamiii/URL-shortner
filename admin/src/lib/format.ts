@@ -75,3 +75,8 @@ export const ACTION_LABELS: Record<string, string> = {
 export function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action;
 }
+
+/** "1 click", "12 clicks", "1,204 clicks". */
+export function formatClicks(count: number): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? "click" : "clicks"}`;
+}

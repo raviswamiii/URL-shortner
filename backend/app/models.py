@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import Any, Literal, get_args
 
 from sqlalchemy import (
+    CHAR,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -24,6 +25,12 @@ SHORT_CODE_MAX_LENGTH = 64
 MAX_DEFAULT_EXPIRY_DAYS = 3650
 MIN_CONTACT_MESSAGE_LENGTH = 10
 MAX_CONTACT_MESSAGE_LENGTH = 5000
+
+# Click columns (Phase 5). Parsed values longer than these are cut before saving.
+MAX_REFERRER_HOST_LENGTH = 255
+MAX_CITY_LENGTH = 120
+MAX_LANGUAGE_LENGTH = 35
+MAX_FAMILY_LENGTH = 60
 
 # Account roles (ADR-014). Subscription plans, when they exist, are separate from roles.
 Role = Literal["user", "admin", "super_admin"]
@@ -113,6 +120,40 @@ class Link(Base):
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (Index("ix_links_tags", "tags", postgresql_using="gin"),)
+
+
+class Click(Base):
+    """One visit to a short link (Phase 5, ADR-016).
+
+    Anonymous by design: no IP address, full referrer URL, full user agent or visitor id is
+    stored, so the analytics never identify an individual visitor.
+    """
+
+    __tablename__ = "clicks"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    link_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("links.id", ondelete="CASCADE"), nullable=False
+    )
+    # UTC; Phase 6 derives popular days and hours from it in the viewer's time zone.
+    clicked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    referrer_host: Mapped[str | None] = mapped_column(String(MAX_REFERRER_HOST_LENGTH))
+    country_code: Mapped[str | None] = mapped_column(CHAR(2))
+    city: Mapped[str | None] = mapped_column(String(MAX_CITY_LENGTH))
+    language: Mapped[str | None] = mapped_column(String(MAX_LANGUAGE_LENGTH))
+    device_type: Mapped[str] = mapped_column(String(10), nullable=False)
+    os: Mapped[str | None] = mapped_column(String(MAX_FAMILY_LENGTH))
+    browser: Mapped[str | None] = mapped_column(String(MAX_FAMILY_LENGTH))
+
+    __table_args__ = (
+        CheckConstraint(
+            "device_type IN ('mobile', 'tablet', 'desktop', 'other')", name="device_type"
+        ),
+        # Counts per link now; date ranges per link in Phase 6.
+        Index("ix_clicks_link_id_clicked_at", "link_id", "clicked_at"),
+    )
 
 
 class ContactMessage(Base):

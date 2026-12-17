@@ -115,6 +115,7 @@ class AdminLinkItem(BaseModel):
     disabled_at: datetime | None
     deleted_at: datetime | None
     created_at: datetime
+    click_count: int = 0
     owner: LinkOwner | None
 
 

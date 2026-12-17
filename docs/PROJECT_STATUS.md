@@ -2,7 +2,7 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Admin panel (complete, before Phase 5; Phase 5 next)
+**Current Phase:** Phase 5 (Click tracking) complete; Phase 6 (Analytics dashboard) next
 
 **Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
@@ -10,6 +10,7 @@
 - Expired and deleted short links answer `410` with their own page.
 - The Contact form sends messages, which are stored for the team (ADR-013).
 - A separate admin panel (`admin/`, port 3001) lets admins block and delete accounts, disable and delete links, and handle contact messages; super admins manage admin accounts. Every change is in an append-only activity log (ADR-014).
+- Every redirect of an active link records an anonymous click (time, referrer host, country and city, language, device type, OS, browser; bots excluded). The dashboard and admin links list show each link's total clicks (ADR-016).
 
 **Last Updated:** 2026-12-17
 
@@ -17,13 +18,21 @@
 
 Record only functionality that has actually been implemented and verified.
 
+**Phase 5: Click tracking (2026-12-17, ADR-016):**
+- Migration `0007_clicks`: one row per successful redirect with `clicked_at`, `referrer_host`, `country_code`, `city`, `language`, `device_type`, `os`, `browser`. No IP address, full referrer URL or user agent is stored.
+- `app/tracking/`: header parsers (`parsing.py`, using `ua-parser`), optional location lookup (`geo.py`, `maxminddb`, `GEOIP_DATABASE_PATH`), `recorder.py` (the redirect builds the click and saves it in a background task after the `302`), `counts.py`.
+- Bots and link-preview fetchers are redirected but not counted. 404 and 410 answers record nothing. Recording failures are logged and never change the redirect.
+- `click_count` on `GET /api/v1/links`, `GET` and `PATCH /api/v1/links/{id}` (0 on create), and on the admin links list, a user's links, the overview's recent links and moderation answers.
+- Dashboard card and table show "N clicks" under the status; the admin links list shows it under the dates. The privacy page credits "IP Geolocation by DB-IP".
+- Tests: an autouse fixture makes the real click session factory unusable in tests; `api_client` records into the rolled-back test transaction.
+
 **Dashboard redesign (2026-12-16):**
 - **Why:** the owner asked for an app-style dashboard like their reference image, in the site's theme, with only what is built so far, and then for each menu item to be its own page so the dashboard has room to grow.
 - **What changed:**
   - The dashboard is an app with its own layout (`app/dashboard/layout.tsx`): a sticky sidebar (Shorten, Overview, Links, Settings; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). The site navbar and footer are hidden there (`SiteChrome`). Below 1280px a menu button in the top bar opens the pages and the account with Log out.
   - Pages: `/dashboard` Shorten (lavender hero with the command bar, then the new link with a copy button); `/dashboard/overview` (four count cards that open the Links page filtered, plus the five newest links); `/dashboard/links` (table with status, tag and sort menus and paging); `/dashboard/settings` (default expiration).
   - Shared state (counts, tags, filters, search, edit/delete dialogs) lives in `DashboardProvider`.
-  - No analytics panels (clicks, CTR, referrers): click tracking is Phase 5.
+  - No analytics panels (CTR, referrers, charts): click counts only since Phase 5; charts are Phase 6.
 - **Backend:** new `GET /api/v1/links/summary` and an `expiring` value for the list's `status` filter (active, ending within 7 days). Both use the same condition in `app/link_queries.py`.
 - **Verified:**
   - Checks: `ruff check`, `ruff format --check`, `pytest` (60 passed, including the summary and `expiring` filter test); `npx tsc --noEmit`, `npm run lint` and `npm run build` (25 routes) pass.
@@ -245,12 +254,13 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–4 and the admin panel are implemented; ready for Phase 5 (Click tracking) when the owner directs.
-- The admin panel is not committed yet (only its design spec is, in `c7afde5`).
+- Nothing in progress. Phases 1–5 and the admin panel are implemented; Phase 5 is not committed yet (the owner commits).
 
 ## 4. Pending Work
 
-1. Commit the admin panel when the owner says so, then Phase 5 (Click tracking).
+1. Commit Phase 5 when the owner says so, then Phase 6 (Analytics dashboard).
+1. Optional: download DB-IP Lite City into `backend/data/` and set `GEOIP_DATABASE_PATH` to record locations (see README).
+1. Phase 10/11: delete click data older than 2 years; trust forwarded IP headers behind the production proxy.
 1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
 3. Owner review of Phase 1 items: draft legal text, placeholder plan prices, and API details on `/api-docs`.
@@ -263,6 +273,10 @@ Site-wide:
 
 ## 5. Known Issues and Bugs
 
+- Click locations are unknown locally (every visit comes from `127.0.0.1`) and behind a reverse proxy until forwarded headers are trusted (Phase 10/11); they are also unknown until a location database is configured (`GEOIP_DATABASE_PATH`).
+- Click data has no retention job yet; the privacy page promises up to 2 years (Phase 10/11).
+- A click whose background insert fails is lost (logged). iPads that send a desktop Safari user agent count as desktop.
+- `alembic check` reports differences for the unique constraints on `links.short_code` and `users.email` (they predate Phase 5; not investigated or changed).
 - Contact messages are only stored; nobody is notified by email yet. Admins read and handle them in the admin panel (ADR-014).
 - The admin app copies about a dozen UI files from `frontend/` (ADR-014); changes to one copy must be made to the other by hand.
 - Locally the admin panel and the customer site share the session cookie, so logging out of one logs out of the other.
@@ -303,6 +317,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-17 | Phase 5 click tracking (ADR-016): migration `0007_clicks`; `app/tracking/` (parsers, optional location database, background recorder, counts); `click_count` in owner and admin link answers; counts on the dashboard card and table and the admin links list; DB-IP credit on the privacy page; `ua-parser` and `maxminddb` added | 0007 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (164 passed, 64 new); breaking the recorder on purpose made the matching tests fail; dev database had no clicks from the test run; frontend and admin `tsc`, `lint`, `build`; Playwright check (below) |
 | 2026-12-17 | Security audit (ADR-015): sessions end when the password changes; migration `0006_audit_log_hardening` (TRUNCATE blocked, CLI entries allowed); CLI grants and revokes logged; row locks on every change; admin reply link encodes the sender's email; activity page shows CLI entries | 0006 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (100 passed, 8 new); each new regression test failed with its fix switched off; frontend and admin `tsc`, `lint`, `build`; Playwright walkthrough |
 | 2026-12-17 | Admin and super admin panel (ADR-014): migration `0005_admin_roles` (roles, blocked/deleted accounts, disabled links, handled messages, append-only `admin_activity_logs`); `Origin` required on cookie writes; admin API under `/api/v1/admin`; owner CLI for super admin; redirect precedence with "disabled" and "owner unavailable" pages; customer dashboard shows "Disabled by moderator" and hides Edit; new `admin/` Next.js app (port 3001) | migration up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (92 passed, 29 new); frontend `tsc`, `lint`, `build`; admin `tsc`, `lint`, `build`; Playwright walkthrough (below) |
 | 2026-12-16 | Contact form sends messages (ADR-013): `POST /api/v1/contact` stores name, email, topic and message in the new `contact_messages` table (migration `0004_contact_messages`); no account needed; 5 messages per IP per hour; the form shows Sending..., clears on success, keeps the fields and shows the reason on failure | migration up/down/up on `shrto9_test`, then `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (63 passed, 3 new); `tsc`, `lint`, `build`; Playwright on `/contact`: empty submit (3 errors, focus Name), real send (201, row stored, fields cleared), mocked 429 (message shown, fields kept), no overflow at 320px; test row deleted |
@@ -326,6 +341,13 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-17 (Phase 5), with the backend, frontend (:3000) and admin (:3001) dev servers running:
+- A throwaway account created a link; opening its short URL twice in the browser redirected both times and stored two rows (`desktop`, `Windows`, `Chrome`, `en-US`, no referrer, no location since the visit came from localhost).
+- `/dashboard/links` showed "2 clicks" in the table at 1280px and in the card at 390px; the admin links list showed "2 clicks" for the link (temporary admin account).
+- `/privacy` shows "Approximate location uses IP Geolocation by DB-IP." linking to db-ip.com.
+- Backend: `pytest` 164 passed; `ruff check` and `ruff format --check` clean; `alembic current` is `0007_clicks (head)` on dev and test databases.
+- The throwaway accounts, link and clicks were deleted afterwards; the dev database has no clicks.
 
 2026-12-17 (security audit), with the backend, frontend (:3000) and admin (:3001) dev servers running:
 - An admin created in the panel signed in with the temporary password from two browsers and changed it in one. The other session then got `401` and went back to `/login`; the one that changed it kept working.
@@ -367,7 +389,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit the admin panel when the owner says so, grant the first super admin with the CLI, then start **Phase 5 (Click tracking)**.
+Commit Phase 5 when the owner says so, then start **Phase 6 (Analytics dashboard)**: per-link charts and tables built on the `clicks` table, date range filters, popular days and times.
 
 ## 10. Instructions for Continuing
 

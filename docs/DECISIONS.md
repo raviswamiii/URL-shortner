@@ -654,6 +654,30 @@ Option 2:
 - Downgrading 0006 fails while CLI entries exist, because they can't be removed from an append-only log.
 - `tests/test_concurrency.py` commits `race-` rows to the test database and removes them afterwards by switching the append-only trigger off inside its cleanup transaction.
 
+### ADR-016: Click tracking: anonymous rows, recorded after the redirect
+
+**Date:** 2026-12-17
+
+**Status:** Accepted
+
+**Context:** Phase 5 records clicks (time, referrer, approximate location, language, device type, operating system, browser) for the Phase 6 analytics. Redirects must stay fast and must never fail because of tracking, and the privacy and cookie pages already promise: no cookie when a short link is opened, IP addresses never shown to link owners, no visitor ever identified.
+
+**Decision:**
+
+- **One anonymous row per successful redirect** in `clicks` (migration `0007_clicks`): referrer host, country and city, first language tag, device type, operating system family and browser family. The IP address, full referrer URL and full user agent are never stored. Only `active` links record a click; `404` and every `410` record nothing.
+- **Recorded after the response:** the redirect builds the row in memory (`app/tracking/recorder.py`, `build_click`) and inserts it in a FastAPI background task with its own session (`record_click`), after the `302` is sent. A failure is logged by exception type only and dropped; the redirect never changes. The session factory is a dependency (`get_click_session_factory`), so tests write into their own transaction, and an autouse test fixture makes the real factory unusable in tests.
+- **Location from a local file, optional:** `GEOIP_DATABASE_PATH` points to a MaxMind-format city database, either DB-IP Lite City (CC BY 4.0, attributed on the privacy page) or MaxMind GeoLite2 City. No third-party API is called. Without the file, or for private and loopback addresses, the location is unknown.
+- **Parsing with `ua-parser`** (Apache 2.0) for operating system and browser families. Bots and link-preview fetchers (ua-parser's `Spider` device plus a short list: facebookexternalhit, WhatsApp, Slackbot, Twitterbot, TelegramBot, Discordbot, LinkedInBot, SkypeUriPreview) are redirected but not counted.
+- **Total clicks only.** Unique visitors would need a cookie or a stored IP, which the site promises not to use.
+- **Counts by query:** `click_count` on the owner's and the admin's link answers comes from one grouped `COUNT(*)` over the returned page of links (index `ix_clicks_link_id_clicked_at`). No counter column until measurements need one (Phase 10).
+
+**Consequences:**
+
+- A click that fails to save is lost (logged).
+- Behind a reverse proxy every click has the proxy's address, so the location is unknown until forwarded headers are trusted (Phase 10/11). Locally every visit comes from `127.0.0.1`, so the location is always unknown in development.
+- iPads that send a desktop Safari user agent (iPadOS 13 and later, by default) count as desktop.
+- Click rows of soft-deleted links are kept. Deleting click data older than 2 years (the privacy page's promise) is a Phase 10/11 job.
+
 ---
 
 ### Pending decisions

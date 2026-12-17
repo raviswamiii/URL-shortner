@@ -46,20 +46,21 @@
 ├── .env.example           Docker PostgreSQL env template
 ├── docker-compose.yml     Local PostgreSQL 16 container with persistent volume & healthcheck
 ├── backend/               FastAPI + SQLAlchemy 2.0 + Alembic backend service
-│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, CONTACT_RATE_LIMIT_PER_HOUR, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS
+│   ├── .env.example       Documents DATABASE_URL, JWT_SECRET_KEY, COOKIE_SECURE, ANON_RATE_LIMIT_PER_MINUTE, AUTH_RATE_LIMIT_PER_MINUTE, CONTACT_RATE_LIMIT_PER_HOUR, SHORT_BASE_URL, FRONTEND_URL, CORS_ORIGINS, ENABLE_API_DOCS, optional GEOIP_DATABASE_PATH
 │   ├── pyproject.toml     pytest and ruff configuration
-│   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
+│   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT, ua-parser, maxminddb)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
 │   │   ├── database.py    AsyncEngine, async_sessionmaker, Base, get_db dependency
-│   │   ├── models.py      ORM models: User (with role, blocked/deleted state), Link, ContactMessage, AdminActivityLog
+│   │   ├── models.py      ORM models: User (with role, blocked/deleted state), Link, Click, ContactMessage, AdminActivityLog
 │   │   ├── authorization.py  Role dependencies: require_admin, require_super_admin (and their write and pending-password variants)
 │   │   ├── cli.py         Owner command: `python -m app.cli grant-super-admin|revoke-super-admin <email>`
 │   │   ├── admin/         Admin API: routes.py (`/api/v1/admin/*`, `/api/v1/admin/super/*`), queries.py, schemas.py, audit.py (activity log)
+│   │   ├── tracking/      Click tracking (ADR-016): parsing.py (referrer, language, device), geo.py (optional location database), recorder.py (build and save a click), counts.py (clicks per link)
 │   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up)
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
 │   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
@@ -68,7 +69,8 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`;
+│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`;
+│                          unit tests `test_tracking_parsing.py`, `test_tracking_geo.py`;
 │                          fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── admin/                 Separate Next.js admin panel (port 3001, ADR-014)
 │   ├── .env.example       NEXT_PUBLIC_ADMIN_URL, NEXT_PUBLIC_API_URL
@@ -216,7 +218,8 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - `GET /api/v1/tags`: the owner's distinct tags.
   - `GET /api/v1/links/{id}`, `PATCH /api/v1/links/{id}` and `DELETE /api/v1/links/{id}`: owner-only. Another user's link and deleted links answer `404`. `PATCH` and `DELETE` need CSRF for cookie sessions; `DELETE` is a soft delete (`204`).
   - `PATCH /api/v1/account/preferences`: `{default_expiry_days}` (null or 1–3650).
-  - `GET /{short_code}`: `302` redirect with `Cache-Control: no-store`. An unknown code answers `404`; an expired or deleted link answers `410`. Each gets an HTML page for browsers and JSON otherwise (`app/pages.py`).
+  - `GET /{short_code}`: `302` redirect with `Cache-Control: no-store`. An unknown code answers `404`; an expired or deleted link answers `410`. Each gets an HTML page for browsers and JSON otherwise (`app/pages.py`). A redirect of an active link records a click after the response (ADR-016).
+  - Link answers (`GET` list and detail, `PATCH`, and the admin link answers) include `click_count`: total clicks, bots excluded; `0` when a link is created.
   - `GET /health`: `SELECT 1`.
 - **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
 - **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour) (`app/rate_limit.py`).
@@ -245,6 +248,10 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - `id`, `admin_id` (FK → `users.id`, `ON DELETE RESTRICT`, indexed), `admin_email` and `admin_role` (snapshots), `action` (indexed), `target_type`, `target_id`, `target_label`, `details` (`JSONB`), `created_at` (indexed).
   - Append-only: trigger `admin_activity_logs_append_only` rejects every `UPDATE` and `DELETE`, and `admin_activity_logs_no_truncate` rejects `TRUNCATE` (`0006`).
   - `admin_id` is NULL only for entries written by the owner's CLI (`admin_role` = `cli`, check `actor_present`, `0006`).
+- **`clicks` table (`0007_clicks`, ADR-016):**
+  - `id` (`BIGINT` PK), `link_id` (FK → `links.id`, `ON DELETE CASCADE`), `clicked_at` (`TIMESTAMPTZ`, default `now()`), `referrer_host` (`VARCHAR(255)`), `country_code` (`CHAR(2)`), `city` (`VARCHAR(120)`), `language` (`VARCHAR(35)`), `device_type` (`VARCHAR(10)`, check `mobile`/`tablet`/`desktop`/`other`), `os` and `browser` (`VARCHAR(60)`). Every column but `device_type` and `clicked_at` may be NULL.
+  - Index `ix_clicks_link_id_clicked_at` on `(link_id, clicked_at)`.
+  - No IP address, full referrer URL, full user agent or visitor identifier is stored.
 - **Test database:** integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), migrated with Alembic. Each test's changes are rolled back.
 
 ## 8. Authentication and Security
@@ -273,11 +280,14 @@ Implemented in Phase 3 (ADR-010):
   - Any `401` expires the session and redirects to `/login`.
 - `ContactForm` sends `POST /api/v1/contact`; the message is stored for the team, who reply by email.
 - Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`) page or a `410` page (deleted, disabled, owner unavailable, expired; in that order).
+- For an active link the redirect builds the click from the `Referer`, `Accept-Language` and `User-Agent` headers and the client IP (used for the location lookup, then dropped), sends the `302`, and then inserts the click in a background task with its own database session. Bots are not recorded; a failure is logged and never affects the redirect.
 - The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
 ## 10. External Integrations
 
 Google Fonts (fetched at build time by `next/font`). No runtime integrations.
+
+Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind GeoLite2 City) at `GEOIP_DATABASE_PATH`, read by the backend for click locations. It is downloaded by hand and never committed (`backend/data/` is git-ignored).
 
 ## 11. Architectural Constraints
 
@@ -286,6 +296,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Phase 5 click tracking (ADR-016): `clicks` table, recording after each redirect, optional location database, click counts in the link APIs, dashboard and admin panel.
 
 2026-12-17: Security audit fixes (ADR-015): sessions tied to the password, `TRUNCATE` blocked on the activity log, CLI changes logged, row locks on changes.
 

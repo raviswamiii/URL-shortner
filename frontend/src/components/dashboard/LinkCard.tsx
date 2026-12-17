@@ -17,7 +17,7 @@ import {
 import { buttonClass } from "@/components/ui/styles";
 import { describeLinkStatus, formatDate } from "@/lib/expiry";
 import type { LinkItemProps } from "./LinkList";
-import { splitUrl, TagList } from "./linkDisplay";
+import { formatClicks, splitUrl, TagList } from "./linkDisplay";
 import { useCopyText } from "./useCopyText";
 
 /** Bottom row buttons: the `buttonClass` look, narrower so three fit on a phone. */
@@ -89,6 +89,7 @@ export function LinkCard({ link, isNew, onEdit, onDelete }: LinkItemProps) {
         </InfoTile>
         <InfoTile icon={ClockIcon} label="Status">
           <StatusPill tone={status.tone}>{status.label}</StatusPill>
+          <span className="mt-1 block text-xs text-muted">{formatClicks(link.click_count)}</span>
         </InfoTile>
         <InfoTile icon={TagIcon} label="Tags">
           <TagList tags={link.tags} empty={<span className="text-muted">No tags</span>} />

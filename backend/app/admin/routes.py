@@ -59,7 +59,7 @@ from app.authorization import (
     SuperAdminWriter,
 )
 from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Link, User
-from app.routes import DbSession, database_unavailable
+from app.routes import DbSession, database_unavailable, single_link_click_count
 from app.security import (
     create_access_token,
     hash_password,
@@ -67,6 +67,7 @@ from app.security import (
     verify_password,
 )
 from app.shortener import build_short_url, effective_link_status, link_status
+from app.tracking.counts import click_counts
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +120,9 @@ def _to_user_item(user: User, link_count: int = 0) -> AdminUserItem:
     )
 
 
-def _to_link_item(link: Link, owner: User | None, now: datetime) -> AdminLinkItem:
+def _to_link_item(
+    link: Link, owner: User | None, now: datetime, click_count: int = 0
+) -> AdminLinkItem:
     return AdminLinkItem(
         id=link.id,
         short_code=link.short_code,
@@ -132,6 +135,7 @@ def _to_link_item(link: Link, owner: User | None, now: datetime) -> AdminLinkIte
         disabled_at=link.disabled_at,
         deleted_at=link.deleted_at,
         created_at=link.created_at,
+        click_count=click_count,
         owner=None
         if owner is None
         else LinkOwner(
@@ -227,10 +231,11 @@ async def _list_links(
                 .limit(page_size)
             )
         ).all()
+        counts = await click_counts(db, [link.id for link, _ in rows])
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(exc, "listing links", "Unable to load links right now.") from exc
     return AdminLinkListResponse(
-        items=[_to_link_item(link, owner, now) for link, owner in rows],
+        items=[_to_link_item(link, owner, now, counts.get(link.id, 0)) for link, owner in rows],
         total=total or 0,
         page=page,
         page_size=page_size,
@@ -282,7 +287,7 @@ async def _change_link(
         details={"url": link.original_url[:300], "owner_id": link.user_id},
     )
     await _commit(db, "changing link", "Unable to update the link right now.")
-    return _to_link_item(link, owner, now)
+    return _to_link_item(link, owner, now, await single_link_click_count(db, link.id))
 
 
 async def _set_blocked(db: AsyncSession, actor: User, user_id: int, block: bool) -> AdminUserItem:
@@ -384,6 +389,7 @@ async def platform_stats(_: AdminUser, db: DbSession) -> StatsResponse:
                 .limit(RECENT_ITEMS)
             )
         ).all()
+        recent_counts = await click_counts(db, [link.id for link, _ in recent_links])
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(exc, "loading stats", "Unable to load statistics.") from exc
 
@@ -408,7 +414,10 @@ async def platform_stats(_: AdminUser, db: DbSession) -> StatsResponse:
         ),
         messages=MessageStats(total=messages_total, open=messages_open),
         recent_users=[_to_user_item(user, link_count) for user, link_count in recent_users],
-        recent_links=[_to_link_item(link, owner, now) for link, owner in recent_links],
+        recent_links=[
+            _to_link_item(link, owner, now, recent_counts.get(link.id, 0))
+            for link, owner in recent_links
+        ],
     )
 
 

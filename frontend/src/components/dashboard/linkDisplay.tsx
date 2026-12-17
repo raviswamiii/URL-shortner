@@ -27,3 +27,8 @@ export function TagList({ tags, empty }: { tags: ShortenedLink["tags"]; empty: R
     </ul>
   );
 }
+
+/** "1 click", "12 clicks", "1,204 clicks". */
+export function formatClicks(count: number): string {
+  return `${count.toLocaleString("en-US")} ${count === 1 ? "click" : "clicks"}`;
+}

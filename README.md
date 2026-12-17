@@ -4,14 +4,15 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–4 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, and link management.
+> **Status:** Phases 1–5 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management and click tracking.
 > - Visitors can shorten URLs anonymously (rate-limited).
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
 > - The Contact page sends messages to the team (stored in the database; rate-limited).
 > - A separate admin panel in [`admin/`](admin/) lets admins moderate accounts, links and contact messages, with an activity log of every change.
+> - Every visit to an active short link records an anonymous click (time, referring site, approximate location, language, device type, operating system and browser; bots excluded). The dashboard and the admin panel show each link's total clicks.
 >
-> Click analytics, branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> The analytics dashboard (charts), branded domains, QR codes and the public API arrive in later phases. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -93,6 +94,16 @@ Some tests (search, tags, expiry, delete) need a real PostgreSQL database. They 
 4. Run `.venv/Scripts/python.exe -m pytest` as usual.
 
 Run step 3 again after every new migration.
+
+### Click locations (optional)
+
+Clicks record an approximate country and city only when a location database is configured. Without it, everything else is still recorded and the location is left empty.
+
+1. Download the free **IP to City Lite** database in MMDB format from [db-ip.com](https://db-ip.com/db/lite.php) (updated monthly, CC BY 4.0; the privacy page already carries the required credit). MaxMind GeoLite2 City also works.
+2. Save it as `backend/data/dbip-city-lite.mmdb` (the `backend/data/` folder is git-ignored; never commit the file).
+3. Set `GEOIP_DATABASE_PATH=data/dbip-city-lite.mmdb` in `backend/.env` and restart the backend.
+
+Locally every visit comes from `127.0.0.1`, so the location stays empty in development. Behind a reverse proxy the backend must be told to trust forwarded client addresses before locations work (planned for deployment).
 
 PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`) and the other backend settings are listed in `backend/.env.example`. For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
 

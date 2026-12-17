@@ -6,6 +6,8 @@ test runs inside one transaction that is rolled back, so tests never leave data 
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from typing import NoReturn
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -21,6 +23,8 @@ from app.routes import (
     login_rate_limiter,
     register_rate_limiter,
 )
+from app.tracking import recorder
+from app.tracking.recorder import get_click_session_factory
 from main import create_app
 
 RATE_LIMITERS = (anon_rate_limiter, login_rate_limiter, register_rate_limiter, contact_rate_limiter)
@@ -36,6 +40,20 @@ def _reset_rate_limiters() -> None:
     yield
     for limiter in RATE_LIMITERS:
         limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def _keep_clicks_out_of_the_dev_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may record a click through the app's real session factory (the dev database).
+
+    `api_client` routes recording into the test transaction; every other test app gets this
+    factory, whose error `record_click` logs and swallows like any recording failure.
+    """
+
+    def refuse() -> NoReturn:
+        raise RuntimeError("Tests record clicks only through the api_client override.")
+
+    monkeypatch.setattr(recorder, "async_session_factory", refuse)
 
 
 @pytest.fixture
@@ -71,6 +89,13 @@ async def api_client(pg_session: AsyncSession) -> AsyncIterator[ClientFactory]:
         yield pg_session
 
     app.dependency_overrides[get_db] = override_get_db
+
+    @asynccontextmanager
+    async def shared_session() -> AsyncIterator[AsyncSession]:
+        yield pg_session
+
+    # Background click recording writes into the same rolled-back test transaction.
+    app.dependency_overrides[get_click_session_factory] = lambda: shared_session
     clients: list[AsyncClient] = []
 
     async def make_client() -> AsyncClient:

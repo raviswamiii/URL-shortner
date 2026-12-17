@@ -49,6 +49,13 @@ const sections = [
         <p>
           We do not show IP addresses to link owners, and the analytics never identify an individual visitor.
         </p>
+        <p>
+          Approximate location uses{" "}
+          <a href="https://db-ip.com" rel="noopener noreferrer" target="_blank">
+            IP Geolocation by DB-IP
+          </a>
+          .
+        </p>
       </>
     ),
   },

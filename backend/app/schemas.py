@@ -226,6 +226,8 @@ class LinkResponse(BaseModel):
     status: LinkStatus = "active"
     created_at: datetime
     updated_at: datetime | None = None
+    # Total clicks (bots excluded). Always 0 in the answer that creates the link.
+    click_count: int = 0
 
 
 class LinkListResponse(BaseModel):

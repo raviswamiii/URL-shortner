@@ -68,11 +68,12 @@
 - [x] Block, unblock and soft-delete accounts; disable, enable and delete links; handle contact messages.
 - [x] Append-only activity log of every admin change.
 
-### Phase 5: Click tracking (next)
-- [ ] Record clicks with timestamp, referrer, approximate location, device language, device type, OS and browser.
-- [ ] Popular days and times.
+### Phase 5: Click tracking (completed)
+- [x] Record clicks with timestamp, referrer, approximate location, device language, device type, OS and browser (ADR-016).
+- [x] Data for popular days and times: every click keeps its UTC time; Phase 6 shows the views.
+- [x] Total click counts on the dashboard and in the admin panel.
 
-### Phase 6: Analytics dashboard
+### Phase 6: Analytics dashboard (next)
 - [ ] Charts and tables for each link, up to 2 years of history.
 - [ ] Date range filters.
 
@@ -107,7 +108,7 @@
 | M2: Shorten and redirect | Phase 2 working end to end | Done (2026-12-16) |
 | M3: Accounts and link management | Phase 3 (auth & dashboard) and Phase 4 (link management) done | Done (2026-12-16) |
 | M3.5: Admin panel | Admin and super admin panel for users, links and messages (ADR-014) | Done (2026-12-17) |
-| M4: Tracking and analytics | Phases 5 and 6 | Pending |
+| M4: Tracking and analytics | Phases 5 and 6 | Phase 5 done (2026-12-17); Phase 6 pending |
 | M5: Domains, QR codes and API | Phases 7, 8 and 9 | Pending |
 | M6: Production | Phases 10 and 11 | Pending |
 

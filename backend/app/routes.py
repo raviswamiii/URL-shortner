@@ -2,7 +2,16 @@ import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -60,6 +69,13 @@ from app.shortener import (
     effective_link_status,
     link_status,
     validate_alias,
+)
+from app.tracking.counts import click_counts
+from app.tracking.recorder import (
+    ClickSessionFactory,
+    build_click,
+    get_click_session_factory,
+    record_click,
 )
 
 logger = logging.getLogger(__name__)
@@ -145,7 +161,9 @@ def _to_user_response(user: User) -> UserResponse:
     )
 
 
-def _to_link_response(link: Link, now: datetime | None = None) -> LinkResponse:
+def _to_link_response(
+    link: Link, now: datetime | None = None, click_count: int = 0
+) -> LinkResponse:
     return LinkResponse(
         id=link.id,
         short_code=link.short_code,
@@ -157,6 +175,7 @@ def _to_link_response(link: Link, now: datetime | None = None) -> LinkResponse:
         status=link_status(link, now or datetime.now(UTC)),
         created_at=link.created_at,
         updated_at=link.updated_at,
+        click_count=click_count,
     )
 
 
@@ -164,6 +183,16 @@ def database_unavailable(exc: Exception, action: str, detail: str) -> HTTPExcept
     """Log a database failure and return the 503 to raise, without leaking internals."""
     logger.exception("Database error while %s: %s", action, type(exc).__name__)
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
+
+
+async def single_link_click_count(db: AsyncSession, link_id: int) -> int:
+    """Total clicks of one link, for answers about a single link (owner and admin routes)."""
+    try:
+        return (await click_counts(db, [link_id])).get(link_id, 0)
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(
+            exc, "counting clicks", "Unable to load the link right now."
+        ) from exc
 
 
 async def _get_owned_link(
@@ -471,13 +500,14 @@ async def list_my_links(
             .limit(page_size)
         )
         links = result.scalars().all()
+        counts = await click_counts(db, [link.id for link in links])
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(
             exc, "listing links", "Unable to load your links right now."
         ) from exc
 
     return LinkListResponse(
-        items=[_to_link_response(link, now) for link in links],
+        items=[_to_link_response(link, now, counts.get(link.id, 0)) for link in links],
         total=total or 0,
         page=page,
         page_size=page_size,
@@ -552,7 +582,7 @@ async def get_my_link(
 ) -> LinkResponse:
     """Return a single link only if owned by the authenticated user."""
     link = await _get_owned_link(db, link_id, current_user)
-    return _to_link_response(link)
+    return _to_link_response(link, click_count=await single_link_click_count(db, link.id))
 
 
 @router.patch("/api/v1/links/{link_id}", response_model=LinkResponse)
@@ -599,7 +629,7 @@ async def update_link(
         ) from exc
 
     await db.refresh(link)
-    return _to_link_response(link, now)
+    return _to_link_response(link, now, await single_link_click_count(db, link.id))
 
 
 @router.delete("/api/v1/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -643,12 +673,14 @@ async def redirect_to_original(
     short_code: str,
     request: Request,
     db: DbSession,
+    background_tasks: BackgroundTasks,
+    click_sessions: Annotated[ClickSessionFactory, Depends(get_click_session_factory)],
 ) -> RedirectResponse | HTMLResponse:
-    """Redirect a short code to its original URL.
+    """Redirect a short code to its original URL, recording the click after the response.
 
     Unknown codes answer 404. Deleted, disabled, owner-blocked or owner-deleted, and expired links
     answer 410, checked in that order (`effective_link_status`). Browsers get a readable HTML page
-    and API clients get JSON.
+    and API clients get JSON. Only active links record a click (ADR-016).
     """
     try:
         # One query: the owner (if any) is needed to know whether it is blocked or deleted.
@@ -679,7 +711,13 @@ async def redirect_to_original(
             return short_link_status_page(title, message, status.HTTP_410_GONE)
         raise HTTPException(status_code=status.HTTP_410_GONE, detail=f"{title}.")
 
+    click = build_click(link.id, request)
+    if click is not None:
+        # Runs after the 302 is sent; FastAPI attaches the tasks to the returned response.
+        background_tasks.add_task(record_click, click_sessions, click)
+
     response = RedirectResponse(url=link.original_url, status_code=status.HTTP_302_FOUND)
-    # Edits, expiry and deletion must take effect on the very next visit.
+    # Edits, expiry and deletion must take effect on the very next visit, and every visit must
+    # reach the server to be counted.
     response.headers["Cache-Control"] = "no-store"
     return response

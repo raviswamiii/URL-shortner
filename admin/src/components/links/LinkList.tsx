@@ -3,7 +3,7 @@ import type { PendingAction } from "@/components/panel/ConfirmDialog";
 import { LinkStatusPill } from "@/components/panel/pills";
 import { buttonClass } from "@/components/ui/styles";
 import type { AdminLink } from "@/lib/admin";
-import { LINK_STATUSES, formatDate, ownerStopReason } from "@/lib/format";
+import { LINK_STATUSES, formatClicks, formatDate, ownerStopReason } from "@/lib/format";
 import { deleteLinkAction, disableLinkAction, enableLinkAction } from "./linkActions";
 
 type LinkListProps = {
@@ -75,6 +75,7 @@ function LinkRow({ link, showOwner, onAction }: { link: AdminLink; showOwner: bo
       <div className="text-xs text-muted lg:w-32">
         <p>Created {formatDate(link.created_at)}</p>
         <p>{link.expires_at ? `Ends ${formatDate(link.expires_at)}` : "No end date"}</p>
+        <p className="font-semibold text-foreground">{formatClicks(link.click_count)}</p>
       </div>
       <LinkActions link={link} onAction={onAction} />
     </li>

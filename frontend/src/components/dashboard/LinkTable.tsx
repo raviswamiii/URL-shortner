@@ -4,7 +4,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { CheckIcon, CopyIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
 import { describeLinkStatus, formatDate } from "@/lib/expiry";
 import type { LinkItemProps, LinkListProps } from "./LinkList";
-import { splitUrl, TagList } from "./linkDisplay";
+import { formatClicks, splitUrl, TagList } from "./linkDisplay";
 import { useCopyText } from "./useCopyText";
 
 const headCellClass = "px-4 py-3 font-semibold";
@@ -91,6 +91,9 @@ function LinkRow({ link, isNew, onEdit, onDelete }: LinkItemProps) {
       </td>
       <td className={cellClass}>
         <StatusPill tone={status.tone}>{status.label}</StatusPill>
+        <span className="mt-1 block whitespace-nowrap text-xs text-muted">
+          {formatClicks(link.click_count)}
+        </span>
       </td>
       <td className={`${cellClass} whitespace-nowrap text-muted`}>
         {formatDate(link.created_at)}

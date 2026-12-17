@@ -62,6 +62,8 @@ export interface AdminLink {
   disabled_at: string | null;
   deleted_at: string | null;
   created_at: string;
+  /** Total clicks, bots excluded. */
+  click_count: number;
   /** Null for links made without an account. */
   owner: LinkOwner | null;
 }

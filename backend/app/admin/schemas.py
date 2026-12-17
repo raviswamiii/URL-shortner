@@ -150,7 +150,7 @@ class AdminMessageListResponse(BaseModel):
 
 class ActivityItem(BaseModel):
     id: int
-    admin_id: int
+    admin_id: int | None
     admin_email: str
     admin_role: str
     action: str

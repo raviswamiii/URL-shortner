@@ -214,6 +214,7 @@ async def test_activity_log_is_listed_filtered_and_append_only(
     for statement in [
         "UPDATE admin_activity_logs SET action = 'tampered'",
         "DELETE FROM admin_activity_logs",
+        "TRUNCATE admin_activity_logs",
     ]:
         with pytest.raises(DBAPIError, match="append-only"):
             async with pg_session.begin_nested():

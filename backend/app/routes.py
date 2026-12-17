@@ -166,10 +166,19 @@ def database_unavailable(exc: Exception, action: str, detail: str) -> HTTPExcept
     return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=detail)
 
 
-async def _get_owned_link(db: AsyncSession, link_id: int, user: User) -> Link:
-    """Load a non-deleted link owned by `user`; anything else answers 404, revealing nothing."""
+async def _get_owned_link(
+    db: AsyncSession, link_id: int, user: User, *, lock: bool = False
+) -> Link:
+    """Load a non-deleted link owned by `user`; anything else answers 404, revealing nothing.
+
+    `lock=True` (for edits and deletes) holds a row lock until commit, so a moderator disabling
+    the link at the same moment can't be overtaken by an edit that read the link just before.
+    """
+    query = select(Link).where(Link.id == link_id)
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
     try:
-        result = await db.execute(select(Link).where(Link.id == link_id))
+        result = await db.execute(query)
         link = result.scalar_one_or_none()
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(
@@ -185,7 +194,7 @@ async def _get_owned_link(db: AsyncSession, link_id: int, user: User) -> Link:
 
 
 def _issue_session_response(response: Response, user: User) -> AuthSessionResponse:
-    access_token = create_access_token(user.id)
+    access_token = create_access_token(user)
     csrf_token = generate_csrf_token()
     set_auth_cookies(response, access_token, csrf_token)
     return AuthSessionResponse(user=_to_user_response(user), csrf_token=csrf_token)
@@ -557,7 +566,7 @@ async def update_link(
 
     Renaming the alias frees the old one, so the old short URL stops working.
     """
-    link = await _get_owned_link(db, link_id, current_user)
+    link = await _get_owned_link(db, link_id, current_user, lock=True)
     if link.disabled_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -596,7 +605,7 @@ async def update_link(
 @router.delete("/api/v1/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_link(link_id: int, current_user: WriteUser, db: DbSession) -> Response:
     """Soft-delete an owned link: it leaves the dashboard and its short URL answers 410."""
-    link = await _get_owned_link(db, link_id, current_user)
+    link = await _get_owned_link(db, link_id, current_user, lock=True)
     now = datetime.now(UTC)
     link.deleted_at = now
     link.updated_at = now

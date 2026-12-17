@@ -168,7 +168,8 @@ type MessageItemProps = {
 
 function MessageItem({ message, busy, onToggleHandled, onDelete }: MessageItemProps) {
   const handled = message.handled_at !== null;
-  const replyHref = `mailto:${message.email}?subject=${encodeURIComponent(`Re: ${message.topic}`)}`;
+  // Encoded: the sender typed this address, and "?" or "&" in it would add mail headers.
+  const replyHref = `mailto:${encodeURIComponent(message.email)}?subject=${encodeURIComponent(`Re: ${message.topic}`)}`;
 
   return (
     <li className="px-5 py-5">

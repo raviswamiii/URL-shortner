@@ -51,7 +51,7 @@
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
@@ -243,7 +243,8 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - `handled_at` (`TIMESTAMPTZ`, nullable) and `handled_by` (FK → `users.id`, `ON DELETE SET NULL`) (`0005_admin_roles`).
 - **`admin_activity_logs` table (`0005_admin_roles`):**
   - `id`, `admin_id` (FK → `users.id`, `ON DELETE RESTRICT`, indexed), `admin_email` and `admin_role` (snapshots), `action` (indexed), `target_type`, `target_id`, `target_label`, `details` (`JSONB`), `created_at` (indexed).
-  - Append-only: trigger `admin_activity_logs_append_only` rejects every `UPDATE` and `DELETE`.
+  - Append-only: trigger `admin_activity_logs_append_only` rejects every `UPDATE` and `DELETE`, and `admin_activity_logs_no_truncate` rejects `TRUNCATE` (`0006`).
+  - `admin_id` is NULL only for entries written by the owner's CLI (`admin_role` = `cli`, check `actor_present`, `0006`).
 - **Test database:** integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), migrated with Alembic. Each test's changes are rolled back.
 
 ## 8. Authentication and Security
@@ -253,6 +254,8 @@ Implemented in Phase 3 (ADR-010):
 - Expiring JWTs (`PyJWT`, `HS256`) stored in `HttpOnly`, `SameSite=Lax` cookie `shrto9_access` (no `localStorage` tokens).
 - Double-submit `shrto9_csrf` cookie + `X-CSRF-Token` header + `Origin` validation on cookie-authenticated mutations: a missing `Origin` or one not in `CORS_ORIGINS` gets `403`.
 - Roles (ADR-014): every request reloads the user row. Blocked accounts get `403`, deleted accounts `401`. Admin endpoints need `admin` or `super_admin`; super admin endpoints need `super_admin`; an admin with a temporary password can only read `/admin/me` and change the password.
+- Session tokens carry `cred`, a digest of the password hash they were issued against. A password change ends every earlier session (ADR-015).
+- Changes lock the rows they decide on (`SELECT ... FOR UPDATE`), so concurrent admin actions and CLI runs apply one after the other (ADR-015).
 - Protected endpoints return `401` on missing/expired sessions, `403` on CSRF failure, and `404` for links the user does not own. No secrets are committed to Git.
 - Login and sign-up are rate-limited per IP; login runs Argon2 even for unknown emails so response time does not reveal registered accounts (ADR-011).
 - Security headers: the API sends a strict CSP, `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy` (HSTS when `COOKIE_SECURE=true`). The Next.js site sets the same family of headers in `next.config.ts`, including `Permissions-Policy` and HSTS in production.
@@ -283,6 +286,8 @@ Google Fonts (fetched at build time by `next/font`). No runtime integrations.
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-17: Security audit fixes (ADR-015): sessions tied to the password, `TRUNCATE` blocked on the activity log, CLI changes logged, row locks on changes.
 
 2026-12-17: Admin and super admin panel (ADR-014): roles, blocking, soft account deletion, link disabling, activity log, owner CLI, `Origin` check on writes, separate `admin/` Next.js app.
 

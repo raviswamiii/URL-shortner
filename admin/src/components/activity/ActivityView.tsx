@@ -54,7 +54,8 @@ export function ActivityView() {
   return (
     <>
       <PageIntro>
-        Every change made in the panel, newest first. Entries can&apos;t be edited or deleted, by anyone.
+        Every change made in the panel or with the owner&apos;s server command, newest first. Entries
+        can&apos;t be edited or deleted, by anyone.
       </PageIntro>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -62,7 +63,7 @@ export function ActivityView() {
         <SelectField label="Action" name="action" options={ACTION_OPTIONS} value={action} onChange={setAction} />
       </div>
 
-      <ListCard title="Activity" aside={data ? <p className="text-sm text-muted">{data.total.toLocaleString()} entries</p> : null}>
+      <ListCard title="Activity" aside={data ? <p className="text-sm text-muted">{data.total.toLocaleString()} {data.total === 1 ? "entry" : "entries"}</p> : null}>
         {content}
         {data && !error ? (
           <Pagination label="Activity pages" page={page} pageSize={PAGE_SIZE} total={data.total} onPageChange={setPage} />
@@ -82,7 +83,9 @@ function ActivityItem({ entry }: { entry: ActivityEntry }) {
           <span className="font-semibold">{actionLabel(entry.action)}</span> <Target entry={entry} />
         </p>
         <p className="mt-0.5 text-xs break-all text-muted">
-          by {entry.admin_email} ({roleLabel(entry.admin_role)})
+          {entry.admin_id === null
+            ? "by the owner's server command"
+            : `by ${entry.admin_email} (${roleLabel(entry.admin_role)})`}
         </p>
         {details ? <p className="mt-1 text-xs break-all text-muted">{details}</p> : null}
       </div>
@@ -105,7 +108,8 @@ function Target({ entry }: { entry: ActivityEntry }) {
 /** Readable summary of the entry's extra details, such as a role change or a link's destination. */
 function describeDetails(entry: ActivityEntry): string | null {
   const { details } = entry;
-  if (entry.action === "user.role" && typeof details.from === "string" && typeof details.to === "string") {
+  const isRoleChange = entry.action === "user.role" || entry.action.startsWith("super_admin.");
+  if (isRoleChange && typeof details.from === "string" && typeof details.to === "string") {
     return `${roleLabel(details.from)} to ${roleLabel(details.to)}`;
   }
   const parts: string[] = [];

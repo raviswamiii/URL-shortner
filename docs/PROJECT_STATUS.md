@@ -268,6 +268,10 @@ Site-wide:
 - Locally the admin panel and the customer site share the session cookie, so logging out of one logs out of the other.
 - A deleted account's email can't be registered again (`409`); there is no purge job.
 - Admin list filters live in client state, not the URL (like the dashboard).
+- Logging out only clears the cookie: a copied session token stays valid until it expires (60 minutes) unless the password changes (ADR-015).
+- Rate limits are in memory and per process, keyed by the direct client IP; there is no per-account login lockout. Behind a proxy or with several workers they need a shared store (Phase 10).
+- Admins and super admins have no second factor (2FA).
+- The web apps have no automated UI tests; browser flows were checked with Playwright by hand.
 - Rate limits are in memory, per process and keyed by the direct client IP. Behind a proxy every visitor would share one limit (Phase 10).
 - Logout clears cookies but a copied JWT stays valid until it expires (60 minutes).
 - Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
@@ -299,6 +303,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-17 | Security audit (ADR-015): sessions end when the password changes; migration `0006_audit_log_hardening` (TRUNCATE blocked, CLI entries allowed); CLI grants and revokes logged; row locks on every change; admin reply link encodes the sender's email; activity page shows CLI entries | 0006 up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff`, `pytest` (100 passed, 8 new); each new regression test failed with its fix switched off; frontend and admin `tsc`, `lint`, `build`; Playwright walkthrough |
 | 2026-12-17 | Admin and super admin panel (ADR-014): migration `0005_admin_roles` (roles, blocked/deleted accounts, disabled links, handled messages, append-only `admin_activity_logs`); `Origin` required on cookie writes; admin API under `/api/v1/admin`; owner CLI for super admin; redirect precedence with "disabled" and "owner unavailable" pages; customer dashboard shows "Disabled by moderator" and hides Edit; new `admin/` Next.js app (port 3001) | migration up/down/up on `shrto9_test`, `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (92 passed, 29 new); frontend `tsc`, `lint`, `build`; admin `tsc`, `lint`, `build`; Playwright walkthrough (below) |
 | 2026-12-16 | Contact form sends messages (ADR-013): `POST /api/v1/contact` stores name, email, topic and message in the new `contact_messages` table (migration `0004_contact_messages`); no account needed; 5 messages per IP per hour; the form shows Sending..., clears on success, keeps the fields and shows the reason on failure | migration up/down/up on `shrto9_test`, then `upgrade head` on dev; `ruff check`, `ruff format --check`, `pytest` (63 passed, 3 new); `tsc`, `lint`, `build`; Playwright on `/contact`: empty submit (3 errors, focus Name), real send (201, row stored, fields cleared), mocked 429 (message shown, fields kept), no overflow at 320px; test row deleted |
 | 2026-12-16 | Site-wide overflow fixes:<br>- `StatusPill` wraps long labels ("Expires within 24 hours").<br>- Link card header lets Copy link drop below a long alias; button icons never shrink.<br>- `DataTable` (cookies, API docs) and the plan comparison become stacked blocks on phones instead of sideways-scrolling tables.<br>- The home page analytics sample fits its card (flexible link column; Change and Status columns hide on narrow cards, with a status dot instead). | `tsc`, `lint`, `build`; Playwright sweep 1600→320px in 16px steps on all 17 pages (public pages signed in and out, dashboard with worst-case data: 50-character alias, 10 long tags, very long URL, every status, long name and email), plus the menu and edit dialog: no element outside its box at any width (code blocks scroll by design) |
@@ -321,6 +326,13 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-17 (security audit), with the backend, frontend (:3000) and admin (:3001) dev servers running:
+- An admin created in the panel signed in with the temporary password from two browsers and changed it in one. The other session then got `401` and went back to `/login`; the one that changed it kept working.
+- Blocking a customer from the admin panel answered `403` on their next request and sent their dashboard to `/login`.
+- A contact message from `wt-visitor@example.com?bcc=...` gave a reply link with the whole address encoded (no extra recipient).
+- The CLI grant showed in the activity log as "Granted super admin ... by the owner's server command".
+- Walkthrough accounts, links, message and log rows were deleted afterwards.
 
 2026-12-17 (admin panel), with the backend, frontend (:3000) and admin (`next start`, :3001) running:
 - Non-admin login on the panel: "This account has no admin access." and the session is ended.

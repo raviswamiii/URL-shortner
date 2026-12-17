@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
@@ -15,6 +17,8 @@ from app.models import User
 ACCESS_COOKIE_NAME = "shrto9_access"
 CSRF_COOKIE_NAME = "shrto9_csrf"
 JWT_ALGORITHM = "HS256"
+# JWT claim holding a digest of the password hash the session was issued against.
+CREDENTIAL_CLAIM = "cred"
 ACCOUNT_BLOCKED_MESSAGE = "This account has been blocked."
 
 password_hasher = PasswordHash.recommended()
@@ -34,12 +38,22 @@ def verify_password(password: str, password_hash: str) -> bool:
     return password_hasher.verify(password, password_hash)
 
 
-def create_access_token(user_id: int) -> str:
-    """Create a signed, expiring JWT access token for a user ID."""
+def credential_fingerprint(password_hash: str) -> str:
+    """A short digest of the stored password hash, carried in every session token.
+
+    Changing the password changes the hash (Argon2 salts each one), so every session issued
+    before the change stops working. The digest reveals nothing about the password.
+    """
+    return hashlib.sha256(password_hash.encode()).hexdigest()[:32]
+
+
+def create_access_token(user: User) -> str:
+    """Create a signed, expiring JWT access token for a user, tied to their current password."""
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=settings.access_token_expire_minutes)
     payload = {
-        "sub": str(user_id),
+        "sub": str(user.id),
+        CREDENTIAL_CLAIM: credential_fingerprint(user.password_hash),
         "iat": int(now.timestamp()),
         "exp": int(expires_at.timestamp()),
     }
@@ -51,18 +65,23 @@ def generate_csrf_token() -> str:
     return secrets.token_urlsafe(32)
 
 
-def set_auth_cookies(response: Response, access_token: str, csrf_token: str) -> None:
-    """Attach HttpOnly session cookie and readable CSRF cookie."""
-    max_age = settings.access_token_expire_minutes * 60
+def set_access_cookie(response: Response, access_token: str) -> None:
+    """Attach the HttpOnly session cookie (the CSRF cookie is left as it is)."""
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
         value=access_token,
         httponly=True,
         samesite="lax",
         secure=settings.cookie_secure,
-        max_age=max_age,
+        max_age=settings.access_token_expire_minutes * 60,
         path="/",
     )
+
+
+def set_auth_cookies(response: Response, access_token: str, csrf_token: str) -> None:
+    """Attach HttpOnly session cookie and readable CSRF cookie."""
+    max_age = settings.access_token_expire_minutes * 60
+    set_access_cookie(response, access_token)
     response.set_cookie(
         key=CSRF_COOKIE_NAME,
         value=csrf_token,
@@ -133,7 +152,8 @@ def _extract_token(request: Request) -> tuple[str | None, bool]:
     return None, False
 
 
-def _decode_user_id(token: str) -> int:
+def _decode_token(token: str) -> tuple[int, str]:
+    """Return (user id, credential fingerprint) from a valid token, or raise 401."""
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[JWT_ALGORITHM])
     except jwt.ExpiredSignatureError as exc:
@@ -148,12 +168,18 @@ def _decode_user_id(token: str) -> int:
         ) from exc
 
     subject = payload.get("sub")
-    if not isinstance(subject, str) or not subject.isdigit():
+    fingerprint = payload.get(CREDENTIAL_CLAIM)
+    if not isinstance(subject, str) or not subject.isdigit() or not isinstance(fingerprint, str):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication credentials.",
         )
-    return int(subject)
+    return int(subject), fingerprint
+
+
+def _session_matches(user: User, fingerprint: str) -> bool:
+    """False once the password has changed since the token was issued."""
+    return hmac.compare_digest(credential_fingerprint(user.password_hash), fingerprint)
 
 
 async def get_current_user(
@@ -168,7 +194,7 @@ async def get_current_user(
             detail="Authentication required.",
         )
 
-    user_id = _decode_user_id(token)
+    user_id, fingerprint = _decode_token(token)
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
     # Read from the database on every request, so blocking, deletion and role changes made by an
@@ -177,6 +203,11 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
+        )
+    if not _session_matches(user, fingerprint):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session expired. Please log in again.",
         )
     if user.blocked_at is not None:
         raise HTTPException(
@@ -215,14 +246,19 @@ async def get_optional_current_user(
         return None, False
 
     try:
-        user_id = _decode_user_id(token)
+        user_id, fingerprint = _decode_token(token)
     except HTTPException:
         return None, False
 
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    # Blocked or deleted sessions count as anonymous here, like stale cookies.
-    if user is None or user.deleted_at is not None or user.blocked_at is not None:
+    # Blocked, deleted and outdated sessions count as anonymous here, like stale cookies.
+    if (
+        user is None
+        or user.deleted_at is not None
+        or user.blocked_at is not None
+        or not _session_matches(user, fingerprint)
+    ):
         return None, False
 
     return user, from_cookie

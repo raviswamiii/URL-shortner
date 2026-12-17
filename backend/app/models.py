@@ -29,6 +29,8 @@ MAX_CONTACT_MESSAGE_LENGTH = 5000
 Role = Literal["user", "admin", "super_admin"]
 ROLES: tuple[str, ...] = get_args(Role)
 ADMIN_ROLES = frozenset({"admin", "super_admin"})
+# `admin_role` of activity entries written by the owner's server command (`app.cli`).
+CLI_ACTOR_ROLE = "cli"
 
 
 class User(Base):
@@ -150,16 +152,25 @@ class AdminActivityLog(Base):
     The admin's email and role, and a label for the target, are copied at the time of the action
     so the entry still reads correctly after later changes. The admin foreign key is RESTRICT,
     not SET NULL, because SET NULL would update log rows (users are soft-deleted anyway).
+    Entries written by the owner's server command (`python -m app.cli`) have no admin account:
+    `admin_id` is NULL and `admin_role` is "cli", and only those may have a NULL `admin_id`.
+    TRUNCATE is rejected too (migration 0006).
     """
 
     __tablename__ = "admin_activity_logs"
+    __table_args__ = (
+        CheckConstraint(
+            f"admin_id IS NOT NULL OR admin_role = '{CLI_ACTOR_ROLE}'",
+            name="actor_present",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    admin_id: Mapped[int] = mapped_column(
+    admin_id: Mapped[int | None] = mapped_column(
         BigInteger,
         ForeignKey("users.id", ondelete="RESTRICT"),
         index=True,
-        nullable=False,
+        nullable=True,
     )
     admin_email: Mapped[str] = mapped_column(String(255), nullable=False)
     admin_role: Mapped[str] = mapped_column(String(16), nullable=False)

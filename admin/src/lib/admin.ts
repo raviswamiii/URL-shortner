@@ -79,7 +79,8 @@ export interface AdminMessage {
 
 export interface ActivityEntry {
   id: number;
-  admin_id: number;
+  /** null for changes made with the owner's server command (`python -m app.cli`). */
+  admin_id: number | null;
   admin_email: string;
   admin_role: string;
   action: string;

@@ -622,6 +622,40 @@ Option 2:
 
 ---
 
+### ADR-015: Security audit fixes: sessions tied to the password, CLI in the activity log, row locks
+
+**Date:** 2026-12-17
+
+**Status:** Accepted
+
+**Context:** A security audit of the whole application, after the admin panel (ADR-014), found four confirmed problems:
+
+- A password change didn't end earlier sessions (stateless JWTs). Someone who opened a session with an admin's leaked temporary password gained full admin access once the real admin replaced it.
+- `TRUNCATE` bypassed the activity log's row-level trigger.
+- Super admin grants and revokes made with the CLI weren't logged.
+- Changes weren't serialized: two `revoke-super-admin` runs at once could remove both remaining super admins, and two admins could block the same account twice.
+
+**Decision:**
+
+- **Sessions tied to the password:** each session token carries `cred`, a digest of the stored password hash. Every request compares it with the current hash, so a password change ends every session issued before it. The admin who made the change gets a fresh cookie. No new table or column is needed.
+- **TRUNCATE rejected:** migration `0006_audit_log_hardening` adds a statement-level `BEFORE TRUNCATE` trigger to `admin_activity_logs`.
+- **CLI changes logged:** the CLI writes `super_admin.grant` and `super_admin.revoke` entries with `admin_id` NULL, `admin_role` `cli` and actor "Owner server command". A check constraint allows a NULL `admin_id` only for those entries.
+- **Row locks:** every change locks the rows it decides on (`SELECT ... FOR UPDATE`) and re-reads them. This covers admin moderation, role changes, message handling, the owner editing or deleting a link, and CLI grants. A revoke locks all super admin rows in id order.
+
+**Alternatives considered:**
+
+- A server-side session table or a `password_changed_at` column: either needs a migration and an extra lookup per request. The hash digest needs neither.
+- A database advisory lock for the CLI: hides the rule outside the rows it protects.
+
+**Consequences:**
+
+- Sessions issued before this change (tokens without `cred`) are rejected once: everyone signs in again after deploying.
+- Logging out still only clears the cookie: a copied session token stays valid until it expires (60 minutes) unless the password changes.
+- Downgrading 0006 fails while CLI entries exist, because they can't be removed from an append-only log.
+- `tests/test_concurrency.py` commits `race-` rows to the test database and removes them afterwards by switching the append-only trigger off inside its cleanup transaction.
+
+---
+
 ### Pending decisions
 
 These must be decided and recorded before the related work starts:

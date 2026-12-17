@@ -68,7 +68,7 @@ function SuperAdminPanel() {
       <div className="space-y-6">
         <ListCard
           title="Admin accounts"
-          aside={admins.data ? <p className="text-sm text-muted">{admins.data.length} accounts</p> : null}
+          aside={admins.data ? <p className="text-sm text-muted">{admins.data.length} {admins.data.length === 1 ? "account" : "accounts"}</p> : null}
         >
           {admins.error ? (
             <ErrorState message={admins.error} onRetry={admins.reload} />

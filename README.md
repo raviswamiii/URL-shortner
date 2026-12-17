@@ -108,7 +108,7 @@ The admin panel is its own Next.js app in [`admin/`](admin/), on port 3001. It u
    .venv/Scripts/python.exe -m app.cli grant-super-admin you@example.com
    ```
 
-   `revoke-super-admin <email>` removes the role again (it refuses to remove the last super admin). Super admin access can only be changed this way, never from the panel or the API.
+   `revoke-super-admin <email>` removes the role again (it refuses to remove the last super admin). Super admin access can only be changed this way, never from the panel or the API. Both commands are recorded in the panel's activity log. In Git Bash use forward slashes (`.venv/Scripts/python.exe`).
 4. Start the panel:
 
    ```bash

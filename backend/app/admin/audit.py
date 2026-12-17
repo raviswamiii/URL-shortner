@@ -1,14 +1,15 @@
 """Administrative activity log (ADR-014).
 
 Entries are added to the same session as the change they describe, so both are committed, or
-rolled back, together. The table is append-only: a database trigger rejects UPDATE and DELETE.
+rolled back, together. The table is append-only: database triggers reject UPDATE, DELETE and
+TRUNCATE.
 """
 
 from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AdminActivityLog, User
+from app.models import CLI_ACTOR_ROLE, AdminActivityLog, User
 
 AuditAction = Literal[
     "user.block",
@@ -23,8 +24,12 @@ AuditAction = Literal[
     "message.handle",
     "message.reopen",
     "message.delete",
+    "super_admin.grant",
+    "super_admin.revoke",
 ]
 AuditTargetType = Literal["user", "link", "message"]
+# Shown as the actor of entries written by the owner's server command.
+CLI_ACTOR_LABEL = "Owner server command"
 
 
 def record_action(
@@ -48,5 +53,23 @@ def record_action(
             target_id=target_id,
             target_label=target_label[:255],
             details=details or {},
+        )
+    )
+
+
+def record_owner_command(
+    db: AsyncSession, action: AuditAction, target: User, details: dict[str, Any]
+) -> None:
+    """Log a change made with `python -m app.cli`, which has no admin account behind it."""
+    db.add(
+        AdminActivityLog(
+            admin_id=None,
+            admin_email=CLI_ACTOR_LABEL,
+            admin_role=CLI_ACTOR_ROLE,
+            action=action,
+            target_type="user",
+            target_id=target.id,
+            target_label=target.email[:255],
+            details=details,
         )
     )

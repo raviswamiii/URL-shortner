@@ -300,7 +300,7 @@ async def test_link_ownership_authorization_and_bearer_fallback() -> None:
     async for bearer_client in _make_client(session):
         from app.security import create_access_token
 
-        token = create_access_token(user_a_id)
+        token = create_access_token(session.users[user_a_id])
         res = await bearer_client.get(
             f"/api/v1/links/{owned_a_id}",
             headers={"Authorization": f"Bearer {token}"},

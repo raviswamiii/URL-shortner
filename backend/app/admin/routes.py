@@ -60,7 +60,12 @@ from app.authorization import (
 )
 from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Link, User
 from app.routes import DbSession, database_unavailable
-from app.security import hash_password, verify_password
+from app.security import (
+    create_access_token,
+    hash_password,
+    set_access_cookie,
+    verify_password,
+)
 from app.shortener import build_short_url, effective_link_status, link_status
 
 logger = logging.getLogger(__name__)
@@ -160,9 +165,22 @@ async def _commit(db: AsyncSession, action: str, detail: str) -> None:
         raise database_unavailable(exc, action, detail) from exc
 
 
-async def _get_or_404(db: AsyncSession, model: type[ModelT], item_id: int, label: str) -> ModelT:
+async def _get_or_404(
+    db: AsyncSession, model: type[ModelT], item_id: int, label: str, *, lock: bool = False
+) -> ModelT:
+    """Load a row by id or answer 404.
+
+    `lock=True` takes a row lock (SELECT ... FOR UPDATE) held until commit, and re-reads the row,
+    so two admins changing the same row at once are applied one after the other, each seeing
+    the other's result (no double block, no blocking an account that was just promoted).
+    """
     try:
-        item = await db.get(model, item_id)
+        item = await db.get(
+            model,
+            item_id,
+            with_for_update=True if lock else None,
+            populate_existing=lock,
+        )
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(exc, f"loading {label}", f"Unable to load the {label}.") from exc
     if item is None:
@@ -219,9 +237,15 @@ async def _list_links(
     )
 
 
-async def _link_with_owner(db: AsyncSession, link_id: int) -> tuple[Link, User | None]:
+async def _link_with_owner(
+    db: AsyncSession, link_id: int, *, lock: bool = False
+) -> tuple[Link, User | None]:
+    query = queries.links_with_owner().where(Link.id == link_id)
+    if lock:
+        # Lock the link row only (see _get_or_404).
+        query = query.with_for_update(of=Link).execution_options(populate_existing=True)
     try:
-        row = (await db.execute(queries.links_with_owner().where(Link.id == link_id))).one_or_none()
+        row = (await db.execute(query)).one_or_none()
     except (SQLAlchemyError, OSError) as exc:
         raise database_unavailable(exc, "loading link", "Unable to load the link.") from exc
     if row is None:
@@ -232,7 +256,7 @@ async def _link_with_owner(db: AsyncSession, link_id: int) -> tuple[Link, User |
 async def _change_link(
     db: AsyncSession, actor: User, link_id: int, action: AuditAction
 ) -> AdminLinkItem:
-    link, owner = await _link_with_owner(db, link_id)
+    link, owner = await _link_with_owner(db, link_id, lock=True)
     if link.deleted_at is not None:
         _conflict("This link was already deleted.")
     now = datetime.now(UTC)
@@ -262,7 +286,7 @@ async def _change_link(
 
 
 async def _set_blocked(db: AsyncSession, actor: User, user_id: int, block: bool) -> AdminUserItem:
-    target = await _get_or_404(db, User, user_id, "account")
+    target = await _get_or_404(db, User, user_id, "account", lock=True)
     _ensure_can_moderate(actor, target, "block" if block else "unblock")
     if target.deleted_at is not None:
         _conflict("This account was deleted.")
@@ -302,9 +326,13 @@ async def admin_me(admin: PendingAdmin) -> AdminMeResponse:
 
 @router.post("/password", response_model=AdminMeResponse)
 async def change_own_password(
-    payload: PasswordChangeRequest, admin: PendingAdminWriter, db: DbSession
+    payload: PasswordChangeRequest, admin: PendingAdminWriter, db: DbSession, response: Response
 ) -> AdminMeResponse:
-    """Replace the admin's password (required after a temporary one). 400 when it doesn't match."""
+    """Replace the admin's password (required after a temporary one). 400 when it doesn't match.
+
+    Every session issued before the change stops working (see `credential_fingerprint`),
+    including any opened with a leaked temporary password; this one gets a new session cookie.
+    """
     if not verify_password(payload.current_password, admin.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect."
@@ -325,6 +353,7 @@ async def change_own_password(
         target_label=admin.email,
     )
     await _commit(db, "changing password", "Unable to change your password right now.")
+    set_access_cookie(response, create_access_token(admin))
     return await admin_me(admin)
 
 
@@ -485,7 +514,7 @@ async def delete_user(
     The row stays (links, messages and the activity log keep their references); the account can't
     sign in, its sessions stop working and its links stop redirecting.
     """
-    target = await _get_or_404(db, User, user_id, "account")
+    target = await _get_or_404(db, User, user_id, "account", lock=True)
     _ensure_can_moderate(admin, target, "delete")
     if target.deleted_at is not None:
         _conflict("This account was already deleted.")
@@ -590,7 +619,7 @@ async def list_messages(
 async def _set_handled(
     db: AsyncSession, admin: User, message_id: int, handled: bool
 ) -> AdminMessageItem:
-    message = await _get_or_404(db, ContactMessage, message_id, "message")
+    message = await _get_or_404(db, ContactMessage, message_id, "message", lock=True)
     if handled and message.handled_at is not None:
         _conflict("This message is already marked as handled.")
     if not handled and message.handled_at is None:
@@ -624,7 +653,7 @@ async def reopen_message(message_id: int, admin: AdminWriter, db: DbSession) -> 
 @router.delete("/messages/{message_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_message(message_id: int, admin: AdminWriter, db: DbSession) -> Response:
     """Delete a message permanently. The log keeps its id and topic, not the sender's details."""
-    message = await _get_or_404(db, ContactMessage, message_id, "message")
+    message = await _get_or_404(db, ContactMessage, message_id, "message", lock=True)
     record_action(
         db,
         admin,
@@ -702,7 +731,7 @@ async def change_role(
     user_id: int, payload: RoleChangeRequest, super_admin: SuperAdminWriter, db: DbSession
 ) -> AdminUserItem:
     """Promote a user to admin or demote an admin to user. Takes effect on their next request."""
-    target = await _get_or_404(db, User, user_id, "account")
+    target = await _get_or_404(db, User, user_id, "account", lock=True)
     if target.id == super_admin.id:
         _forbidden("You can't change your own role.")
     if target.role == "super_admin":

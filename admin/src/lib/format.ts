@@ -68,6 +68,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "message.handle": "Marked message handled",
   "message.reopen": "Reopened message",
   "message.delete": "Deleted message",
+  "super_admin.grant": "Granted super admin",
+  "super_admin.revoke": "Removed super admin",
 };
 
 export function actionLabel(action: string): string {

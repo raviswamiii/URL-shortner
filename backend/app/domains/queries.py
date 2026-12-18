@@ -4,6 +4,8 @@ Every check reads the database: a domain serves links, gets a certificate or tak
 only while it is verified and not removed.
 """
 
+from typing import NamedTuple
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,9 +18,29 @@ class UnusableDomainError(ValueError):
     """The domain isn't one of the user's verified domains; the message is shown to the user."""
 
 
+class DomainRouting(NamedTuple):
+    """What a visit to a branded host needs: the domain and its owner-chosen redirects."""
+
+    id: int
+    root_redirect_url: str | None
+    not_found_redirect_url: str | None
+
+
 async def verified_domain_id(db: AsyncSession, hostname: str) -> int | None:
     """The id of the verified, not removed domain with this hostname (any owner), if any."""
     return await db.scalar(select(Domain.id).where(Domain.hostname == hostname, *LIVE_VERIFIED))
+
+
+async def routing_for_host(db: AsyncSession, hostname: str) -> DomainRouting | None:
+    """The verified, not removed domain with this hostname and its redirects, if any."""
+    row = (
+        await db.execute(
+            select(Domain.id, Domain.root_redirect_url, Domain.not_found_redirect_url).where(
+                Domain.hostname == hostname, *LIVE_VERIFIED
+            )
+        )
+    ).one_or_none()
+    return DomainRouting(*row) if row is not None else None
 
 
 async def usable_domain_id(

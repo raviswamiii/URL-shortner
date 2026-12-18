@@ -146,6 +146,9 @@ class AdminDomainItem(BaseModel):
     created_at: datetime
     # Links on the domain that aren't deleted; removing the domain deletes them.
     link_count: int
+    # The owner's redirects for the domain's root and unknown codes (null: 404).
+    root_redirect_url: str | None
+    not_found_redirect_url: str | None
 
 
 class AdminDomainListResponse(BaseModel):

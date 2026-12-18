@@ -241,6 +241,10 @@ async def test_a_full_key_works_on_every_documented_endpoint(
     assert int(listed.headers["X-RateLimit-Remaining"]) == first_remaining - 1
 
     assert (await program.get(f"/api/v1/links/{link['id']}")).json()["url"] == link["url"]
+    taken = await program.get("/api/v1/links/availability", params={"alias": link["short_code"]})
+    assert taken.status_code == 200 and taken.json()["available"] is False
+    free = await program.get("/api/v1/links/availability", params={"alias": "kira-free-alias"})
+    assert free.json() == {"alias": "kira-free-alias", "available": True, "reason": None}
     patched = await program.patch(f"/api/v1/links/{link['id']}", json={"tags": ["api", "v2"]})
     assert patched.status_code == 200, patched.text
     assert patched.json()["tags"] == ["api", "v2"]
@@ -273,6 +277,7 @@ async def test_a_read_only_key_cannot_change_anything(
         "/api/v1/analytics",
         "/api/v1/tags",
         "/api/v1/domains",
+        "/api/v1/links/availability?alias=reader-check",
     ):
         assert (await reader.get(path)).status_code == 200, path
 
@@ -321,6 +326,7 @@ def test_only_the_allow_listed_routes_take_keys() -> None:
     assert _key_routes() == {
         ("POST", "/api/v1/links"): "full",
         ("GET", "/api/v1/links"): "read",
+        ("GET", "/api/v1/links/availability"): "read",
         ("GET", "/api/v1/links/{link_id}"): "read",
         ("PATCH", "/api/v1/links/{link_id}"): "full",
         ("DELETE", "/api/v1/links/{link_id}"): "full",

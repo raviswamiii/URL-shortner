@@ -603,6 +603,8 @@ async def list_user_domains(user_id: int, _: AdminUser, db: DbSession) -> AdminD
                 last_check_error=domain.last_check_error,
                 created_at=domain.created_at,
                 link_count=count,
+                root_redirect_url=domain.root_redirect_url,
+                not_found_redirect_url=domain.not_found_redirect_url,
             )
             for domain, count in rows
         ]

@@ -17,6 +17,7 @@ from app.domains.routes import (
     ALREADY_YOURS,
     MAX_DOMAINS_PER_ACCOUNT,
     RECORD_NOT_FOUND,
+    REDIRECT_LOOP,
     TAKEN_ELSEWHERE,
     domain_check_rate_limiter,
 )
@@ -519,6 +520,194 @@ async def test_deleting_an_account_releases_its_domains(
     assert domain is not None and domain.deleted_at is not None
 
     await _connect(ben, monkeypatch)
+
+
+# --- Domain redirects (root and not-found) ------------------------------------------------------
+
+ROOT_URL = "https://www.brand-one.com/"
+NOT_FOUND_URL = "https://www.brand-one.com/missing-link"
+
+
+async def _set_redirects(client: AsyncClient, domain_id: int, **fields: str | None):
+    return await client.patch(f"/api/v1/domains/{domain_id}", json=fields)
+
+
+async def _click_total(session: AsyncSession) -> int:
+    return await session.scalar(select(func.count()).select_from(Click)) or 0
+
+
+async def test_redirects_are_off_until_set_and_change_one_at_a_time(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch, pg_session: AsyncSession
+) -> None:
+    admin, _ = await sign_up(api_client, "adam", role="admin", session=pg_session)
+    ana, ana_id = await sign_up(api_client, "ana")
+    domain = await _connect(ana, monkeypatch)
+    assert domain["root_redirect_url"] is None and domain["not_found_redirect_url"] is None
+
+    res = await _set_redirects(ana, domain["id"], root_redirect_url=f"  {ROOT_URL} ")
+    assert res.status_code == 200, res.text
+    assert res.json()["root_redirect_url"] == ROOT_URL
+    assert res.json()["not_found_redirect_url"] is None
+    assert res.json()["link_count"] == 0 and res.json()["status"] == "verified"
+
+    res = await _set_redirects(ana, domain["id"], not_found_redirect_url=NOT_FOUND_URL)
+    assert res.json()["root_redirect_url"] == ROOT_URL  # not sent, so unchanged
+    assert res.json()["not_found_redirect_url"] == NOT_FOUND_URL
+
+    # "" and null both turn a redirect off; an empty body changes nothing.
+    res = await _set_redirects(ana, domain["id"], root_redirect_url="")
+    assert res.json()["root_redirect_url"] is None
+    assert res.json()["not_found_redirect_url"] == NOT_FOUND_URL
+    assert (await _set_redirects(ana, domain["id"])).json() == res.json()
+    res = await _set_redirects(ana, domain["id"], not_found_redirect_url=None)
+    assert res.json()["not_found_redirect_url"] is None
+
+    await _set_redirects(ana, domain["id"], root_redirect_url=ROOT_URL)
+    listed = (await ana.get("/api/v1/domains")).json()["items"][0]
+    assert listed["root_redirect_url"] == ROOT_URL
+    # Moderators see where the domain sends visitors.
+    seen = (await admin.get(f"/api/v1/admin/users/{ana_id}/domains")).json()["items"][0]
+    assert seen["root_redirect_url"] == ROOT_URL and seen["not_found_redirect_url"] is None
+
+
+async def test_the_root_redirect_sends_the_domain_root_away_without_a_click(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch, pg_session: AsyncSession
+) -> None:
+    ana, _ = await sign_up(api_client, "ana")
+    domain = await _connect(ana, monkeypatch)
+    other = await _connect(ana, monkeypatch, OTHER_BRAND)  # verified, no redirects
+
+    # Before a redirect is set, the root answers 404 as it always did.
+    assert (await ana.get("/", headers={"Host": BRAND})).status_code == 404
+
+    await _set_redirects(ana, domain["id"], root_redirect_url=ROOT_URL)
+    for host in (BRAND, "GO.Brand-One.com:443", f"{BRAND}."):
+        res = await ana.get("/", headers={"Host": host}, follow_redirects=False)
+        assert res.status_code == 302, host
+        assert res.headers["location"] == ROOT_URL
+        assert res.headers["Cache-Control"] == "no-store"
+    assert await _click_total(pg_session) == 0
+
+    # Every other host's root is unchanged: 404 with FastAPI's usual body.
+    for host in (None, "localhost", other["hostname"], "unknown.example-zz.com", "bad host"):
+        headers = {"Host": host} if host else {}
+        res = await ana.get("/", headers=headers, follow_redirects=False)
+        assert res.status_code == 404, host
+        assert res.json() == {"detail": "Not Found"}
+
+
+async def test_the_not_found_redirect_only_catches_codes_that_dont_exist(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch, pg_session: AsyncSession
+) -> None:
+    ana, _ = await sign_up(api_client, "ana")
+    domain = await _connect(ana, monkeypatch)
+    live = (await _create_link(ana, "https://live.example.com/", "live", domain["id"])).json()
+    gone = (await _create_link(ana, "https://gone.example.com/", "gone", domain["id"])).json()
+    assert (await ana.delete(f"/api/v1/links/{gone['id']}")).status_code == 204
+    await _create_link(ana, "https://default.example.com/", "plain")
+    await _set_redirects(ana, domain["id"], not_found_redirect_url=NOT_FOUND_URL)
+
+    # Unknown codes, and a default-domain code that isn't on this domain, go to the redirect.
+    for code in ("nothing-here", "plain"):
+        res = await _visit(ana, code, BRAND)
+        assert res.status_code == 302, code
+        assert res.headers["location"] == NOT_FOUND_URL
+        assert res.headers["Cache-Control"] == "no-store"
+    assert await _click_total(pg_session) == 0
+
+    # Real links keep working and counting; a deleted link still says so (410).
+    res = await _visit(ana, "live", BRAND)
+    assert res.status_code == 302 and res.headers["location"] == "https://live.example.com/"
+    assert await _click_total(pg_session) == 1
+    assert (await _visit(ana, "gone", BRAND)).status_code == 410
+
+    # The default domain never uses a branded domain's redirect.
+    assert (await _visit(ana, "nothing-here")).status_code == 404
+    assert live["domain_id"] == domain["id"]
+
+
+async def test_pending_and_removed_domains_never_redirect(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana, _ = await sign_up(api_client, "ana")
+    pending = await _add(ana, OTHER_BRAND)
+    res = await _set_redirects(
+        ana, pending["id"], root_redirect_url=ROOT_URL, not_found_redirect_url=NOT_FOUND_URL
+    )
+    assert res.status_code == 200 and res.json()["status"] == "pending"
+    assert (await ana.get("/", headers={"Host": OTHER_BRAND})).status_code == 404
+    assert (await _visit(ana, "anything", OTHER_BRAND)).status_code == 404
+
+    # Once verified, the saved redirects apply.
+    assert (await _verify(ana, monkeypatch, pending)).json()["status"] == "verified"
+    res = await ana.get("/", headers={"Host": OTHER_BRAND}, follow_redirects=False)
+    assert res.status_code == 302 and res.headers["location"] == ROOT_URL
+
+    # Removing the domain stops them at once.
+    assert (await ana.delete(f"/api/v1/domains/{pending['id']}")).status_code == 204
+    assert (await ana.get("/", headers={"Host": OTHER_BRAND})).status_code == 404
+    assert (await _visit(ana, "anything", OTHER_BRAND)).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("url", "fragment"),
+    [
+        ("javascript:alert(1)", "http:// or https://"),
+        ("ftp://files.example.com/", "http:// or https://"),
+        ("https://someone@www.brand-one.com/", "embedded credentials"),
+        ("https://localhost/", "valid domain name"),
+        ("https://www.brand-one.com/a b", "spaces"),
+        ("https://www.brand-one.com/" + "a" * 2048, "2048 characters"),
+    ],
+)
+async def test_redirect_urls_are_checked_like_link_destinations(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch, url: str, fragment: str
+) -> None:
+    ana, _ = await sign_up(api_client, "ana")
+    domain = await _connect(ana, monkeypatch)
+    for field in ("root_redirect_url", "not_found_redirect_url"):
+        res = await _set_redirects(ana, domain["id"], **{field: url})
+        assert res.status_code == 422, (field, res.text)
+        assert fragment in res.text
+    stored = (await ana.get("/api/v1/domains")).json()["items"][0]
+    assert stored["root_redirect_url"] is None and stored["not_found_redirect_url"] is None
+
+
+@pytest.mark.parametrize(
+    "url", [f"https://{BRAND}/", f"http://{BRAND}/somewhere", "HTTPS://GO.Brand-One.com:8443/x"]
+)
+async def test_a_redirect_back_to_the_same_domain_is_refused(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    ana, _ = await sign_up(api_client, "ana")
+    domain = await _connect(ana, monkeypatch)
+    for field in ("root_redirect_url", "not_found_redirect_url"):
+        res = await _set_redirects(ana, domain["id"], **{field: url})
+        assert res.status_code == 422, (field, url)
+        assert res.json()["detail"] == REDIRECT_LOOP.format(hostname=BRAND)
+    stored = (await ana.get("/api/v1/domains")).json()["items"][0]
+    assert stored["root_redirect_url"] is None and stored["not_found_redirect_url"] is None
+
+
+async def test_only_the_signed_in_owner_with_csrf_changes_redirects(
+    api_client: ClientFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana, _ = await sign_up(api_client, "ana")
+    ben, _ = await sign_up(api_client, "ben")
+    domain = await _connect(ana, monkeypatch)
+    path = f"/api/v1/domains/{domain['id']}"
+    body = {"root_redirect_url": "https://evil.example.com/"}
+
+    visitor = await api_client()
+    assert (await visitor.patch(path, json=body)).status_code == 401
+    assert (await ben.patch(path, json=body)).status_code == 404
+    token = ana.headers.pop("X-CSRF-Token")
+    assert (await ana.patch(path, json=body)).status_code == 403
+    ana.headers["X-CSRF-Token"] = token
+    assert (await ana.patch("/api/v1/domains/999999999", json=body)).status_code == 404
+
+    stored = (await ana.get("/api/v1/domains")).json()["items"][0]
+    assert stored["root_redirect_url"] is None
 
 
 # --- Certificate check --------------------------------------------------------------------------

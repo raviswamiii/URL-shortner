@@ -24,5 +24,9 @@ __pycache__/
 .claude/settings.local.json
 .claude/*.local.json
 
+# Agent hook logs: rewritten every session, and a command log could capture a secret
+**/.claude/agent-metrics.jsonl
+**/.claude/command-history.log
+
 # Click-location database (downloaded, licensed separately; never committed)
 backend/data/

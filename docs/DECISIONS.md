@@ -806,7 +806,7 @@ Option 2:
 **Context:** Phase 9 opens the API to scripts and other services. Until now every signed-in endpoint used the session cookie, and `_extract_token` also accepted a session JWT as `Authorization: Bearer` (ADR-010). The Phase 1 `/api-docs` page was a preview with invented ids (`lnk_...`), a `/stats` path and an error envelope the backend never sent.
 
 **Decision:**
-- **Same endpoints, with an allow-list.** Keys work on nine routes only:
+- **Same endpoints, with an allow-list.** Keys work on nine routes only (ten since 2026-12-18, when `GET /api/v1/links/availability` was added as a read route so scripts can check an alias before creating a link):
   - `POST` and `GET /api/v1/links`;
   - `GET`, `PATCH` and `DELETE /api/v1/links/{id}`;
   - `GET /api/v1/links/{id}/analytics` and `GET /api/v1/analytics`;
@@ -883,6 +883,37 @@ Option 2:
 - Retention only happens once the scheduler is set up at deployment (README, Phase 11).
 - Deleted clicks are gone for good; old totals on the dashboard drop as clicks age out.
 - An admin who removes a domain also deletes its links; the confirmation dialog says how many.
+
+---
+
+### ADR-022: Domain-specific redirects
+
+**Date:** 2026-12-18
+
+**Status:** Accepted. Approved by the owner ("fix the must fix and worth doing now"), closing the Phase 7 roadmap item "Configure domain-specific redirects".
+
+**Context:** The roadmap's Phase 7 asks for domain-specific redirects. A visit to a branded domain's root or to a code that doesn't exist answered a bare `404`, so a mistyped or old link on a brand's domain left visitors at a dead end.
+
+**Decision:**
+- Each domain has two optional addresses, both off by default:
+  - `root_redirect_url`: where `https://<domain>/` goes;
+  - `not_found_redirect_url`: where a code that doesn't exist on that domain goes.
+- They are set with `PATCH /api/v1/domains/{id}` from the Domains page. It needs a browser session with CSRF; API keys can't change them. Fields left out stay as they are; null or blank clears one.
+- Each address passes the same checks as a link destination (`validate_destination_url`: `http`/`https`, no credentials, a real domain name, at most 2048 characters, not the short host). An address on the same domain is refused (`422`), so visitors can't be sent round in a loop.
+- The redirect is a `302` with `Cache-Control: no-store`, so a change takes effect at once. No click is recorded: these are not links.
+- Only a live verified domain redirects. Pending domains can be set up ahead; removed domains never redirect.
+- Deleted, disabled, owner-unavailable and expired links still answer `410` with their page. Only codes that don't exist use the not-found redirect.
+- The default short host is unchanged: its root and unknown codes still answer `404`.
+- Admins see both addresses on an account's domains card (read only).
+
+**Alternatives considered:**
+- A `301`: browsers cache it, so changing or clearing the address would not reach returning visitors.
+- Recording clicks for these redirects: they would mix with link analytics, and no link owns them.
+- Applying the not-found redirect to deleted and expired links too: visitors would lose the page that says why the link stopped.
+
+**Consequences:**
+- A domain owner can send its root and unknown codes anywhere a link could point. The Phase 10 abuse checks must cover these addresses as they cover link destinations.
+- The Phase 10 design drafted before this change numbered its decision ADR-022 and its migrations from `0012`; they become ADR-023 and `0013` onwards.
 
 ---
 

@@ -82,6 +82,7 @@
 - [x] Add a domain; DNS ownership verification with a TXT record (ADR-018).
 - [x] Links on a verified domain; each host serves only its own links; removal stops them.
 - [x] Domains dashboard page and certificate-check endpoint (`/internal/domain-check`).
+- [x] Domain-specific redirects: a root redirect and a not-found redirect per domain (2026-12-18, ADR-022).
 - [ ] HTTPS for branded domains: moved to Phase 11, with the hosting provider.
 
 ### Phase 8: QR codes
@@ -89,7 +90,7 @@
 
 ### Phase 9: Public API
 - [x] API keys (create, revoke) (2026-12-17, ADR-020).
-- [x] Link CRUD and statistics endpoints.
+- [x] Link CRUD and statistics endpoints; alias availability check for keys (2026-12-18).
 - [x] Rate limiting (in memory; Redis in Phase 10).
 - [x] Final API documentation (replace the Phase 1 preview).
 

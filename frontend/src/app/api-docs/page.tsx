@@ -63,6 +63,15 @@ const linkObject = `{
   "click_count": 0
 }`;
 
+const availabilityRequest = `curl "${baseUrl}/api/v1/links/availability?alias=spring-sale" \\
+  -H "Authorization: Bearer YOUR_API_KEY"`;
+
+const availabilityResponse = `{
+  "alias": "spring-sale",
+  "available": false,
+  "reason": "That alias is already taken. Choose another one."
+}`;
+
 const listRequest = `curl "${baseUrl}/api/v1/links?tag=newsletter&page=1&page_size=20" \\
   -H "Authorization: Bearer YOUR_API_KEY"`;
 
@@ -148,7 +157,7 @@ const sections = [
         <CodeBlock code="Authorization: Bearer YOUR_API_KEY" />
         <ul>
           <li>
-            <strong>Read only</strong> keys can list and read links, analytics, tags and domains.{" "}
+            <strong>Read only</strong> keys can list and read links, analytics, tags and domains, and check aliases.{" "}
             <strong>Full access</strong> keys can also create, change and delete links.
           </li>
           <li>
@@ -205,6 +214,14 @@ const sections = [
         <CodeBlock label="Response · 201 Created" code={linkObject} />
         <p>Every response to a request made with a key also carries the key&apos;s rate limit:</p>
         <CodeBlock label="Response headers" code={rateLimitHeaders} />
+        <p>
+          To check an alias first, call <InlineCode>GET /api/v1/links/availability</InlineCode> with {field("alias")}{" "}
+          and, for a branded domain, {field("domain_id")}. Any key can use it. {field("available")} says whether the
+          alias is valid and free on that domain; when it isn&apos;t, {field("reason")} says why. Creating a link with a
+          taken alias still answers <InlineCode>409</InlineCode>, since someone may take it in between.
+        </p>
+        <CodeBlock label="Request" code={availabilityRequest} />
+        <CodeBlock label="Response · 200 OK" code={availabilityResponse} />
       </>
     ),
   },
@@ -314,7 +331,9 @@ const sections = [
       <p>
         <InlineCode>GET /api/v1/tags</InlineCode> returns your tags as a sorted list of strings.{" "}
         <InlineCode>GET /api/v1/domains</InlineCode> returns <InlineCode>{'{ "items": [...], "limit": 5 }'}</InlineCode>
-        . Use the {field("id")} of a verified domain as {field("domain_id")} when you create a link.
+        . Use the {field("id")} of a verified domain as {field("domain_id")} when you create a link. Each domain also
+        shows its {field("root_redirect_url")} and {field("not_found_redirect_url")} (null when off), which you set on
+        the Domains page of your dashboard.
       </p>
     ),
   },

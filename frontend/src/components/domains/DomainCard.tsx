@@ -9,6 +9,7 @@ import { siteConfig } from "@/config/site";
 import { isSessionExpired } from "@/lib/api";
 import { verifyDomain, type BrandedDomain, type DnsRecord } from "@/lib/domains";
 import { formatDate } from "@/lib/expiry";
+import { DomainRedirectsForm } from "./DomainRedirectsForm";
 
 type DomainCardProps = {
   domain: BrandedDomain;
@@ -27,7 +28,7 @@ function linkCountText(count: number): string {
   return count === 1 ? "1 link" : `${count} links`;
 }
 
-/** One domain: its status, the two DNS records with copy buttons, "Check now" and "Remove". */
+/** One domain: its status, the two DNS records with copy buttons, its redirects, "Check now" and "Remove". */
 export function DomainCard({ domain, onChange, onRemove, onSessionExpired }: DomainCardProps) {
   const [checking, setChecking] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
@@ -103,6 +104,8 @@ export function DomainCard({ domain, onChange, onRemove, onSessionExpired }: Dom
           ) : null}
         </div>
       ) : null}
+
+      <DomainRedirectsForm domain={domain} onChange={onChange} onSessionExpired={onSessionExpired} />
 
       <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <button

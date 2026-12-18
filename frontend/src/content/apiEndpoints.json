@@ -15,6 +15,13 @@
       "summary": "List your links, one page at a time, with search, tag and status filters."
     },
     {
+      "id": "alias-availability",
+      "method": "GET",
+      "path": "/api/v1/links/availability",
+      "access": "read",
+      "summary": "Check whether an alias is valid and free, on the default domain or one of yours."
+    },
+    {
       "id": "get-link",
       "method": "GET",
       "path": "/api/v1/links/{link_id}",

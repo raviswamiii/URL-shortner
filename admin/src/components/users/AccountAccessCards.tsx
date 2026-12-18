@@ -43,6 +43,16 @@ export function UserDomainsCard({ user, state, canChange, onAction }: CardProps<
               {domain.status === "pending" && domain.last_check_error ? (
                 <p className="mt-1 text-xs break-words text-muted">Last check: {domain.last_check_error}</p>
               ) : null}
+              {domain.root_redirect_url ? (
+                <p className="mt-1 text-xs break-all text-muted">
+                  Root goes to <span className="font-mono text-foreground">{domain.root_redirect_url}</span>
+                </p>
+              ) : null}
+              {domain.not_found_redirect_url ? (
+                <p className="mt-1 text-xs break-all text-muted">
+                  Unknown links go to <span className="font-mono text-foreground">{domain.not_found_redirect_url}</span>
+                </p>
+              ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-3">
               <StatusPill tone={domain.status === "verified" ? "positive" : "neutral"}>

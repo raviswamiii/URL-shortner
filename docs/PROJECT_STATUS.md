@@ -22,6 +22,14 @@
 
 Record only functionality that has actually been implemented and verified.
 
+**Domain-specific redirects; alias check for API keys (2026-12-18, ADR-022):**
+- Closes the last Phase 7 roadmap item ("Configure domain-specific redirects"), found missing in the pre-Phase 10 roadmap audit.
+- Migration `0012_domain_redirects`: nullable `domains.root_redirect_url` and `domains.not_found_redirect_url`. Applied to the dev database with every row count unchanged.
+- Backend: `PATCH /api/v1/domains/{id}` (session and CSRF only; addresses checked like link destinations; same-domain addresses refused); `GET /` on a verified domain with a root redirect; unknown codes on a verified domain follow its not-found redirect. Both are `302`, `no-store`, without a click. Deleted, disabled and expired links still answer `410`; the default host is unchanged. Domain answers and the admin domains list include both fields.
+- `GET /api/v1/links/availability` now accepts read and full API keys (ten key routes); `/api-docs` and `content/apiEndpoints.json` list it.
+- Frontend: a "Redirects (optional)" form on each domain card (`DomainRedirectsForm`, `lib/domainRedirects.ts` client check). Admin: the account's domains card shows the two addresses when set.
+- Tests: 14 new backend tests (`test_domains.py`, `test_api_keys.py`) and 5 frontend tests (`tests/domainRedirects.test.ts`).
+
 **Admin domains and API keys, admin list filters in the URL, click retention (2026-12-18, ADR-021):**
 - Migration `0011_clicks_clicked_at`: index `ix_clicks_clicked_at`. Applied to the dev database with every row count unchanged.
 - `app/tracking/retention.py` and `python -m app.cli purge-old-clicks [--dry-run]`: deletes clicks older than `CLICK_RETENTION_DAYS` (730) in batches of 10,000, one activity log entry per run that deleted something. Daily scheduling is documented in the README.
@@ -36,7 +44,7 @@ Record only functionality that has actually been implemented and verified.
   - `keys.py`: generation (`secrets.token_urlsafe`), shape check, hashing, revoke-all;
   - `auth.py`: key authentication, per-key and per-IP limits, and the `ApiReader`, `ApiWriter` and `OptionalLinkCreator` dependencies;
   - `schemas.py`, `routes.py` (`GET`/`POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/{id}`).
-- Keys work on nine routes (links, link and overall analytics, tags, domains). Every other signed-in endpoint refuses an `Authorization` header with `401`. The session-JWT-as-Bearer path is gone.
+- Keys work on nine routes (links, link and overall analytics, tags, domains); ten since the alias check was added on 2026-12-18. Every other signed-in endpoint refuses an `Authorization` header with `401`. The session-JWT-as-Bearer path is gone.
 - `read` keys can't use `POST`, `PATCH` or `DELETE` (`403`). Revoked keys and deleted accounts get `401`, blocked accounts `403`.
 - Limits: 10 live keys per account, 60 requests per minute per key (with `X-RateLimit-*` headers), 30 failed key attempts per minute per IP, and creation limited per account.
 - Password changes: new `POST /api/v1/account/password` and a "Change password" card in Settings. It and the admin password change can revoke every API key at once; keys survive otherwise.
@@ -379,6 +387,7 @@ Site-wide:
   - a verified domain is not re-checked later, so removing the TXT record doesn't unverify it;
   - `X-Forwarded-Host` is not read (Phase 11 proxy work);
   - the API also answers on branded hosts;
+  - a domain's redirect addresses are checked like link destinations but not yet for abuse (Phase 10);
   - a link can't move to another domain after it is created;
   - a domain removed by an admin can't be restored from the panel (the owner can add it again; its deleted links stay deleted);
   - the 5-domain limit is the same for every account.
@@ -390,7 +399,7 @@ Site-wide:
 - The admin app copies about a dozen UI files from `frontend/` (ADR-014); changes to one copy must be made to the other by hand.
 - Locally the admin panel and the customer site share the session cookie, so logging out of one logs out of the other.
 - A deleted account's email can't be registered again (`409`); there is no purge job.
-- The admin panel lists only live domains and keys; removed domains and revoked keys show only in the activity log. The account page's own link filter is not kept in the URL.
+- The admin panel lists only live domains and keys; removed domains and revoked keys show only in the activity log.
 - Logging out only clears the cookie: a copied session token stays valid until it expires (60 minutes) unless the password changes (ADR-015).
 - Rate limits are in memory and per process, keyed by the direct client IP; there is no per-account login lockout. With several workers each one counts on its own, a restart resets them, and behind a proxy every visitor would share one limit (shared store and proxy-aware IPs in Phase 10).
 - Admins and super admins have no second factor (2FA).
@@ -424,6 +433,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-18 | Domain-specific redirects (ADR-022): migration `0012_domain_redirects`; `PATCH /api/v1/domains/{id}`; root and not-found redirects on verified domains (`302`, `no-store`, no click); redirect form on each domain card; addresses in the admin domains card. API keys can call the alias availability check | 0012 up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared, `alembic check` clean; `ruff check`, `ruff format --check`, `pytest` (331 passed, 14 new); three deliberate code breaks each caught; frontend `tsc`, `lint`, `npm test` (45, 5 new), `build`; admin `tsc`, `lint`, `npm test` (10), `build`; Playwright and `curl` check with a throwaway account (below) |
 | 2026-12-18 | Admin domains and API keys, admin list filters, click retention (ADR-021): migration `0011_clicks_clicked_at`; `app/tracking/retention.py` and `purge-old-clicks`; four admin endpoints for an account's domains and keys with activity log entries; account page cards with Remove and Revoke; Users, Links, Messages and Activity filters and page in the URL; admin `npm test` | 0011 up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared, `alembic check` clean; `ruff check`, `ruff format --check`, `pytest` (317 passed, 12 new); admin `tsc`, `lint`, `npm test` (10), `build`; purge dry run on dev (0 to delete); Playwright check on a throwaway database (below) |
 | 2026-12-18 | Small fixes before Phase 10: migration `0010_users_email_unique` drops the duplicate unique constraint on `users.email` (the unique index stays; `alembic check` is clean); after revoking an API key or removing a domain, focus moves to the list heading (or the form heading when the list is empty) instead of the page body; the Links page keeps its filters, sort and page in the address bar (`lib/linkListParams.ts`), so a reload or a shared link shows the same list; duplicate known issues merged | 0010 up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared, `alembic check` clean on both; `ruff check`, `ruff format --check`, `pytest` (305 passed); frontend `tsc`, `lint`, `npm test` (40, 7 new); Playwright check (below) |
 | 2026-12-17 | Phase 9 public REST API (ADR-020): migration `0009_api_keys`; `app/api_keys/` (key generation and hashing, key authentication, per-key and per-IP limits, `/api/v1/api-keys`); keys on nine allow-listed routes, every other signed-in endpoint refuses `Authorization`; session JWT no longer accepted as Bearer; `POST /api/v1/account/password` with optional key revocation, and the same option on the admin password change; `/dashboard/api-keys`, Settings "Change password" card, `/api-docs` rewritten from the real API (`content/apiEndpoints.json`) | migrations up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared; `ruff check`, `ruff format --check`, `pytest` (305 passed, 18 new); six deliberate code breaks each caught; frontend `tsc`, `lint`, `npm test` (33), `build`; admin `tsc`, `lint`, `build`; real `curl` and Playwright checks with throwaway accounts (below) |
@@ -455,6 +465,26 @@ Site-wide:
 
 ## 8. Latest Verification
 
+2026-12-18 (domain-specific redirects, alias check for keys), with the backend, frontend (:3000) and admin (:3001) dev servers running:
+- Migration `0012`: upgrade, downgrade and upgrade again on `shrto9_test`; `upgrade head` on dev with every table's count and highest id identical before and after; `alembic check` clean on both.
+- Backend: `ruff check`, `ruff format --check`, `pytest` (331 passed, 14 new).
+- Deliberate breaks, each restored byte for byte afterwards: removing the same-domain check failed 3 tests; letting pending domains redirect failed 1; ignoring the not-found redirect failed 1.
+- Frontend: `tsc --noEmit`, `npm run lint`, `npm test` (45 passed), `npm run build`. The running `/api-docs` lists `/api/v1/links/availability`.
+- Admin: `tsc --noEmit`, `npm run lint`, `npm test` (10 passed), `npm run build`. The redirect lines on the admin domains card were not checked in a browser (covered by the API test and the type check).
+- Playwright with a throwaway account and domain `go.redirect-e2e-check.com`:
+  - while pending, the form showed "They start working once the domain is verified.";
+  - an address without `http://` or `https://` and an address on the same domain each showed their message, with `aria-invalid` on the field;
+  - a valid save sent one `PATCH`, trimmed the values and kept them after a reload;
+  - after marking only that domain verified in SQL, `curl` with its `Host` header: `/` and an unknown code each answered `302` to the chosen address with `no-store`; the default host still answered `404`;
+  - an unchanged form sent no request; clearing the root address saved, kept focus on "Save redirects", and `/` answered `404` again;
+  - no overflow at 390px; console showed only the expected `401` on `/auth/me`.
+- No click was recorded (8 before and after). The throwaway account and its domain were deleted; every dev table's count and highest id matched the starting point.
+
+2026-12-18 (Step 0 before Phase 10):
+- Git: the eight agent hook logs (`**/.claude/agent-metrics.jsonl`, `.claude/command-history.log`) are ignored and removed from the index (local files kept). Every committed version of them was scanned for credentials, database URLs, API keys, tokens and private keys: no matches, so history needs no rewrite.
+- Admin account page: the link status filter and page are in the address (`/users/{id}?links=deleted&page=2`). Admin `tsc`, `lint`, `npm test` (10), `build`.
+- Playwright on a throwaway database (`shrto9_e2e`, dropped afterwards; dev untouched): page 2 wrote `?page=2` and survived a reload (`21–26 of 26`); `?links=deleted` showed only the 2 deleted links and survived a reload; `?links=bogus&page=9` became `?page=2`; choosing "Deleted" in the menu wrote `?links=deleted` and went back to page 1; a real purge logged "Deleted old clicks from before 2024-12-18 · 1 click deleted".
+
 2026-12-18 (admin domains and keys, admin list filters, click retention):
 - Migration `0011`: upgrade, downgrade and upgrade again on `shrto9_test`; `upgrade head` on dev with every table's count and highest id identical before and after; `alembic check` clean.
 - Backend: `ruff check`, `ruff format --check`, `pytest` (317 passed, 12 new).
@@ -463,7 +493,7 @@ Site-wide:
 - Because the activity log can't be deleted from, the browser check ran on a throwaway database (`shrto9_e2e`, a second backend on :8001 and an admin build on :3002), dropped afterwards; the dev database was not touched:
   - an account's page listed 2 domains (verified with 2 links, pending) and 2 keys (prefix only); revoking a key and removing the verified domain showed the dialogs ("its 2 short links are deleted"), updated the cards and link tiles, and logged "Revoked API key Zapier sync (shrto9_…)" and "Removed domain … 2 links deleted";
   - `/activity?action=domain.remove` opened filtered; `/users?role=admin&sort=email` survived a reload; `/users?state=bogus&role=nope&page=5` opened the full list with the address cleaned to `/users`; typing a search wrote `?q=`; `/links?status=deleted` and `/messages?state=handled` opened filtered, and the default `state=open` was left out of the address;
-  - `purge-old-clicks` deleted only the 800-day-old of two clicks and logged one entry ("Deleted old clicks Clicks before … · 1 click deleted"); the label was then shortened to "from before <date>" so it reads "Deleted old clicks from before …" (checked by `test_click_retention.py`, not re-checked in the browser);
+  - `purge-old-clicks` deleted only the 800-day-old of two clicks and logged one entry ("Deleted old clicks Clicks before … · 1 click deleted"); the label was then shortened to "from before <date>" (rechecked in the browser in Step 0 below);
   - cards checked at 390px and 1440px.
 
 2026-12-18 (small fixes before Phase 10), with the backend, frontend (:3000) and admin (:3001) dev servers running:

@@ -106,6 +106,9 @@ export interface AdminDomain {
   created_at: string;
   /** Links on the domain that aren't deleted; removing the domain deletes them. */
   link_count: number;
+  /** The owner's redirects for the domain's root and for unknown codes; null when off. */
+  root_redirect_url: string | null;
+  not_found_redirect_url: string | null;
 }
 
 export type ApiKeyAccess = "read" | "full";

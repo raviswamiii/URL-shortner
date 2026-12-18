@@ -23,7 +23,12 @@ from app.api_keys.keys import revoke_all_api_keys
 from app.config import settings
 from app.database import get_db
 from app.domains.hostnames import host_from_header
-from app.domains.queries import UnusableDomainError, usable_domain_id, verified_domain_id
+from app.domains.queries import (
+    DomainRouting,
+    UnusableDomainError,
+    routing_for_host,
+    usable_domain_id,
+)
 from app.link_queries import (
     LinkSort,
     LinkStatusFilter,
@@ -567,13 +572,14 @@ async def list_my_links(
 @router.get("/api/v1/links/availability", response_model=AliasAvailabilityResponse)
 async def check_alias_availability(
     alias: Annotated[str, Query(max_length=100)],
-    current_user: CurrentUser,
+    current_user: ApiReader,
     db: DbSession,
     domain_id: Annotated[int | None, Query(ge=1)] = None,
 ) -> AliasAvailabilityResponse:
     """Say whether a custom alias is valid and free on a domain (default: the default domain).
 
-    Deleted links keep their alias reserved on their domain.
+    Deleted links keep their alias reserved on their domain. Also open to API keys (read), so a
+    program can check an alias before creating a link.
     """
     try:
         clean_alias = validate_alias(alias)
@@ -769,6 +775,41 @@ async def change_password(
     return PasswordChangeResponse(revoked_api_keys=revoked)
 
 
+async def _branded_domain_for(db: AsyncSession, host: str | None) -> DomainRouting | None:
+    """The live verified domain a non-default `Host` names, or None (unknown host)."""
+    if host is None:
+        return None
+    try:
+        return await routing_for_host(db, host)
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(
+            exc, "looking up domain", "Unable to look up short link right now."
+        ) from exc
+
+
+def _domain_redirect(url: str) -> RedirectResponse:
+    """A domain owner's root or not-found redirect. Not a link visit, so no click is recorded."""
+    response = RedirectResponse(url=url, status_code=status.HTTP_302_FOUND)
+    # The owner can change or turn off the redirect at any time.
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@router.get("/", include_in_schema=False, response_model=None)
+async def domain_root(request: Request, db: DbSession) -> RedirectResponse:
+    """`https://<branded domain>/` goes to the owner's root redirect when one is set.
+
+    Every other case answers 404 exactly as before this route existed: default and unknown hosts,
+    and verified domains without a root redirect.
+    """
+    host = host_from_header(request.headers.get("host"))
+    if host is not None and host not in settings.default_hosts:
+        domain = await _branded_domain_for(db, host)
+        if domain is not None and domain.root_redirect_url:
+            return _domain_redirect(domain.root_redirect_url)
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not Found")
+
+
 @router.get("/{short_code}", status_code=status.HTTP_302_FOUND, response_model=None)
 async def redirect_to_original(
     short_code: str,
@@ -781,22 +822,19 @@ async def redirect_to_original(
 
     The `Host` header picks the domain (ADR-018): the app's own hosts and local addresses serve
     default-domain links, a verified branded domain serves its own links, and any other host
-    answers 404. Unknown codes answer 404. Deleted, disabled, owner-blocked or owner-deleted,
+    answers 404. Unknown codes answer 404, or on a branded domain go to its not-found redirect
+    when the owner set one (no click). Deleted, disabled, owner-blocked or owner-deleted,
     and expired links answer 410, checked in that order (`effective_link_status`). Browsers get
     a readable HTML page and API clients get JSON. Only active links record a click (ADR-016).
     """
     host = host_from_header(request.headers.get("host"))
-    domain_id: int | None = None
+    domain: DomainRouting | None = None
     if host is None or host not in settings.default_hosts:
-        try:
-            domain_id = await verified_domain_id(db, host) if host else None
-        except (SQLAlchemyError, OSError) as exc:
-            raise database_unavailable(
-                exc, "looking up domain", "Unable to look up short link right now."
-            ) from exc
-        if domain_id is None:
+        domain = await _branded_domain_for(db, host)
+        if domain is None:
             return _short_link_not_found(request)
 
+    domain_id = domain.id if domain else None
     same_domain = Link.domain_id == domain_id if domain_id else Link.domain_id.is_(None)
     try:
         # One query: the owner (if any) is needed to know whether it is blocked or deleted.
@@ -813,6 +851,8 @@ async def redirect_to_original(
         ) from exc
 
     if row is None:
+        if domain is not None and domain.not_found_redirect_url:
+            return _domain_redirect(domain.not_found_redirect_url)
         return _short_link_not_found(request)
 
     link, owner = row

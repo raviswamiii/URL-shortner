@@ -13,9 +13,9 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 > - Every visit to an active short link records an anonymous click (time, referring site, approximate location, language, device type, operating system and browser; bots excluded). The dashboard and the admin panel show each link's total clicks.
 > - `/dashboard/analytics` charts clicks for all links or one link over any range up to 2 years (in the browser's time zone): clicks over time, top referrers, countries, cities, languages, devices, operating systems and browsers, popular days and hours, and top links.
 >
-> - `/dashboard/domains` connects up to 5 of your own domains (such as `go.yourbrand.com`), verified with a DNS TXT record; new links can use a verified domain. HTTPS for branded domains comes with deployment (Phase 11).
+> - `/dashboard/domains` connects up to 5 of your own domains (such as `go.yourbrand.com`), verified with a DNS TXT record; new links can use a verified domain. Each domain can send its root address and unknown short links to a page you choose. HTTPS for branded domains comes with deployment (Phase 11).
 > - Every short link has a QR code (link list, Shorten page and the home page result), downloadable as PNG (up to 1024 px) or SVG. It opens the short link, so it keeps working when the destination changes.
-> - `/dashboard/api-keys` creates API keys (read-only or full access, shown once) for scripts and other services. Keys work on the link, analytics, tag and domain endpoints described on `/api-docs`, with 60 requests per minute per key. Settings has a password change that can also revoke every key.
+> - `/dashboard/api-keys` creates API keys (read-only or full access, shown once) for scripts and other services. Keys work on the link, alias check, analytics, tag and domain endpoints described on `/api-docs`, with 60 requests per minute per key. Settings has a password change that can also revoke every key.
 >
 > Performance and security work comes next (Phase 10). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 

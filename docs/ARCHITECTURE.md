@@ -52,7 +52,7 @@
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT, ua-parser, maxminddb)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`, `0008_branded_domains.py`, `0009_api_keys.py`, `0010_drop_duplicate_users_email_unique.py`, `0011_clicks_clicked_at_index.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`, `0008_branded_domains.py`, `0009_api_keys.py`, `0010_drop_duplicate_users_email_unique.py`, `0011_clicks_clicked_at_index.py`, `0012_domain_redirects.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
@@ -255,21 +255,23 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
   - `GET /api/v1/domains`: the user's live domains and the limit (5).
   - `POST /api/v1/domains`: `{hostname}` adds a pending domain (`201`). `422` for an invalid or reserved name or one of the app's own hosts; `409` if it is already in the account, verified by someone else, or over the limit.
   - `POST /api/v1/domains/{id}/verify`: looks for the TXT record (10 per minute per account). Answers the domain, with `last_check_error` when the record is missing or DNS is unreachable; `409` if another account verified it first.
+  - `PATCH /api/v1/domains/{id}`: `{root_redirect_url, not_found_redirect_url}` (either may be left out; null or blank clears it). Browser session with CSRF only. Each address is checked like a link destination; one pointing back at the same domain answers `422`. Pending domains can be set; the redirects apply once verified (ADR-022).
   - `DELETE /api/v1/domains/{id}`: soft-deletes the domain and its links (`204`).
   - Another user's domain answers `404`.
+  - `GET /` on a live verified domain with a root redirect: `302` to it (`Cache-Control: no-store`, no click). Every other host or domain answers `404` as before (ADR-022).
   - `GET /internal/domain-check?domain=`: `200` for a live verified domain, `404` otherwise. Empty body, per-IP limit, not in OpenAPI; for a proxy's on-demand certificates in Phase 11.
   - `GET /health`: `SELECT 1`.
 - **Public API (ADR-020):**
   - `GET`/`POST /api/v1/api-keys` and `DELETE /api/v1/api-keys/{id}`: browser session only (CSRF on writes); creating needs the password, at most 10 live keys (`409`). The key is returned once.
   - `POST /api/v1/account/password`: `{current_password, new_password, revoke_api_keys}`; answers `{revoked_api_keys}` and a new session cookie. The admin `POST /api/v1/admin/password` takes `revoke_api_keys` too.
-  - Keys (`Authorization: Bearer shrto9_...`) work on `POST`/`GET /api/v1/links`, `GET`/`PATCH`/`DELETE /api/v1/links/{id}`, `GET /api/v1/links/{id}/analytics`, `GET /api/v1/analytics`, `GET /api/v1/tags` and `GET /api/v1/domains`. `read` keys get `403` on writes. Every other signed-in endpoint answers `401` to an `Authorization` header.
+  - Keys (`Authorization: Bearer shrto9_...`) work on `POST`/`GET /api/v1/links`, `GET /api/v1/links/availability`, `GET`/`PATCH`/`DELETE /api/v1/links/{id}`, `GET /api/v1/links/{id}/analytics`, `GET /api/v1/analytics`, `GET /api/v1/tags` and `GET /api/v1/domains`. `read` keys get `403` on writes. Every other signed-in endpoint answers `401` to an `Authorization` header.
 - **Contact endpoint:** `POST /api/v1/contact` stores `{name, email, topic, message}` in `contact_messages` and answers `201 {status: "received"}`. No account needed; topics must match the form's menu; message 10–5000 characters (ADR-013).
 - **Rate limits:** per-IP, in-memory sliding windows for anonymous link creation, login and sign-up (per minute) and contact messages (`CONTACT_RATE_LIMIT_PER_HOUR`, default 5 per hour); per API key (60 per minute) and failed key attempts per IP (30 per minute) (`app/rate_limit.py`). Counters are per process and reset on restart; Phase 10 moves them to a shared store.
 - **Admin endpoints (ADR-014):** under `/api/v1/admin`, for `admin` and `super_admin`: `GET /me`, `POST /password`, `GET /stats`, `GET /users` (`q`, `role`, `state`, `sort`, paging), `GET /users/{id}`, `GET /users/{id}/links`, `POST /users/{id}/block|unblock`, `DELETE /users/{id}` (body `{confirm_email}`), `GET /links` (`q`, `status` incl. `owner_unavailable`, `owner_id`, `sort`), `POST /links/{id}/disable|enable`, `DELETE /links/{id}`, `GET /messages` (`q`, `state`), `POST /messages/{id}/handled|reopen`, `DELETE /messages/{id}`, `GET /activity` (`q`, `action`). Under `/api/v1/admin/super`, for `super_admin` only: `GET /admins`, `POST /users/{id}/role` (`user` or `admin`), `POST /admins` (returns a one-time temporary password). Every change writes an activity log row in the same transaction.
 - **Redirect precedence:** deleted, disabled, owner unavailable (blocked or deleted owner), expired, active; `410` with a page for each stopped state.
 - **Host routing (ADR-018):** the redirect normalizes `Host`.
   - Default hosts (`localhost`, `127.0.0.1`, `::1` and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL`) look the code up among default-domain links.
-  - A live verified domain looks it up among its own links.
+  - A live verified domain looks it up among its own links. An unknown code on that domain goes to the domain's not-found redirect when one is set (deleted, disabled and expired links still answer `410`).
   - Any other host, or a missing or malformed `Host`, answers `404`.
 - **CORS:** Configured from `CORS_ORIGINS` (locally `http://localhost:3000`, `http://127.0.0.1:3000`, `http://localhost:3001`, `http://127.0.0.1:3001`) with `allow_credentials=True`. The same list is the allowed `Origin` for cookie-authenticated writes.
 - **Security headers:** middleware in `main.py` (ADR-011). Interactive API docs can be turned off with `ENABLE_API_DOCS=false`.
@@ -297,6 +299,7 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - `admin_id` is NULL only for entries written by the owner's CLI (`admin_role` = `cli`, check `actor_present`, `0006`).
 - **`domains` table (`0008_branded_domains`, ADR-018):**
   - `id` (`BIGINT` PK), `user_id` (FK → `users.id`, `ON DELETE CASCADE`, indexed), `hostname` (`VARCHAR(253)`, check lowercase), `verification_token` (`VARCHAR(64)`), `verified_at`, `last_checked_at`, `created_at`, `deleted_at` (`TIMESTAMPTZ`), `last_check_error` (`VARCHAR(255)`).
+  - `root_redirect_url` and `not_found_redirect_url` (`TEXT`, nullable; `0012_domain_redirects`, ADR-022).
   - Partial unique indexes: `(user_id, hostname)` where not deleted; `hostname` where verified and not deleted.
 - **`clicks` table (`0007_clicks`, ADR-016):**
   - `id` (`BIGINT` PK), `link_id` (FK → `links.id`, `ON DELETE CASCADE`), `clicked_at` (`TIMESTAMPTZ`, default `now()`), `referrer_host` (`VARCHAR(255)`), `country_code` (`CHAR(2)`), `city` (`VARCHAR(120)`), `language` (`VARCHAR(35)`), `device_type` (`VARCHAR(10)`, check `mobile`/`tablet`/`desktop`/`other`), `os` and `browser` (`VARCHAR(60)`). Every column but `device_type` and `clicked_at` may be NULL.
@@ -335,11 +338,11 @@ Implemented in Phase 3 (ADR-010):
 - Visiting `GET /{short_code}` either redirects (`302`) to `original_url`, or shows the "not found" (`404`) page or a `410` page (deleted, disabled, owner unavailable, expired; in that order).
 - For an active link the redirect builds the click from the `Referer`, `Accept-Language` and `User-Agent` headers and the client IP (used for the location lookup, then dropped), sends the `302`, and then inserts the click in a background task with its own database session. Bots are not recorded; a failure is logged and never affects the redirect.
 - Domains page: add (`POST /api/v1/domains`), then the user creates the records at their DNS provider and selects "Check now" (`POST /api/v1/domains/{id}/verify`). The backend looks up the TXT record with dnspython and stores the result. Once verified, the Shorten page offers the domain and sends `domain_id` with the new link.
-- A visit to `https://<branded domain>/<code>` reaches the same redirect route. The backend finds the live verified domain for the `Host` and looks the code up among that domain's links only.
+- A visit to `https://<branded domain>/<code>` reaches the same redirect route. The backend finds the live verified domain for the `Host` and looks the code up among that domain's links only. The domain's root (`/`) and unknown codes follow the owner's redirects when set, without recording a click; they are set on the Domains page (`DomainRedirectsForm`, `PATCH /api/v1/domains/{id}`).
 - API clients send `Authorization: Bearer <key>`. The backend hashes the key, loads the live key and its owner, applies the per-key limit, then runs the same route code as the dashboard; the `X-RateLimit-*` headers are added by the middleware in `main.py`.
 - QR codes are made in the browser from the `short_url` already in the page: no request is sent, and the code opens the short link, so it follows later destination changes.
 - The analytics page sends the browser's time zone and the chosen range; the backend checks the zone in PostgreSQL, converts the local midnights to UTC bounds and groups the clicks by local time in SQL. No figures are cached or stored.
-- The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. The Users, Links, Messages and Activity lists read their filters and page from the address bar once (`useInitialListParams`) and keep it in step with `history.replaceState` (`useListParamsInAddress`); invalid values fall back to the defaults and a page past the end steps back to the last page. An account's page also loads `GET /api/v1/admin/users/{id}/domains` and `/api-keys`; Remove and Revoke send `DELETE` to `/domains/{domain_id}` and `/api-keys/{key_id}` under the same rules as blocking the account, each logged in the activity log. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
+- The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. The Users, Links, Messages and Activity lists, and an account's link list (`?links=`), read their filters and page from the address bar once (`useInitialListParams`) and keep it in step with `history.replaceState` (`useListParamsInAddress`); invalid values fall back to the defaults and a page past the end steps back to the last page. An account's page also loads `GET /api/v1/admin/users/{id}/domains` and `/api-keys`; Remove and Revoke send `DELETE` to `/domains/{domain_id}` and `/api-keys/{key_id}` under the same rules as blocking the account, each logged in the activity log. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
 ## 10. External Integrations
 
@@ -356,6 +359,8 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-18: Domain-specific redirects (ADR-022): migration `0012`, `PATCH /api/v1/domains/{id}`, root `GET /` route, not-found redirect on branded hosts, `DomainRedirectsForm` on each domain card, redirect lines in the admin domains card. API keys can call `GET /api/v1/links/availability` (ten key routes).
 
 2026-12-18: Admin panel shows an account's branded domains and API keys with Remove and Revoke; admin list filters in the URL (`lib/listParams.ts`); click retention (`app/tracking/retention.py`, `purge-old-clicks`, migration `0011` index on `clicks.clicked_at`).
 

@@ -21,6 +21,10 @@ export interface BrandedDomain {
   created_at: string;
   /** Links on the domain that aren't deleted. */
   link_count: number;
+  /** Where `https://<hostname>/` sends visitors; null answers "not found". */
+  root_redirect_url: string | null;
+  /** Where codes that don't exist on the domain send visitors; null answers "not found". */
+  not_found_redirect_url: string | null;
   /** Proves ownership. */
   verification_record: DnsRecord;
   /** Sends the domain's visits to the app. */
@@ -54,6 +58,20 @@ export async function verifyDomain(id: number): Promise<BrandedDomain> {
   return apiRequest<BrandedDomain>(`/api/v1/domains/${id}/verify`, {
     method: "POST",
     fallbackError: "Couldn't check that domain right now. Please try again.",
+  });
+}
+
+export interface DomainRedirects {
+  root_redirect_url: string | null;
+  not_found_redirect_url: string | null;
+}
+
+/** Sets or clears the domain's redirects; null turns one off. */
+export async function updateDomainRedirects(id: number, redirects: DomainRedirects): Promise<BrandedDomain> {
+  return apiRequest<BrandedDomain>(`/api/v1/domains/${id}`, {
+    method: "PATCH",
+    body: redirects,
+    fallbackError: "Couldn't save the redirects right now. Please try again.",
   });
 }
 

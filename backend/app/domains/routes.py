@@ -8,6 +8,7 @@ TLS server's on-demand check can call. No hosting provider's API is used.
 import secrets
 from datetime import UTC, datetime
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import and_, func, select, update
@@ -26,7 +27,13 @@ from app.domains.dns_check import (
 )
 from app.domains.hostnames import host_from_header
 from app.domains.queries import verified_domain_id
-from app.domains.schemas import DnsRecord, DomainCreateRequest, DomainListResponse, DomainResponse
+from app.domains.schemas import (
+    DnsRecord,
+    DomainCreateRequest,
+    DomainListResponse,
+    DomainRedirectsRequest,
+    DomainResponse,
+)
 from app.models import MAX_DOMAIN_CHECK_ERROR_LENGTH, Domain, Link, User
 from app.rate_limit import SlidingWindowRateLimiter, get_client_ip
 from app.routes import DbSession, WriteUser, database_unavailable
@@ -40,6 +47,7 @@ RECORD_NOT_FOUND = (
     "We couldn't find the TXT record yet. Check its name and value; new DNS records can take "
     "up to 48 hours to appear."
 )
+REDIRECT_LOOP = "Choose an address outside {hostname}, or visitors would be sent round in a loop."
 
 # Per account: each check asks DNS servers, so it can't be used to flood anyone's DNS.
 domain_verify_rate_limiter = SlidingWindowRateLimiter(
@@ -73,6 +81,8 @@ def _to_response(domain: Domain, link_count: int = 0) -> DomainResponse:
         last_check_error=domain.last_check_error,
         created_at=domain.created_at,
         link_count=link_count,
+        root_redirect_url=domain.root_redirect_url,
+        not_found_redirect_url=domain.not_found_redirect_url,
         verification_record=DnsRecord(
             type="TXT",
             name=verification_name(domain.hostname),
@@ -82,6 +92,15 @@ def _to_response(domain: Domain, link_count: int = 0) -> DomainResponse:
             type="CNAME", name=domain.hostname, value=settings.normalized_branded_domain_target
         ),
     )
+
+
+def _points_at(url: str, hostname: str) -> bool:
+    """True when the URL's host is this domain (international names compared in xn-- form)."""
+    host = (urlsplit(url).hostname or "").removesuffix(".")
+    try:
+        return host.encode("idna").decode("ascii").lower() == hostname
+    except UnicodeError:
+        return False
 
 
 def _conflict(detail: str) -> HTTPException:
@@ -269,6 +288,35 @@ async def verify_domain(
         raise database_unavailable(
             exc, "verifying domain", "Unable to save the check right now."
         ) from exc
+    return _to_response(domain, await _link_count(db, domain.id))
+
+
+@router.patch("/api/v1/domains/{domain_id}", response_model=DomainResponse)
+async def update_domain_redirects(
+    domain_id: int, payload: DomainRedirectsRequest, current_user: WriteUser, db: DbSession
+) -> DomainResponse:
+    """Set or clear the domain's root and not-found redirects (only the fields sent change).
+
+    Allowed on pending domains too; they take effect once the domain is verified. An address on
+    the domain itself is refused (422): it would redirect back to the same domain forever.
+    """
+    changes = payload.model_dump(exclude_unset=True)
+    domain = await _get_owned_domain(db, domain_id, current_user, lock=True)
+    for field, url in changes.items():
+        if url is not None and _points_at(url, domain.hostname):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=REDIRECT_LOOP.format(hostname=domain.hostname),
+            )
+        setattr(domain, field, url)
+    try:
+        await db.commit()
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        raise database_unavailable(
+            exc, "updating domain redirects", "Unable to save the redirects right now."
+        ) from exc
+    await db.refresh(domain)
     return _to_response(domain, await _link_count(db, domain.id))
 
 

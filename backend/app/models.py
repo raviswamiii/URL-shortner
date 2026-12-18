@@ -112,6 +112,11 @@ class Domain(Base):
     last_check_error: Mapped[str | None] = mapped_column(
         String(MAX_DOMAIN_CHECK_ERROR_LENGTH), nullable=True
     )
+    # Owner-chosen redirects (checked like link destinations), used only once verified:
+    # where `https://<hostname>/` goes, and where codes that don't exist on the domain go.
+    # NULL keeps the default answer, 404.
+    root_redirect_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    not_found_redirect_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

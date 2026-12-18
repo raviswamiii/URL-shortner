@@ -11,7 +11,8 @@ import { AccountStatePill, RoleBadge } from "@/components/panel/pills";
 import { StatTile } from "@/components/panel/StatTile";
 import { EmptyState, ErrorState, ListCard, LoadingRows, Notice } from "@/components/panel/states";
 import { useAdminData } from "@/components/panel/useAdminData";
-import { usePage } from "@/components/panel/usePage";
+import { useInitialListParams, useListParamsInAddress } from "@/components/panel/useListParams";
+import { useKeepPageInRange, usePage } from "@/components/panel/usePage";
 import { UsersIcon } from "@/components/ui/adminIcons";
 import { ChevronLeftIcon, LinkIcon } from "@/components/ui/icons";
 import { buttonClass, cardClass, textLinkClass } from "@/components/ui/styles";
@@ -25,6 +26,7 @@ import {
   type LinkStatusFilter,
 } from "@/lib/admin";
 import { formatDate } from "@/lib/format";
+import type { ListParamRules } from "@/lib/listParams";
 import { moderationBlocker, roleChangeBlocker } from "@/lib/permissions";
 import { UserApiKeysCard, UserDomainsCard } from "./AccountAccessCards";
 import { UserModerationButtons } from "./UserModerationButtons";
@@ -38,6 +40,11 @@ const LINK_STATUS_OPTIONS = [
   { value: "owner_unavailable", label: "Owner unavailable" },
   { value: "deleted", label: "Deleted" },
 ];
+
+// The account's link list keeps its status filter and page in the address, like the list pages.
+const LINK_LIST_RULES: ListParamRules<"links"> = {
+  links: { fallback: "all", options: LINK_STATUS_OPTIONS.map((option) => option.value) },
+};
 
 function BackLink() {
   return (
@@ -71,13 +78,16 @@ export function UserDetailView({ id }: { id: string }) {
 function UserDetail({ userId }: { userId: number }) {
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [linkStatus, setLinkStatus] = useState<LinkStatusFilter>("all");
-  const [page, setPage] = usePage(linkStatus);
+  const initial = useInitialListParams(LINK_LIST_RULES);
+  const [linkStatus, setLinkStatus] = useState(initial.values.links as LinkStatusFilter);
+  const [page, setPage] = usePage(linkStatus, initial.page);
+  useListParamsInAddress({ links: linkStatus }, page, LINK_LIST_RULES);
 
   const account = useAdminData(`user:${userId}`, () => getUser(userId));
   const links = useAdminData(`user-links:${userId}:${linkStatus}:${page}`, () =>
     listUserLinks(userId, { status: linkStatus, page }),
   );
+  useKeepPageInRange(links.data, links.loading, page, setPage);
   const domains = useAdminData(`user-domains:${userId}`, () => listUserDomains(userId));
   const apiKeys = useAdminData(`user-keys:${userId}`, () => listUserApiKeys(userId));
   const viewer = useAdminAccount();

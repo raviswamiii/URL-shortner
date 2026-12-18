@@ -1,6 +1,7 @@
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -37,6 +38,9 @@ class Settings(BaseSettings):
     # API keys (ADR-020): requests per key, and failed key attempts per IP.
     api_key_rate_limit_per_minute: int = 60
     api_key_failure_rate_limit_per_minute: int = 30
+    # Clicks older than this are deleted by `python -m app.cli purge-old-clicks`, run daily.
+    # 730 days matches the analytics range and the privacy page ("up to 2 years").
+    click_retention_days: int = Field(default=730, ge=1)
     # Separate, disposable database for the PostgreSQL integration tests (never the dev database).
     test_database_url: str | None = None
 

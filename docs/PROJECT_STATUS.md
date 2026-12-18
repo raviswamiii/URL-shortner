@@ -9,18 +9,26 @@
 - On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates. They can also search, filter, sort, page, edit, rename and delete their links, and set a default expiration.
 - Expired and deleted short links answer `410` with their own page.
 - The Contact form sends messages, which are stored for the team (ADR-013).
-- A separate admin panel (`admin/`, port 3001) lets admins block and delete accounts, disable and delete links, and handle contact messages; super admins manage admin accounts. Every change is in an append-only activity log (ADR-014).
+- A separate admin panel (`admin/`, port 3001) lets admins block and delete accounts, disable and delete links, and handle contact messages; super admins manage admin accounts. Admins also see an account's branded domains and API keys and can remove or revoke them (ADR-021). Every change is in an append-only activity log (ADR-014).
 - Every redirect of an active link records an anonymous click (time, referrer host, country and city, language, device type, OS, browser; bots excluded). The dashboard and admin links list show each link's total clicks (ADR-016).
 - `/dashboard/analytics` charts clicks for all links or one link, up to 2 years back, in the browser's time zone (ADR-017).
 - `/dashboard/domains` connects up to 5 branded domains, verified with a DNS TXT record. New links can live on a verified domain, and each host serves only its own links (ADR-018).
 - Every link has a QR code (link card, link table, Shorten card and the home page result), downloadable as PNG or SVG and drawn in the browser from the backend's `short_url` (ADR-019).
 - `/dashboard/api-keys` creates and revokes API keys (`read` or `full` access). Keys work on the link, analytics, tag and domain endpoints, documented on `/api-docs`; users can change their password in Settings and revoke every key at once (ADR-020).
 
-**Last Updated:** 2026-12-17
+**Last Updated:** 2026-12-18
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Admin domains and API keys, admin list filters in the URL, click retention (2026-12-18, ADR-021):**
+- Migration `0011_clicks_clicked_at`: index `ix_clicks_clicked_at`. Applied to the dev database with every row count unchanged.
+- `app/tracking/retention.py` and `python -m app.cli purge-old-clicks [--dry-run]`: deletes clicks older than `CLICK_RETENTION_DAYS` (730) in batches of 10,000, one activity log entry per run that deleted something. Daily scheduling is documented in the README.
+- Admin API: `GET /api/v1/admin/users/{id}/domains` and `/api-keys`; `DELETE .../domains/{domain_id}` (soft-deletes the domain and its links) and `DELETE .../api-keys/{key_id}`, with the blocking rules, CSRF and an activity log entry each. New audit actions `domain.remove`, `api_key.revoke`, `clicks.purge`.
+- Admin panel: "Branded domains" and "API keys" cards on an account's page (`users/AccountAccessCards.tsx`) with confirmation dialogs; the activity log labels and describes the new entries; Users, Links, Messages and Activity keep their filters and page in the address bar (`lib/listParams.ts`, `panel/useListParams.ts`); a page past the end steps back to the last page (`useKeepPageInRange`).
+- Admin `npm test` (Node's test runner, `tests/listParams.test.ts`, 10 tests).
+- Tests: `tests/test_click_retention.py` (8) and `tests/test_admin_domains_keys.py` (4).
 
 **Phase 9: Public REST API (2026-12-17, ADR-020):**
 - Migration `0009_api_keys`: `api_keys` table (owner, name, 12-character prefix, SHA-256 hash with a unique index, `access` `read`/`full`, `created_at`, `last_used_at`, `revoked_at`; `ON DELETE CASCADE`). Applied to the dev database with every row count unchanged.
@@ -337,18 +345,18 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- Nothing in progress. Phases 1–9 and the admin panel are implemented; Phase 9 is not committed yet (the owner commits).
+- Nothing in progress. Phases 1–9 and the admin panel are implemented; the 2026-12-18 changes are not committed yet (the owner commits).
 
 ## 4. Pending Work
 
-1. Commit Phase 9 when the owner says so, then Phase 10 (performance and security).
+1. Commit the 2026-12-18 changes when the owner says so, then Phase 10 (performance and security).
 1. QR codes: scan a downloaded code with a real Android and iPhone camera (only software decoders were used so far); customization (colours, logo, size) when the owner wants it (ADR-019).
 1. Phase 11, branded domains (ADR-018):
    - HTTPS certificates through the chosen host (on-demand TLS can ask `/internal/domain-check`);
    - set `BRANDED_DOMAIN_TARGET` to the real CNAME target;
    - test real DNS verification with a domain the team owns.
 1. Location database: set up on this machine (DB-IP Lite City, `backend/data/`); every other environment downloads its own (see README).
-1. Phase 10/11: delete click data older than 2 years; trust forwarded IP headers behind the production proxy.
+1. Phase 11: schedule `python -m app.cli purge-old-clicks` daily on the server (README); Phase 10/11: trust forwarded IP headers behind the production proxy.
 1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
 3. Owner review of Phase 1 items: draft legal text and placeholder plans (prices, and features such as "API access" and branded domains listed as paid while every account has them).
@@ -362,10 +370,9 @@ Site-wide:
 ## 5. Known Issues and Bugs
 
 - Click locations are unknown locally (every visit comes from `127.0.0.1`) and behind a reverse proxy until forwarded headers are trusted (Phase 10/11); they are also unknown until a location database is configured (`GEOIP_DATABASE_PATH`).
-- Click data has no retention job yet; the privacy page promises up to 2 years (Phase 10/11).
+- Old clicks are deleted only once `purge-old-clicks` is scheduled on the server (deployment, Phase 11); until then they are kept.
 - Analytics: the overall view leaves out clicks of deleted links; locations show "Unknown" until a location database is configured; the 2-year limit is the same for every account (no plans yet); every view runs its grouped queries live (no caching).
 - A click whose background insert fails is lost (logged). iPads that send a desktop Safari user agent count as desktop.
-- `alembic check` reports a difference for the unique constraint on `users.email` (it predates Phase 5; not investigated or changed). The `links.short_code` difference is gone since `0008`.
 - Branded domains (ADR-018):
   - no certificates or HTTPS until Phase 11;
   - the CNAME record is shown but not checked;
@@ -373,28 +380,24 @@ Site-wide:
   - `X-Forwarded-Host` is not read (Phase 11 proxy work);
   - the API also answers on branded hosts;
   - a link can't move to another domain after it is created;
-  - the admin panel can't list or moderate domains;
+  - a domain removed by an admin can't be restored from the panel (the owner can add it again; its deleted links stay deleted);
   - the 5-domain limit is the same for every account.
 - Public API (ADR-020):
   - the per-key and failed-attempt limits are in memory: each worker counts on its own and a restart resets them (Phase 10, Redis);
-  - a key is shown only once; a lost key must be revoked and replaced;
-  - after revoking a key, keyboard focus goes to the page body, as after removing a domain.
+  - a key is shown only once; a lost key must be revoked and replaced.
 - Real DNS verification can't be shown end to end locally without a domain the team controls; tests fake the lookup.
 - Contact messages are only stored; nobody is notified by email yet. Admins read and handle them in the admin panel (ADR-014).
 - The admin app copies about a dozen UI files from `frontend/` (ADR-014); changes to one copy must be made to the other by hand.
 - Locally the admin panel and the customer site share the session cookie, so logging out of one logs out of the other.
 - A deleted account's email can't be registered again (`409`); there is no purge job.
-- Admin list filters live in client state, not the URL (like the dashboard).
+- The admin panel lists only live domains and keys; removed domains and revoked keys show only in the activity log. The account page's own link filter is not kept in the URL.
 - Logging out only clears the cookie: a copied session token stays valid until it expires (60 minutes) unless the password changes (ADR-015).
-- Rate limits are in memory and per process, keyed by the direct client IP; there is no per-account login lockout. Behind a proxy or with several workers they need a shared store (Phase 10).
+- Rate limits are in memory and per process, keyed by the direct client IP; there is no per-account login lockout. With several workers each one counts on its own, a restart resets them, and behind a proxy every visitor would share one limit (shared store and proxy-aware IPs in Phase 10).
 - Admins and super admins have no second factor (2FA).
 - The web apps have no automated UI tests; browser flows were checked with Playwright by hand.
-- Rate limits are in memory, per process and keyed by the direct client IP. Behind a proxy every visitor would share one limit (Phase 10).
-- Logout clears cookies but a copied JWT stays valid until it expires (60 minutes).
 - Sign-up returns `409` for an existing email (kept for a clear message; rate-limited).
 - Links to private or internal addresses (e.g. `127.0.0.1`, `192.168.x.x`) are accepted. The server never fetches them, but abuse checks are deferred to Phase 10.
 - Deleted links are kept as rows (soft delete) with no purge job yet.
-- Dashboard filters, sort and page live in client state, not the URL, so a reload or a shared link resets them (ADR-012). They survive moving between dashboard pages.
 - Renaming an alias frees the old one; someone else can then claim it (the editor warns before saving).
 - Integration tests need the `shrto9_test` database and `TEST_DATABASE_URL`; without them those 8 tests are skipped (see README).
 - Production must set `COOKIE_SECURE=true` and `ENABLE_API_DOCS=false` in `backend/.env`.
@@ -421,6 +424,8 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-18 | Admin domains and API keys, admin list filters, click retention (ADR-021): migration `0011_clicks_clicked_at`; `app/tracking/retention.py` and `purge-old-clicks`; four admin endpoints for an account's domains and keys with activity log entries; account page cards with Remove and Revoke; Users, Links, Messages and Activity filters and page in the URL; admin `npm test` | 0011 up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared, `alembic check` clean; `ruff check`, `ruff format --check`, `pytest` (317 passed, 12 new); admin `tsc`, `lint`, `npm test` (10), `build`; purge dry run on dev (0 to delete); Playwright check on a throwaway database (below) |
+| 2026-12-18 | Small fixes before Phase 10: migration `0010_users_email_unique` drops the duplicate unique constraint on `users.email` (the unique index stays; `alembic check` is clean); after revoking an API key or removing a domain, focus moves to the list heading (or the form heading when the list is empty) instead of the page body; the Links page keeps its filters, sort and page in the address bar (`lib/linkListParams.ts`), so a reload or a shared link shows the same list; duplicate known issues merged | 0010 up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared, `alembic check` clean on both; `ruff check`, `ruff format --check`, `pytest` (305 passed); frontend `tsc`, `lint`, `npm test` (40, 7 new); Playwright check (below) |
 | 2026-12-17 | Phase 9 public REST API (ADR-020): migration `0009_api_keys`; `app/api_keys/` (key generation and hashing, key authentication, per-key and per-IP limits, `/api/v1/api-keys`); keys on nine allow-listed routes, every other signed-in endpoint refuses `Authorization`; session JWT no longer accepted as Bearer; `POST /api/v1/account/password` with optional key revocation, and the same option on the admin password change; `/dashboard/api-keys`, Settings "Change password" card, `/api-docs` rewritten from the real API (`content/apiEndpoints.json`) | migrations up/down/up on `shrto9_test`, `upgrade head` on dev with rows compared; `ruff check`, `ruff format --check`, `pytest` (305 passed, 18 new); six deliberate code breaks each caught; frontend `tsc`, `lint`, `npm test` (33), `build`; admin `tsc`, `lint`, `build`; real `curl` and Playwright checks with throwaway accounts (below) |
 | 2026-12-17 | Phase 8 QR codes (ADR-019): `uqr` dependency; `lib/qr.ts`, `lib/qrImage.ts`; `components/qr/` (QrCodeImage, QrCodeDialog, QrCodeButton); QR buttons on the link card, link table, Shorten card and home result; `DownloadIcon`; `ui/Dialog` close button closes the native dialog first (focus fix); disabled link cards keep "QR code" on one line | frontend `tsc`, `lint`, `npm test` (30, 12 new), `build` (27 routes); three mutations each failed tests; backend `pytest` (287 passed), `ruff check`, `ruff format --check`; admin `tsc`, `lint`, `build`; independent encoder and decoder checks and a Playwright walkthrough (below) |
 | 2026-12-17 | Phase 7 branded domains (ADR-018): migration `0008_branded_domains` (`domains`, `links.domain_id`, codes unique per domain); `app/domains/` (domain checks, TXT verification with dnspython, list/add/verify/remove, `/internal/domain-check`); Host-based redirect routing (unknown hosts `404`); `domain_id` on link create and availability; branded `short_url` in every answer; `/dashboard/domains`; Domain menu in Customize; copy says two DNS records | 0008 up/down/up and a data-preservation check on `shrto9_test`, `upgrade head` on dev with rows compared; `ruff check`, `ruff format --check`, `pytest` (287 passed, 97 new); two mutations each failed their tests; frontend `tsc`, `lint`, `npm test` (18), `build` (27 routes); admin `tsc`, `lint`, `build`; Playwright check (below) |
@@ -449,6 +454,29 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-18 (admin domains and keys, admin list filters, click retention):
+- Migration `0011`: upgrade, downgrade and upgrade again on `shrto9_test`; `upgrade head` on dev with every table's count and highest id identical before and after; `alembic check` clean.
+- Backend: `ruff check`, `ruff format --check`, `pytest` (317 passed, 12 new).
+- Admin: `tsc --noEmit`, `npm run lint`, `npm test` (10 passed), `npm run build`.
+- `purge-old-clicks --dry-run` on dev: 0 clicks to delete, nothing changed (the dev clicks are recent).
+- Because the activity log can't be deleted from, the browser check ran on a throwaway database (`shrto9_e2e`, a second backend on :8001 and an admin build on :3002), dropped afterwards; the dev database was not touched:
+  - an account's page listed 2 domains (verified with 2 links, pending) and 2 keys (prefix only); revoking a key and removing the verified domain showed the dialogs ("its 2 short links are deleted"), updated the cards and link tiles, and logged "Revoked API key Zapier sync (shrto9_…)" and "Removed domain … 2 links deleted";
+  - `/activity?action=domain.remove` opened filtered; `/users?role=admin&sort=email` survived a reload; `/users?state=bogus&role=nope&page=5` opened the full list with the address cleaned to `/users`; typing a search wrote `?q=`; `/links?status=deleted` and `/messages?state=handled` opened filtered, and the default `state=open` was left out of the address;
+  - `purge-old-clicks` deleted only the 800-day-old of two clicks and logged one entry ("Deleted old clicks Clicks before … · 1 click deleted"); the label was then shortened to "from before <date>" so it reads "Deleted old clicks from before …" (checked by `test_click_retention.py`, not re-checked in the browser);
+  - cards checked at 390px and 1440px.
+
+2026-12-18 (small fixes before Phase 10), with the backend, frontend (:3000) and admin (:3001) dev servers running:
+- Migration `0010`: upgrade, downgrade to `0009` and upgrade again on `shrto9_test`; `upgrade head` on dev with every table's count and highest id identical before and after. `alembic check` reports no differences on either database, and `users.email` keeps its unique index `ix_users_email`.
+- Backend: `ruff check`, `ruff format --check`, `pytest` (305 passed).
+- Frontend: `tsc --noEmit`, `npm run lint`, `npm test` (40 passed, 7 new for `lib/linkListParams.ts`).
+- Playwright with a throwaway account (23 links, 2 API keys, 1 pending domain; deleted afterwards):
+  - `/dashboard/links?tag=focus&sort=oldest` opened filtered and sorted, and kept it after a reload;
+  - Next page gave `?page=2`, which a reload kept (`21–23 of 23`);
+  - invalid values (`status=bogus`, `sort=x`, `page=-4`, a 70-character tag) opened the unfiltered list and the address was cleaned to `/dashboard/links`;
+  - the top bar search wrote `?q=page-1`, and after a reload the search box still held it;
+  - the Overview "Active" card opened `/dashboard/links?status=active`; other dashboard pages got no query;
+  - revoking one of two keys moved focus to "Your API keys (1 of 10)", revoking the last to "Create an API key"; removing the only domain moved focus to "Add a domain", and Tab then reached the domain field.
 
 2026-12-17 (Phase 9), with the backend, frontend (:3000) and admin (:3001) dev servers running:
 - Migrations: `0009` upgrade, downgrade to `0008` and upgrade again on `shrto9_test`; `upgrade head` on dev with every table's count and highest id compared before and after.
@@ -564,7 +592,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit Phase 9 when the owner says so, then start **Phase 10 (performance and security)**: shared (Redis) rate limits for the API and the rest of the app, abuse checks and the security review. Scan a downloaded QR code with a real phone when convenient. HTTPS for branded domains waits for Phase 11.
+Commit the 2026-12-18 changes when the owner says so, then start **Phase 10 (performance and security)**: shared (Redis) rate limits for the API and the rest of the app, abuse checks and the security review. Scan a downloaded QR code with a real phone when convenient. HTTPS for branded domains waits for Phase 11.
 
 ## 10. Instructions for Continuing
 

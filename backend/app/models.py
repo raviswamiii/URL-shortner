@@ -270,6 +270,8 @@ class Click(Base):
         ),
         # Counts per link now; date ranges per link in Phase 6.
         Index("ix_clicks_link_id_clicked_at", "link_id", "clicked_at"),
+        # The retention purge deletes by age alone (app/tracking/retention.py).
+        Index("ix_clicks_clicked_at", "clicked_at"),
     )
 
 

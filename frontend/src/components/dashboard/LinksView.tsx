@@ -6,6 +6,7 @@ import { FormStatus } from "@/components/forms/fields";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { buttonClass, cardClass } from "@/components/ui/styles";
 import { isSessionExpired } from "@/lib/api";
+import { linkListSearch, parseLinkListSearch } from "@/lib/linkListParams";
 import { listMyLinks, type LinkPage, type LinkStatusFilter } from "@/lib/links";
 import { useDashboard } from "./DashboardContext";
 import { LinkFilters, type LinkFilterValues } from "./LinkFilters";
@@ -52,13 +53,26 @@ export function LinksView() {
   } = useDashboard();
   // The page number belongs to one set of filters; new filters start again on page 1.
   const filtersKey = JSON.stringify(filters);
-  const [paging, setPaging] = useState({ filtersKey, page: 1 });
+  // A reload or a shared address keeps its page; the filters come from the address too.
+  const [paging, setPaging] = useState(() => ({
+    filtersKey,
+    page: typeof window === "undefined" ? 1 : parseLinkListSearch(window.location.search).page,
+  }));
   const page = paging.filtersKey === filtersKey ? paging.page : 1;
   const [result, setResult] = useState<ListResult | null>(null);
 
   // Loading is derived: the list is loading until a result for the current request arrives.
   const requestKey = JSON.stringify({ userId: user.id, filtersKey, page, reloadKey });
   const isLoading = result?.key !== requestKey;
+
+  // Mirror the filters and page in the address bar. Replacing (not pushing) keeps Back for
+  // leaving the page rather than stepping through every filter change.
+  useEffect(() => {
+    const next = linkListSearch(filters, page);
+    if (window.location.search !== next) {
+      window.history.replaceState(null, "", `${window.location.pathname}${next}`);
+    }
+  }, [filters, page]);
 
   function setPage(next: number) {
     setPaging({ filtersKey, page: next });

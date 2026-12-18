@@ -2,23 +2,31 @@
 
     python -m app.cli grant-super-admin owner@example.com
     python -m app.cli revoke-super-admin owner@example.com
+    python -m app.cli purge-old-clicks [--dry-run]
 
 The super_admin role can only be granted or revoked here, never through the HTTP API. The account
 must already exist (sign up on the site first). Each change is written to the activity log, with
 "Owner server command" as the actor.
+
+`purge-old-clicks` deletes clicks older than CLICK_RETENTION_DAYS (default 730). Run it once a
+day from the server's scheduler; `--dry-run` only counts them.
 """
 
 import argparse
 import asyncio
 import sys
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.audit import record_owner_command
+from app.config import settings
 from app.database import async_session_factory, engine
 from app.models import User
 from app.schemas import normalize_email
+from app.tracking.retention import purge_old_clicks
 
 
 class CliError(Exception):
@@ -78,27 +86,62 @@ async def revoke_super_admin(db: AsyncSession, raw_email: str) -> str:
     return f"{user.email} is no longer a super admin (role: user)."
 
 
-COMMANDS = {
+async def purge_clicks(db: AsyncSession, *, dry_run: bool) -> str:
+    """Delete clicks older than CLICK_RETENTION_DAYS (or, with dry_run, only count them)."""
+    result = await purge_old_clicks(
+        db,
+        now=datetime.now(UTC),
+        retention_days=settings.click_retention_days,
+        dry_run=dry_run,
+    )
+    clicks = f"{result.count:,} {'click' if result.count == 1 else 'clicks'}"
+    before = result.cutoff.strftime("%Y-%m-%d %H:%M UTC")
+    if dry_run:
+        return f"{clicks} from before {before} would be deleted (dry run: nothing changed)."
+    return f"Deleted {clicks} from before {before}."
+
+
+SUPER_ADMIN_COMMANDS = {
     "grant-super-admin": grant_super_admin,
     "revoke-super-admin": revoke_super_admin,
 }
+PURGE_COMMAND = "purge-old-clicks"
 
 
-async def _run(command: str, email: str) -> str:
+async def _run(action: Callable[[AsyncSession], Awaitable[str]]) -> str:
     try:
         async with async_session_factory() as db:
-            return await COMMANDS[command](db, email)
+            return await action(db)
     finally:
         await engine.dispose()
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description=__doc__.split("\n")[0])
-    parser.add_argument("command", choices=sorted(COMMANDS))
-    parser.add_argument("email")
-    args = parser.parse_args(argv)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in SUPER_ADMIN_COMMANDS:
+        commands.add_parser(name).add_argument("email")
+    purge = commands.add_parser(
+        PURGE_COMMAND, help="Delete clicks older than CLICK_RETENTION_DAYS (run it daily)."
+    )
+    purge.add_argument("--dry-run", action="store_true", help="Only count them.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.command == PURGE_COMMAND:
+
+        def action(db: AsyncSession) -> Awaitable[str]:
+            return purge_clicks(db, dry_run=args.dry_run)
+    else:
+        command = SUPER_ADMIN_COMMANDS[args.command]
+
+        def action(db: AsyncSession) -> Awaitable[str]:
+            return command(db, args.email)
+
     try:
-        print(asyncio.run(_run(args.command, args.email)))
+        print(asyncio.run(_run(action)))
     except CliError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

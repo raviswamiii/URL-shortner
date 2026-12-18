@@ -37,6 +37,7 @@ Super admin access itself is never granted or removed here; the owner does that 
 | `npm run build` | Production build |
 | `npm start` | Serves the production build on port 3001 |
 | `npm run lint` | ESLint |
+| `npm test` | Unit tests in `tests/` (Node's built-in test runner) |
 
 ## Configuration
 

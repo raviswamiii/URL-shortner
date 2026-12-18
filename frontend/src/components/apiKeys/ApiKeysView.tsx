@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { KeyIcon } from "@/components/ui/icons";
 import { cardClass } from "@/components/ui/styles";
@@ -23,6 +23,11 @@ export function ApiKeysView() {
   // The new key's only copy in the browser; dropped when its dialog closes.
   const [created, setCreated] = useState<CreatedApiKey | null>(null);
   const [revoking, setRevoking] = useState<ApiKey | null>(null);
+  // The revoked key's card (and the button that opened the dialog) is gone, so focus moves to
+  // the list heading, or to the create form's heading once the list is empty.
+  const [revokedCount, setRevokedCount] = useState(0);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const createHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -44,6 +49,11 @@ export function ApiKeysView() {
     };
   }, [attempt, handleSessionExpired]);
 
+  useEffect(() => {
+    if (revokedCount === 0) return;
+    (listHeadingRef.current ?? createHeadingRef.current)?.focus();
+  }, [revokedCount]);
+
   const updateItems = useCallback((change: (items: ApiKey[]) => ApiKey[]) => {
     setLoaded((current) =>
       current?.list ? { ...current, list: { ...current.list, items: change(current.list.items) } } : current,
@@ -61,7 +71,12 @@ export function ApiKeysView() {
           <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl border-2 border-line bg-lavender">
             <KeyIcon width={18} height={18} />
           </span>
-          <h2 id="create-api-key-heading" className="font-display text-xl font-bold">
+          <h2
+            id="create-api-key-heading"
+            ref={createHeadingRef}
+            tabIndex={-1}
+            className="scroll-mt-24 font-display text-xl font-bold outline-none"
+          >
             Create an API key
           </h2>
         </div>
@@ -93,7 +108,12 @@ export function ApiKeysView() {
       {list && list.items.length === 0 ? <ApiKeysEmpty /> : null}
       {list && list.items.length > 0 ? (
         <section aria-labelledby="your-api-keys-heading" className="space-y-4">
-          <h2 id="your-api-keys-heading" className="font-display text-lg font-bold">
+          <h2
+            id="your-api-keys-heading"
+            ref={listHeadingRef}
+            tabIndex={-1}
+            className="scroll-mt-24 font-display text-lg font-bold outline-none"
+          >
             Your API keys{" "}
             <span className="text-sm font-medium text-muted tabular-nums">
               ({list.items.length} of {list.limit})
@@ -116,6 +136,7 @@ export function ApiKeysView() {
         onRevoked={(apiKey) => {
           setRevoking(null);
           updateItems((items) => items.filter((item) => item.id !== apiKey.id));
+          setRevokedCount((count) => count + 1);
         }}
         onSessionExpired={handleSessionExpired}
       />

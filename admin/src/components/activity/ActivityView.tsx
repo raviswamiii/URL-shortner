@@ -9,27 +9,37 @@ import { SearchField } from "@/components/panel/SearchField";
 import { EmptyState, ErrorState, ListCard, LoadingRows } from "@/components/panel/states";
 import { useAdminData } from "@/components/panel/useAdminData";
 import { useDebouncedValue } from "@/components/panel/useDebouncedValue";
-import { usePage } from "@/components/panel/usePage";
+import { useInitialListParams, useListParamsInAddress } from "@/components/panel/useListParams";
+import { useKeepPageInRange, usePage } from "@/components/panel/usePage";
 import { ActivityIcon } from "@/components/ui/adminIcons";
 import { PAGE_SIZE, listActivity, type ActivityEntry } from "@/lib/admin";
 import { ACTION_LABELS, actionLabel, formatDateTime, roleLabel } from "@/lib/format";
+import { SEARCH_RULE, type ListParamRules } from "@/lib/listParams";
 
 const ACTION_OPTIONS = [
   { value: "", label: "All actions" },
   ...Object.entries(ACTION_LABELS).map(([value, label]) => ({ value, label })),
 ];
 
+const LIST_RULES: ListParamRules<"q" | "action"> = {
+  q: SEARCH_RULE,
+  action: { fallback: "", options: ACTION_OPTIONS.map((option) => option.value) },
+};
+
 /** The append-only record of every change made in the panel. Nothing here can be edited. */
 export function ActivityView() {
-  const [search, setSearch] = useState("");
+  const initial = useInitialListParams(LIST_RULES);
+  const [search, setSearch] = useState(initial.values.q);
   const q = useDebouncedValue(search.trim());
-  const [action, setAction] = useState("");
+  const [action, setAction] = useState(initial.values.action);
   const filterKey = JSON.stringify([q, action]);
-  const [page, setPage] = usePage(filterKey);
+  const [page, setPage] = usePage(filterKey, initial.page);
+  useListParamsInAddress({ q, action }, page, LIST_RULES);
 
   const { data, error, loading, reload } = useAdminData(`${filterKey}:${page}`, () =>
     listActivity({ q, action, page }),
   );
+  useKeepPageInRange(data, loading, page, setPage);
 
   let content;
   if (error) content = <ErrorState message={error} onRetry={reload} />;
@@ -102,6 +112,9 @@ function Target({ entry }: { entry: ActivityEntry }) {
     );
   }
   if (entry.target_type === "link") return <span className="font-mono">/{entry.target_label}</span>;
+  if (entry.target_type === "domain") return <span className="font-mono break-all">{entry.target_label}</span>;
+  // API key labels are "name (prefix…)"; purge labels are "from before <date>". Neither reads well in quotes.
+  if (entry.target_type === "api_key" || entry.target_type === "clicks") return <span>{entry.target_label}</span>;
   return <span>&ldquo;{entry.target_label}&rdquo;</span>;
 }
 
@@ -116,5 +129,13 @@ function describeDetails(entry: ActivityEntry): string | null {
   if (typeof details.url === "string") parts.push(`Destination: ${details.url}`);
   if (typeof details.role === "string" && entry.target_type === "user") parts.push(`Role: ${roleLabel(details.role)}`);
   if (typeof details.received_at === "string") parts.push(`Received ${formatDateTime(details.received_at)}`);
+  if (typeof details.owner_email === "string") parts.push(`Owner: ${details.owner_email}`);
+  if (typeof details.links_removed === "number") parts.push(countLabel(details.links_removed, "link") + " deleted");
+  if (typeof details.access === "string") parts.push(details.access === "full" ? "Full access" : "Read only");
+  if (typeof details.deleted === "number") parts.push(countLabel(details.deleted, "click") + " deleted");
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+function countLabel(count: number, noun: string): string {
+  return `${count.toLocaleString()} ${noun}${count === 1 ? "" : "s"}`;
 }

@@ -541,7 +541,7 @@ Option 2:
 - *Hard delete.* Rejected: the alias would become free for anyone, and Phase 5 click history would lose its link.
 - *A `tags` table with a join table.* Rejected for now: an array column covers add, remove and filter with less code. It can be normalized later if tags gain their own properties.
 - *Editor on its own route (`/dashboard/links/[id]`).* Rejected: a dialog keeps list context and avoids dynamic-route work under Cache Components.
-- *Filters in the URL query string.* Deferred: `useSearchParams` needs a Suspense boundary under Cache Components; state-only filters are simpler for now.
+- *Filters in the URL query string.* Deferred: `useSearchParams` needs a Suspense boundary under Cache Components; state-only filters are simpler for now. (Done 2026-12-18 without `useSearchParams`: the Links page reads `window.location` when the dashboard opens there and mirrors changes with `history.replaceState`, which Next.js supports; `lib/linkListParams.ts`.)
 
 **Trade-offs:**
 
@@ -849,6 +849,40 @@ Option 2:
 - The API also answers on branded hosts (ADR-018).
 - The Plans page still lists "API access" as a Pro feature. Plans don't exist yet, so every account can use the API.
 - A lost key can't be shown again; it must be revoked and replaced.
+
+---
+
+### ADR-021: Click retention by a scheduled command; admin moderation of domains and API keys
+
+**Date:** 2026-12-18
+
+**Status:** Accepted. Approved by the owner ("approved, go with both domains/API keys and URL filters").
+
+**Context:** The privacy page and the analytics range promise clicks for up to 2 years, but nothing deleted older clicks. The admin panel could not see or act on an account's branded domains or API keys (ADR-018, ADR-020), and its list filters were lost on reload.
+
+**Decision:**
+- **Click retention.**
+  - `python -m app.cli purge-old-clicks [--dry-run]` deletes clicks older than `CLICK_RETENTION_DAYS` (default 730, at least 1). A click exactly at the cutoff is kept.
+  - It is run once a day by the server's scheduler, not inside the app, so several workers never run it at once and a slow purge never holds up requests.
+  - It deletes in batches of 10,000 by id, each batch committed on its own, so locks stay short and a stopped run loses nothing already deleted.
+  - A run that deleted something writes one `clicks.purge` entry (`admin_role` `cli`, target id 0, details: count, cutoff, days), committed with the last batch. A dry run only counts.
+  - Migration `0011` adds an index on `clicks.clicked_at` so the purge doesn't scan the table.
+- **Admin moderation of domains and keys.**
+  - `GET /api/v1/admin/users/{id}/domains` and `/api-keys` list the account's live domains (with live link counts) and live keys, never a key, its hash or a verification token. Any admin can read them.
+  - `DELETE /api/v1/admin/users/{id}/domains/{domain_id}` soft-deletes the domain and its links; the owner can add the domain again. `DELETE .../api-keys/{key_id}` revokes the key at once.
+  - Both follow the blocking rules (`_ensure_can_moderate`: not yourself, never a super admin, admins only by a super admin) and need CSRF. Each is logged (`domain.remove` with the owner and number of links removed, `api_key.revoke` with the owner and access).
+- **Admin list filters in the URL.** Users, Links, Messages and Activity read their filters and page from the address bar and keep it in step with `history.replaceState`, as the dashboard's Links page does (ADR-012 note). The rules come from each page's option lists, so only known values are accepted.
+
+**Alternatives considered:**
+- A background task in the app (startup loop or APScheduler): it runs once per worker and stops with the app.
+- A PostgreSQL `pg_cron` job: needs an extension the Docker image and most hosts don't have by default.
+- One `DELETE` for all old clicks: one long transaction and lock on a large table.
+- Restoring removed domains from the panel: links would come back without the owner asking; the owner can re-add the domain instead.
+
+**Consequences:**
+- Retention only happens once the scheduler is set up at deployment (README, Phase 11).
+- Deleted clicks are gone for good; old totals on the dashboard drop as clicks age out.
+- An admin who removes a domain also deletes its links; the confirmation dialog says how many.
 
 ---
 

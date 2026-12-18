@@ -6,13 +6,24 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { loginHref } from "@/config/navigation";
 import { isSessionExpired } from "@/lib/api";
 import type { AuthUser } from "@/lib/auth";
+import { DEFAULT_LINK_FILTERS, parseLinkListSearch } from "@/lib/linkListParams";
 import { getLinkSummary, listMyTags, type LinkSummary, type ShortenedLink } from "@/lib/links";
 import { DeleteLinkDialog } from "./DeleteLinkDialog";
 import { LinkEditorDialog } from "./LinkEditorDialog";
 import type { LinkFilterValues } from "./LinkFilters";
 
 const SEARCH_DELAY_MS = 300;
-export const DEFAULT_FILTERS: LinkFilterValues = { q: "", tag: "", status: "all", sort: "newest" };
+const LINKS_PATH = "/dashboard/links";
+export const DEFAULT_FILTERS: LinkFilterValues = DEFAULT_LINK_FILTERS;
+
+/**
+ * The filters in the address bar when the dashboard opens on the Links page, so a reload or a
+ * shared link shows the same list. `LinksView` keeps the address up to date.
+ */
+function initialFilters(): LinkFilterValues {
+  if (typeof window === "undefined" || window.location.pathname !== LINKS_PATH) return DEFAULT_FILTERS;
+  return parseLinkListSearch(window.location.search).filters;
+}
 
 type DashboardContextValue = {
   user: AuthUser;
@@ -61,8 +72,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [summary, setSummary] = useState<LinkSummary | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
-  const [filters, setFilters] = useState<LinkFilterValues>(DEFAULT_FILTERS);
-  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<LinkFilterValues>(initialFilters);
+  const [search, setSearch] = useState(filters.q);
   const [newLinkId, setNewLinkId] = useState<number | null>(null);
   const [editing, setEditing] = useState<ShortenedLink | null>(null);
   const [deleting, setDeleting] = useState<ShortenedLink | null>(null);

@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from typing import Annotated, NoReturn, TypeVar
 
 from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import func, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +24,9 @@ from app.admin.schemas import (
     AccountState,
     ActivityItem,
     ActivityListResponse,
+    AdminApiKeyListResponse,
+    AdminDomainItem,
+    AdminDomainListResponse,
     AdminLinkItem,
     AdminLinkListResponse,
     AdminLinkSort,
@@ -50,6 +53,7 @@ from app.admin.schemas import (
     UserStats,
 )
 from app.api_keys.keys import revoke_all_api_keys
+from app.api_keys.schemas import ApiKeyResponse
 from app.authorization import (
     AdminUser,
     AdminWriter,
@@ -58,7 +62,15 @@ from app.authorization import (
     SuperAdminUser,
     SuperAdminWriter,
 )
-from app.models import ADMIN_ROLES, AdminActivityLog, ContactMessage, Domain, Link, User
+from app.models import (
+    ADMIN_ROLES,
+    AdminActivityLog,
+    ApiKey,
+    ContactMessage,
+    Domain,
+    Link,
+    User,
+)
 from app.routes import DbSession, database_unavailable, single_link_click_count
 from app.schemas import PasswordChangeRequest
 from app.security import (
@@ -556,6 +568,143 @@ async def delete_user(
     )
     await _commit(db, "deleting account", "Unable to delete the account right now.")
     return _to_user_item(target)
+
+
+# Admin: an account's branded domains and API keys ------------------------------------------------
+
+
+@router.get("/users/{user_id}/domains", response_model=AdminDomainListResponse)
+async def list_user_domains(user_id: int, _: AdminUser, db: DbSession) -> AdminDomainListResponse:
+    """One account's branded domains (removed ones excluded), newest first, with link counts."""
+    await _get_or_404(db, User, user_id, "account")
+    link_count = func.count(Link.id)
+    try:
+        rows = (
+            await db.execute(
+                select(Domain, link_count)
+                .outerjoin(Link, and_(Link.domain_id == Domain.id, Link.deleted_at.is_(None)))
+                .where(Domain.user_id == user_id, Domain.deleted_at.is_(None))
+                .group_by(Domain.id)
+                .order_by(Domain.created_at.desc(), Domain.id.desc())
+            )
+        ).all()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(
+            exc, "listing domains", "Unable to load this account's domains."
+        ) from exc
+    return AdminDomainListResponse(
+        items=[
+            AdminDomainItem(
+                id=domain.id,
+                hostname=domain.hostname,
+                status="verified" if domain.verified_at is not None else "pending",
+                verified_at=domain.verified_at,
+                last_checked_at=domain.last_checked_at,
+                last_check_error=domain.last_check_error,
+                created_at=domain.created_at,
+                link_count=count,
+            )
+            for domain, count in rows
+        ]
+    )
+
+
+@router.delete("/users/{user_id}/domains/{domain_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_user_domain(
+    user_id: int, domain_id: int, admin: AdminWriter, db: DbSession
+) -> Response:
+    """Remove an account's domain and soft-delete its links, as the owner would; clicks are kept.
+
+    Same rules as blocking: not on your own account or a super admin's, and admins' accounts
+    only by a super admin. The owner can add the domain again (with a new token).
+    """
+    owner = await _get_or_404(db, User, user_id, "account")
+    _ensure_can_moderate(admin, owner, "moderate")
+    domain = await _get_or_404(db, Domain, domain_id, "domain", lock=True)
+    if domain.user_id != owner.id or domain.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Domain not found.")
+    now = datetime.now(UTC)
+    domain.deleted_at = now
+    # `updated_at` stays the owner's last edit (see _change_link).
+    removed = await db.execute(
+        update(Link)
+        .where(Link.domain_id == domain.id, Link.deleted_at.is_(None))
+        .values(deleted_at=now)
+    )
+    record_action(
+        db,
+        admin,
+        "domain.remove",
+        target_type="domain",
+        target_id=domain.id,
+        target_label=domain.hostname,
+        details={
+            "owner_id": owner.id,
+            "owner_email": owner.email,
+            "links_removed": removed.rowcount,
+            "verified": domain.verified_at is not None,
+        },
+    )
+    await _commit(db, "removing domain", "Unable to remove the domain right now.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/users/{user_id}/api-keys", response_model=AdminApiKeyListResponse)
+async def list_user_api_keys(user_id: int, _: AdminUser, db: DbSession) -> AdminApiKeyListResponse:
+    """One account's live API keys: name, first characters and use, never the key itself."""
+    await _get_or_404(db, User, user_id, "account")
+    try:
+        keys = (
+            await db.scalars(
+                select(ApiKey)
+                .where(ApiKey.user_id == user_id, ApiKey.revoked_at.is_(None))
+                .order_by(ApiKey.created_at.desc(), ApiKey.id.desc())
+            )
+        ).all()
+    except (SQLAlchemyError, OSError) as exc:
+        raise database_unavailable(
+            exc, "listing API keys", "Unable to load this account's API keys."
+        ) from exc
+    return AdminApiKeyListResponse(
+        items=[
+            ApiKeyResponse(
+                id=key.id,
+                name=key.name,
+                prefix=key.prefix,
+                access=key.access,
+                created_at=key.created_at,
+                last_used_at=key.last_used_at,
+            )
+            for key in keys
+        ]
+    )
+
+
+@router.delete("/users/{user_id}/api-keys/{key_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_user_api_key(
+    user_id: int, key_id: int, admin: AdminWriter, db: DbSession
+) -> Response:
+    """Revoke one of an account's API keys; it stops working on its next request.
+
+    Same rules as blocking (see remove_user_domain).
+    """
+    owner = await _get_or_404(db, User, user_id, "account")
+    _ensure_can_moderate(admin, owner, "moderate")
+    api_key = await _get_or_404(db, ApiKey, key_id, "API key", lock=True)
+    if api_key.user_id != owner.id or api_key.revoked_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found.")
+    api_key.revoked_at = datetime.now(UTC)
+    record_action(
+        db,
+        admin,
+        "api_key.revoke",
+        target_type="api_key",
+        target_id=api_key.id,
+        target_label=f"{api_key.name} ({api_key.prefix}…)",
+        details={"owner_id": owner.id, "owner_email": owner.email, "access": api_key.access},
+    )
+    await _commit(db, "revoking API key", "Unable to revoke the API key right now.")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # Admin: links ------------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
 > - The Contact page sends messages to the team (stored in the database; rate-limited).
-> - A separate admin panel in [`admin/`](admin/) lets admins moderate accounts, links and contact messages, with an activity log of every change.
+> - A separate admin panel in [`admin/`](admin/) lets admins moderate accounts, links, branded domains, API keys and contact messages, with an activity log of every change.
 > - Every visit to an active short link records an anonymous click (time, referring site, approximate location, language, device type, operating system and browser; bots excluded). The dashboard and the admin panel show each link's total clicks.
 > - `/dashboard/analytics` charts clicks for all links or one link over any range up to 2 years (in the browser's time zone): clicks over time, top referrers, countries, cities, languages, devices, operating systems and browsers, popular days and hours, and top links.
 >
@@ -115,6 +115,17 @@ Locally every visit comes from `127.0.0.1`, so the location stays empty in devel
 
 A domain is verified with a TXT record on `_shrto9-verify.<domain>`, which only works for a real public domain. Tests fake the DNS lookup. To try the flow locally, add a domain on `/dashboard/domains` and mark that test domain verified in the database. Then open a link with a `Host` header, for example `curl -H "Host: go.example.com" http://127.0.0.1:8000/<code>`. Only `localhost`, `127.0.0.1` and the hosts of `SHORT_BASE_URL` and `FRONTEND_URL` serve default links; any other host answers `404`. `BRANDED_DOMAIN_TARGET` (the CNAME target users are told to use) and HTTPS for branded domains are set up at deployment (Phase 11).
 
+### Deleting old clicks
+
+Clicks are kept for `CLICK_RETENTION_DAYS` days (default 730, the 2 years the analytics page and the privacy page promise). Older clicks are deleted by a command, run once a day by the server's scheduler (cron, a systemd timer, or the host's scheduled jobs), from inside `backend/`:
+
+```bash
+.venv/Scripts/python.exe -m app.cli purge-old-clicks --dry-run   # only counts
+.venv/Scripts/python.exe -m app.cli purge-old-clicks
+```
+
+On a Linux server the crontab line is, for example, `15 3 * * * cd /srv/shrto9/backend && .venv/bin/python -m app.cli purge-old-clicks`. It deletes in batches of 10,000, each in its own transaction, and records one "Deleted old clicks" entry in the admin activity log when it deleted anything. The app itself never deletes clicks, so several workers can't race each other.
+
 PostgreSQL is published on `127.0.0.1` only. Rate limits (`ANON_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `CONTACT_RATE_LIMIT_PER_HOUR`, `DOMAIN_VERIFY_RATE_LIMIT_PER_MINUTE`, `DOMAIN_CHECK_RATE_LIMIT_PER_MINUTE`, `API_KEY_RATE_LIMIT_PER_MINUTE`, `API_KEY_FAILURE_RATE_LIMIT_PER_MINUTE`) and the other backend settings are listed in `backend/.env.example`. Rate limits are kept in memory: each backend worker counts on its own and a restart resets them (a shared store comes in Phase 10). For production, set `COOKIE_SECURE=true` (HTTPS only) and `ENABLE_API_DOCS=false`.
 
 ## Admin panel
@@ -138,7 +149,9 @@ The admin panel is its own Next.js app in [`admin/`](admin/), on port 3001. It u
    npm run dev
    ```
 
-   Open http://localhost:3001 and log in. `npm run build`, `npm start` and `npm run lint` work as in `frontend/`. Copy `admin/.env.example` to `admin/.env.local` to change the URLs.
+   Open http://localhost:3001 and log in. `npm run build`, `npm start`, `npm run lint` and `npm test` work as in `frontend/`. Copy `admin/.env.example` to `admin/.env.local` to change the URLs.
+
+An account's page in the panel lists its branded domains and API keys (never a key or a verification token); admins can remove a domain (its links are deleted too) or revoke a key, under the same rules as blocking the account. The Users, Links, Messages and Activity lists keep their filters and page in the address bar, so a reload or a shared address shows the same list.
 
 Super admins create admin accounts in the panel. Each new admin gets a temporary password, shown once, and must replace it at first sign-in. Locally both apps share the cookie (cookies ignore the port), so logging out of one logs out of the other. In production, serve the panel on the same site as the API (for example `admin.` and `api.` subdomains of one domain), add its origin to `CORS_ORIGINS`, and set `COOKIE_SECURE=true`. See [`admin/README.md`](admin/README.md) and ADR-014.
 

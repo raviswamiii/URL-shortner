@@ -10,7 +10,8 @@ import { SearchField } from "@/components/panel/SearchField";
 import { EmptyState, ErrorState, ListCard, LoadingRows, Notice } from "@/components/panel/states";
 import { useAdminData } from "@/components/panel/useAdminData";
 import { useDebouncedValue } from "@/components/panel/useDebouncedValue";
-import { usePage } from "@/components/panel/usePage";
+import { useInitialListParams, useListParamsInAddress } from "@/components/panel/useListParams";
+import { useKeepPageInRange, usePage } from "@/components/panel/usePage";
 import { InboxIcon } from "@/components/ui/adminIcons";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { buttonClass } from "@/components/ui/styles";
@@ -24,12 +25,18 @@ import {
   type MessageState,
 } from "@/lib/admin";
 import { formatDateTime } from "@/lib/format";
+import { SEARCH_RULE, type ListParamRules } from "@/lib/listParams";
 
 const STATE_OPTIONS = [
   { value: "open", label: "Waiting for a reply" },
   { value: "handled", label: "Handled" },
   { value: "all", label: "All messages" },
 ];
+
+const LIST_RULES: ListParamRules<"q" | "state"> = {
+  q: SEARCH_RULE,
+  state: { fallback: "open", options: STATE_OPTIONS.map((option) => option.value) },
+};
 
 function deleteMessageAction(message: AdminMessage): PendingAction {
   return {
@@ -55,11 +62,13 @@ function deleteMessageAction(message: AdminMessage): PendingAction {
 /** Messages sent from the public Contact page: reply by email, then mark them handled. */
 export function MessagesView() {
   const { handleAuthError } = useAdminAuth();
-  const [search, setSearch] = useState("");
+  const initial = useInitialListParams(LIST_RULES);
+  const [search, setSearch] = useState(initial.values.q);
   const q = useDebouncedValue(search.trim());
-  const [state, setState] = useState<MessageState>("open");
+  const [state, setState] = useState(initial.values.state as MessageState);
   const filterKey = JSON.stringify([q, state]);
-  const [page, setPage] = usePage(filterKey);
+  const [page, setPage] = usePage(filterKey, initial.page);
+  useListParamsInAddress({ q, state }, page, LIST_RULES);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -68,6 +77,7 @@ export function MessagesView() {
   const { data, error, loading, reload } = useAdminData(`${filterKey}:${page}`, () =>
     listMessages({ q, state, page }),
   );
+  useKeepPageInRange(data, loading, page, setPage);
 
   // Marking handled changes nothing for the sender, so it runs without a confirmation step.
   async function toggleHandled(message: AdminMessage) {

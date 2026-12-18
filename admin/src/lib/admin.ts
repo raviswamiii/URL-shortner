@@ -93,6 +93,33 @@ export interface ActivityEntry {
   created_at: string;
 }
 
+export type DomainStatus = "pending" | "verified";
+
+/** A branded domain as an admin sees it: never its verification token. */
+export interface AdminDomain {
+  id: number;
+  hostname: string;
+  status: DomainStatus;
+  verified_at: string | null;
+  last_checked_at: string | null;
+  last_check_error: string | null;
+  created_at: string;
+  /** Links on the domain that aren't deleted; removing the domain deletes them. */
+  link_count: number;
+}
+
+export type ApiKeyAccess = "read" | "full";
+
+/** An API key as listed: never the key itself, only its first characters. */
+export interface AdminApiKey {
+  id: number;
+  name: string;
+  prefix: string;
+  access: ApiKeyAccess;
+  created_at: string;
+  last_used_at: string | null;
+}
+
 export interface AdminStats {
   users: { total: number; active: number; blocked: number; deleted: number; admins: number };
   links: {
@@ -170,6 +197,35 @@ export function deleteUser(id: number, confirmEmail: string): Promise<AdminUser>
     method: "DELETE",
     body: { confirm_email: confirmEmail },
     fallbackError: "Couldn't delete the account.",
+  });
+}
+
+export async function listUserDomains(id: number): Promise<AdminDomain[]> {
+  const data = await apiRequest<{ items: AdminDomain[] }>(`${ADMIN_API}/users/${id}/domains`, {
+    fallbackError: "Couldn't load this account's domains.",
+  });
+  return data.items;
+}
+
+/** Soft-deletes the domain and its links. The owner can add the domain again. */
+export async function removeUserDomain(userId: number, domainId: number): Promise<void> {
+  await apiRequest<null>(`${ADMIN_API}/users/${userId}/domains/${domainId}`, {
+    method: "DELETE",
+    fallbackError: "Couldn't remove the domain.",
+  });
+}
+
+export async function listUserApiKeys(id: number): Promise<AdminApiKey[]> {
+  const data = await apiRequest<{ items: AdminApiKey[] }>(`${ADMIN_API}/users/${id}/api-keys`, {
+    fallbackError: "Couldn't load this account's API keys.",
+  });
+  return data.items;
+}
+
+export async function revokeUserApiKey(userId: number, keyId: number): Promise<void> {
+  await apiRequest<null>(`${ADMIN_API}/users/${userId}/api-keys/${keyId}`, {
+    method: "DELETE",
+    fallbackError: "Couldn't revoke the API key.",
   });
 }
 

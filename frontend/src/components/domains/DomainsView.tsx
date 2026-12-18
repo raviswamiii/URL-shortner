@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDashboard } from "@/components/dashboard/DashboardContext";
 import { GlobeIcon } from "@/components/ui/icons";
 import { cardClass } from "@/components/ui/styles";
@@ -19,6 +19,11 @@ export function DomainsView() {
   const [attempt, setAttempt] = useState(0);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [removing, setRemoving] = useState<BrandedDomain | null>(null);
+  // The removed domain's card (and the button that opened the dialog) is gone, so focus moves to
+  // the list heading, or to the add form's heading once the list is empty.
+  const [removedCount, setRemovedCount] = useState(0);
+  const listHeadingRef = useRef<HTMLHeadingElement>(null);
+  const addHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -40,6 +45,11 @@ export function DomainsView() {
     };
   }, [attempt, handleSessionExpired]);
 
+  useEffect(() => {
+    if (removedCount === 0) return;
+    (listHeadingRef.current ?? addHeadingRef.current)?.focus();
+  }, [removedCount]);
+
   const updateItems = useCallback((change: (items: BrandedDomain[]) => BrandedDomain[]) => {
     setLoaded((current) =>
       current?.list ? { ...current, list: { ...current.list, items: change(current.list.items) } } : current,
@@ -57,7 +67,12 @@ export function DomainsView() {
           <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl border-2 border-line bg-lavender">
             <GlobeIcon width={18} height={18} />
           </span>
-          <h2 id="add-domain-heading" className="font-display text-xl font-bold">
+          <h2
+            id="add-domain-heading"
+            ref={addHeadingRef}
+            tabIndex={-1}
+            className="scroll-mt-24 font-display text-xl font-bold outline-none"
+          >
             Add a domain
           </h2>
         </div>
@@ -82,7 +97,12 @@ export function DomainsView() {
       {list && list.items.length === 0 ? <DomainsEmpty /> : null}
       {list && list.items.length > 0 ? (
         <section aria-labelledby="your-domains-heading" className="space-y-4">
-          <h2 id="your-domains-heading" className="font-display text-lg font-bold">
+          <h2
+            id="your-domains-heading"
+            ref={listHeadingRef}
+            tabIndex={-1}
+            className="scroll-mt-24 font-display text-lg font-bold outline-none"
+          >
             Your domains{" "}
             <span className="text-sm font-medium text-muted tabular-nums">
               ({list.items.length} of {list.limit})
@@ -111,6 +131,7 @@ export function DomainsView() {
         onRemoved={(domain) => {
           setRemoving(null);
           updateItems((items) => items.filter((item) => item.id !== domain.id));
+          setRemovedCount((count) => count + 1);
         }}
         onSessionExpired={handleSessionExpired}
       />

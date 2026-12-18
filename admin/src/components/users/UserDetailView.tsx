@@ -15,9 +15,18 @@ import { usePage } from "@/components/panel/usePage";
 import { UsersIcon } from "@/components/ui/adminIcons";
 import { ChevronLeftIcon, LinkIcon } from "@/components/ui/icons";
 import { buttonClass, cardClass, textLinkClass } from "@/components/ui/styles";
-import { PAGE_SIZE, getUser, listUserLinks, type AdminUserDetail, type LinkStatusFilter } from "@/lib/admin";
+import {
+  PAGE_SIZE,
+  getUser,
+  listUserApiKeys,
+  listUserDomains,
+  listUserLinks,
+  type AdminUserDetail,
+  type LinkStatusFilter,
+} from "@/lib/admin";
 import { formatDate } from "@/lib/format";
 import { moderationBlocker, roleChangeBlocker } from "@/lib/permissions";
+import { UserApiKeysCard, UserDomainsCard } from "./AccountAccessCards";
 import { UserModerationButtons } from "./UserModerationButtons";
 import { changeRoleAction } from "./userActions";
 
@@ -69,12 +78,19 @@ function UserDetail({ userId }: { userId: number }) {
   const links = useAdminData(`user-links:${userId}:${linkStatus}:${page}`, () =>
     listUserLinks(userId, { status: linkStatus, page }),
   );
+  const domains = useAdminData(`user-domains:${userId}`, () => listUserDomains(userId));
+  const apiKeys = useAdminData(`user-keys:${userId}`, () => listUserApiKeys(userId));
+  const viewer = useAdminAccount();
+  // Removing a domain or revoking a key follows the same rules as blocking the account.
+  const canChangeAccess = account.data ? moderationBlocker(viewer, account.data) === null : false;
 
   function handleDone(message: string) {
     setPending(null);
     setNotice(message);
     account.reload();
     links.reload();
+    domains.reload();
+    apiKeys.reload();
   }
 
   let linksContent;
@@ -121,6 +137,13 @@ function UserDetail({ userId }: { userId: number }) {
           <StatTile label="Expired" value={account.data.links.expired} />
           <StatTile label="Disabled" value={account.data.links.disabled} attention />
           <StatTile label="Deleted" value={account.data.links.deleted} />
+        </div>
+      ) : null}
+
+      {account.data ? (
+        <div className="mt-6 grid gap-6 xl:grid-cols-2">
+          <UserDomainsCard user={account.data} state={domains} canChange={canChangeAccess} onAction={setPending} />
+          <UserApiKeysCard user={account.data} state={apiKeys} canChange={canChangeAccess} onAction={setPending} />
         </div>
       ) : null}
 

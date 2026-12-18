@@ -1,5 +1,16 @@
 import type { PendingAction } from "@/components/panel/ConfirmDialog";
-import { blockUser, changeRole, deleteUser, unblockUser, type AdminUser, type AssignableRole } from "@/lib/admin";
+import {
+  blockUser,
+  changeRole,
+  deleteUser,
+  removeUserDomain,
+  revokeUserApiKey,
+  unblockUser,
+  type AdminApiKey,
+  type AdminDomain,
+  type AdminUser,
+  type AssignableRole,
+} from "@/lib/admin";
 
 function Email({ user }: { user: AdminUser }) {
   return <strong className="break-all text-foreground">{user.email}</strong>;
@@ -63,6 +74,49 @@ export function deleteUserAction(user: AdminUser): PendingAction {
     run: async (typed) => {
       await deleteUser(user.id, typed);
       return `Deleted ${user.email}.`;
+    },
+  };
+}
+
+export function removeDomainAction(user: AdminUser, domain: AdminDomain): PendingAction {
+  const links = domain.link_count === 1 ? "its 1 short link" : `its ${domain.link_count.toLocaleString()} short links`;
+  return {
+    title: "Remove this domain?",
+    description: (
+      <>
+        <p>
+          <strong className="break-all text-foreground">{domain.hostname}</strong> is removed from <Email user={user} />
+          {domain.link_count > 0 ? <>, and {links} are deleted and stop redirecting at once.</> : "."}
+        </p>
+        <p>The owner can add the domain again later, but deleted links don&apos;t come back.</p>
+      </>
+    ),
+    confirmLabel: "Remove domain",
+    tone: "danger",
+    run: async () => {
+      await removeUserDomain(user.id, domain.id);
+      return `Removed ${domain.hostname}.`;
+    },
+  };
+}
+
+export function revokeApiKeyAction(user: AdminUser, apiKey: AdminApiKey): PendingAction {
+  return {
+    title: "Revoke this API key?",
+    description: (
+      <>
+        <p>
+          The key <strong className="break-words text-foreground">{apiKey.name}</strong> of <Email user={user} /> stops
+          working at once. Anything that uses it gets refused.
+        </p>
+        <p>The owner can create a new key from their dashboard.</p>
+      </>
+    ),
+    confirmLabel: "Revoke key",
+    tone: "danger",
+    run: async () => {
+      await revokeUserApiKey(user.id, apiKey.id);
+      return `Revoked ${apiKey.name}.`;
     },
   };
 }

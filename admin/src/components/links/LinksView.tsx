@@ -9,9 +9,11 @@ import { SearchField } from "@/components/panel/SearchField";
 import { EmptyState, ErrorState, ListCard, LoadingRows, Notice } from "@/components/panel/states";
 import { useAdminData } from "@/components/panel/useAdminData";
 import { useDebouncedValue } from "@/components/panel/useDebouncedValue";
-import { usePage } from "@/components/panel/usePage";
+import { useInitialListParams, useListParamsInAddress } from "@/components/panel/useListParams";
+import { useKeepPageInRange, usePage } from "@/components/panel/usePage";
 import { LinkIcon } from "@/components/ui/icons";
 import { PAGE_SIZE, listLinks, type LinkSort, type LinkStatusFilter } from "@/lib/admin";
+import { SEARCH_RULE, type ListParamRules } from "@/lib/listParams";
 import { LinkList } from "./LinkList";
 
 const STATUS_OPTIONS = [
@@ -28,20 +30,29 @@ const SORT_OPTIONS = [
   { value: "alias", label: "Short code A–Z" },
 ];
 
+const LIST_RULES: ListParamRules<"q" | "status" | "sort"> = {
+  q: SEARCH_RULE,
+  status: { fallback: "all", options: STATUS_OPTIONS.map((option) => option.value) },
+  sort: { fallback: "newest", options: SORT_OPTIONS.map((option) => option.value) },
+};
+
 /** Every short link on the platform, with disable, enable and delete. */
 export function LinksView() {
-  const [search, setSearch] = useState("");
+  const initial = useInitialListParams(LIST_RULES);
+  const [search, setSearch] = useState(initial.values.q);
   const q = useDebouncedValue(search.trim());
-  const [status, setStatus] = useState<LinkStatusFilter>("all");
-  const [sort, setSort] = useState<LinkSort>("newest");
+  const [status, setStatus] = useState(initial.values.status as LinkStatusFilter);
+  const [sort, setSort] = useState(initial.values.sort as LinkSort);
   const filterKey = JSON.stringify([q, status, sort]);
-  const [page, setPage] = usePage(filterKey);
+  const [page, setPage] = usePage(filterKey, initial.page);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useListParamsInAddress({ q, status, sort }, page, LIST_RULES);
 
   const { data, error, loading, reload } = useAdminData(`${filterKey}:${page}`, () =>
     listLinks({ q, status, sort, page }),
   );
+  useKeepPageInRange(data, loading, page, setPage);
   const filtered = q !== "" || status !== "all";
 
   let content;

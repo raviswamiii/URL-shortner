@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, field_validator
 
+from app.api_keys.schemas import ApiKeyResponse
+from app.domains.schemas import DomainStatus
 from app.schemas import check_person_name, normalize_email
 from app.shortener import EffectiveLinkStatus, LinkStatus
 
@@ -130,6 +132,29 @@ class AdminMessageListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class AdminDomainItem(BaseModel):
+    """A branded domain as an admin sees it: no verification token or DNS records."""
+
+    id: int
+    hostname: str
+    status: DomainStatus
+    verified_at: datetime | None
+    last_checked_at: datetime | None
+    last_check_error: str | None
+    created_at: datetime
+    # Links on the domain that aren't deleted; removing the domain deletes them.
+    link_count: int
+
+
+class AdminDomainListResponse(BaseModel):
+    items: list[AdminDomainItem]
+
+
+class AdminApiKeyListResponse(BaseModel):
+    # The same fields the owner sees: never the key itself.
+    items: list[ApiKeyResponse]
 
 
 class ActivityItem(BaseModel):

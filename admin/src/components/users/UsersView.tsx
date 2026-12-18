@@ -9,10 +9,12 @@ import { SearchField } from "@/components/panel/SearchField";
 import { EmptyState, ErrorState, ListCard, LoadingRows, Notice } from "@/components/panel/states";
 import { useAdminData } from "@/components/panel/useAdminData";
 import { useDebouncedValue } from "@/components/panel/useDebouncedValue";
-import { usePage } from "@/components/panel/usePage";
+import { useInitialListParams, useListParamsInAddress } from "@/components/panel/useListParams";
+import { useKeepPageInRange, usePage } from "@/components/panel/usePage";
 import { UsersIcon } from "@/components/ui/adminIcons";
 import { PAGE_SIZE, listUsers, type AccountState, type UserSort } from "@/lib/admin";
 import type { Role } from "@/lib/auth";
+import { SEARCH_RULE, type ListParamRules } from "@/lib/listParams";
 import { UserModerationButtons } from "./UserModerationButtons";
 import { UserRow } from "./UserRow";
 
@@ -35,21 +37,31 @@ const SORT_OPTIONS = [
   { value: "email", label: "Email A–Z" },
 ];
 
+const LIST_RULES: ListParamRules<"q" | "role" | "state" | "sort"> = {
+  q: SEARCH_RULE,
+  role: { fallback: "", options: ROLE_OPTIONS.map((option) => option.value) },
+  state: { fallback: "all", options: STATE_OPTIONS.map((option) => option.value) },
+  sort: { fallback: "newest", options: SORT_OPTIONS.map((option) => option.value) },
+};
+
 /** Every account, searchable and filterable, with block, unblock and delete. */
 export function UsersView() {
-  const [search, setSearch] = useState("");
+  const initial = useInitialListParams(LIST_RULES);
+  const [search, setSearch] = useState(initial.values.q);
   const q = useDebouncedValue(search.trim());
-  const [role, setRole] = useState<"" | Role>("");
-  const [state, setState] = useState<"all" | AccountState>("all");
-  const [sort, setSort] = useState<UserSort>("newest");
+  const [role, setRole] = useState(initial.values.role as "" | Role);
+  const [state, setState] = useState(initial.values.state as "all" | AccountState);
+  const [sort, setSort] = useState(initial.values.sort as UserSort);
   const filterKey = JSON.stringify([q, role, state, sort]);
-  const [page, setPage] = usePage(filterKey);
+  const [page, setPage] = usePage(filterKey, initial.page);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  useListParamsInAddress({ q, role, state, sort }, page, LIST_RULES);
 
   const { data, error, loading, reload } = useAdminData(`${filterKey}:${page}`, () =>
     listUsers({ q, role, state, sort, page }),
   );
+  useKeepPageInRange(data, loading, page, setPage);
   const filtered = q !== "" || role !== "" || state !== "all";
 
   let content;

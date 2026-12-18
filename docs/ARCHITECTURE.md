@@ -52,21 +52,21 @@
 │   ├── requirements.txt   Runtime dependencies (FastAPI, Uvicorn, SQLAlchemy, asyncpg, Alembic, pwdlib, PyJWT, ua-parser, maxminddb)
 │   ├── requirements-dev.txt  Test & lint dependencies (pytest, pytest-asyncio, httpx, ruff)
 │   ├── alembic.ini        Alembic configuration
-│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`, `0008_branded_domains.py`, `0009_api_keys.py`)
+│   ├── alembic/           Async migration environment and versions (`0001_create_links_table.py`, `0002_add_users_and_link_owner.py`, `0003_link_management.py`, `0004_contact_messages.py`, `0005_admin_roles.py`, `0006_audit_log_hardening.py`, `0007_clicks.py`, `0008_branded_domains.py`, `0009_api_keys.py`, `0010_drop_duplicate_users_email_unique.py`, `0011_clicks_clicked_at_index.py`)
 │   ├── main.py            FastAPI entrypoint, CORS (`allow_credentials=True`), lifespan, router wiring
 │   ├── app/
 │   │   ├── config.py      Settings loaded from `backend/.env`
 │   │   ├── database.py    AsyncEngine, async_sessionmaker, Base, get_db dependency
 │   │   ├── models.py      ORM models: User (with role, blocked/deleted state), Domain, Link, Click, ContactMessage, AdminActivityLog
 │   │   ├── authorization.py  Role dependencies: require_admin, require_super_admin (and their write and pending-password variants)
-│   │   ├── cli.py         Owner command: `python -m app.cli grant-super-admin|revoke-super-admin <email>`
+│   │   ├── cli.py         Owner commands: `python -m app.cli grant-super-admin|revoke-super-admin <email>`, `purge-old-clicks [--dry-run]`
 │   │   ├── admin/         Admin API: routes.py (`/api/v1/admin/*`, `/api/v1/admin/super/*`), queries.py, schemas.py, audit.py (activity log)
 │   │   ├── api_keys/      Public API keys (ADR-020): keys.py (generate, hash, revoke all), auth.py (key authentication, limits,
 │   │   │                  ApiReader/ApiWriter dependencies), schemas.py, routes.py (`/api/v1/api-keys*`)
 │   │   ├── analytics/     Analytics (ADR-017): routes.py (`/api/v1/analytics`, `/api/v1/links/{id}/analytics`, range checks), queries.py (grouped click queries), schemas.py
 │   │   ├── domains/       Branded domains (ADR-018): hostnames.py (domain checks, Host header parsing), dns_check.py (TXT lookup),
 │   │   │                  queries.py (verified and usable domains), schemas.py, routes.py (`/api/v1/domains*`, `/internal/domain-check`)
-│   │   ├── tracking/      Click tracking (ADR-016): parsing.py (referrer, language, device), geo.py (optional location database), recorder.py (build and save a click), counts.py (clicks per link)
+│   │   ├── tracking/      Click tracking (ADR-016): parsing.py (referrer, language, device), geo.py (optional location database), recorder.py (build and save a click), counts.py (clicks per link), retention.py (delete clicks older than CLICK_RETENTION_DAYS)
 │   │   ├── rate_limit.py  In-memory sliding-window rate limiter (anonymous shortening, login, sign-up, contact, domains, API keys); per process, swappable for Redis
 │   │   ├── schemas.py     Auth, health, and link Pydantic schemas
 │   │   ├── security.py    Argon2 hashing, JWT HttpOnly cookies, CSRF checks, auth dependencies
@@ -75,7 +75,7 @@
 │   │   ├── pages.py       Self-contained HTML page for unknown, expired and deleted short links
 │   │   └── routes.py      Auth (`/api/v1/auth/*`), link (`/api/v1/links*`, `/api/v1/tags`), account preferences, `/health`, and `/{short_code}`
 │   └── tests/             Unit & API tests (`test_links.py`, `test_auth.py`) and PostgreSQL integration tests
-│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`, `test_domains.py`, `test_api_keys.py`;
+│                          (`test_link_management.py`, `test_contact.py`, `test_admin_*.py`, `test_redirect_status.py`, `test_cli.py`, `test_click_tracking.py`, `test_analytics.py`, `test_domains.py`, `test_api_keys.py`, `test_click_retention.py`;
 │                          unit tests `test_tracking_parsing.py`, `test_tracking_geo.py`, `test_domain_names.py`;
 │                          fixtures in `conftest.py`, database from `TEST_DATABASE_URL`)
 ├── admin/                 Separate Next.js admin panel (port 3001, ADR-014)
@@ -84,9 +84,12 @@
 │   ├── src/app/           login, change-password, and the `(panel)` group: overview, users, users/[id], links, messages,
 │   │                      activity, super-admin; robots.ts disallows everything
 │   ├── src/components/    auth/ (AdminAuthProvider, LoginForm, ChangePasswordForm), panel/ (shell, nav, states, ConfirmDialog,
-│   │                      useAdminData), users/, links/, messages/, activity/, overview/, super-admin/;
+│   │                      useAdminData, usePage, useListParams), users/ (incl. AccountAccessCards: domains and API keys),
+│   │                      links/, messages/, activity/, overview/, super-admin/;
 │   │                      ui/, forms/ and theme/ are copies of the frontend's (header comment names the source)
-│   └── src/lib/           api.ts (copy), auth.ts, admin.ts (typed admin API calls), format.ts, permissions.ts
+│   ├── src/lib/           api.ts (copy), auth.ts, admin.ts (typed admin API calls), format.ts, permissions.ts,
+│   │                      listParams.ts (list filters and page in the address bar)
+│   └── tests/             Node test runner unit tests for pure helpers (`npm test`)
 ├── frontend/               Next.js + TypeScript web application
 │   ├── AGENTS.md           Next.js-generated agent notes (re-added by `next dev`; keep it)
 │   ├── .env.example        Documents NEXT_PUBLIC_SITE_URL and NEXT_PUBLIC_API_URL
@@ -130,7 +133,8 @@
 │   │                       analytics.ts (API call and types), analyticsRange.ts (date presets and range checks),
 │   │                       domains.ts (domain API calls and types), domainName.ts (domain input check),
 │   │                       qr.ts (QR matrix, style, SVG, PNG scale, file names), qrImage.ts (canvas PNG, download),
-│   │                       apiKeys.ts (API key calls and types), apiKeyName.ts (key name check)
+│   │                       apiKeys.ts (API key calls and types), apiKeyName.ts (key name check),
+│   │                       linkListParams.ts (the Links page's filters and page in the address bar)
 │   ├── tests/              Node built-in test runner tests for pure helpers (`npm test`)
 │   ├── public/             Static assets served as-is (currently empty)
 │   ├── next.config.ts      Next.js configuration
@@ -181,8 +185,9 @@
 - Pages: `app/dashboard/layout.tsx` wraps seven routes: `/dashboard` (Shorten), `/dashboard/overview`, `/dashboard/links`, `/dashboard/analytics`, `/dashboard/domains`, `/dashboard/api-keys` and `/dashboard/settings`. New dashboard features get their own route here and an entry in `DASHBOARD_PAGES` (`DashboardNav.tsx`). Each page exports `instant = false`, because the layout shows a "checking your session" screen in its place until the sign-in is confirmed.
 - Layout: `SiteChrome` in the root layout hides the site navbar and footer on `/dashboard*`. The dashboard draws a sticky sidebar from 1280px (`xl`) (page menu; the signed-in account and Log out at the bottom) and a sticky top bar (page title, link search, theme switch). Below 1280px a menu button in the top bar drops a panel with the pages and the account with Log out (`DashboardMobileMenu`, the same pattern as the site's `MobileMenu`). The sidebar breakpoint is chosen so the layout only changes one way while the window narrows: with the sidebar the content is still at least 960px wide, above the 56rem (896px) container width where `LinkList` switches from table to cards. A lower breakpoint would make the content wider just below it than just above it, flipping the table and cards back and forth.
 - `DashboardProvider` (`DashboardContext.tsx`) redirects signed-out visitors, loads the tag list (`GET /api/v1/tags`) and the counts (`GET /api/v1/links/summary`), and holds what several pages share: the links filters, the top bar search (applied to `filters.q` 300 ms after typing stops; Enter opens the Links page), the id of a just-created link, and the edit and delete dialogs. `reloadKey` changes after any create, edit or delete, and every page that lists links reloads on it.
+- On the Links page the filters, sort and page are mirrored in the address bar (`lib/linkListParams.ts`). The provider reads them when the dashboard opens on `/dashboard/links`; `LinksView` reads the page and updates the query with `history.replaceState` (no new history entries), so a reload or a shared link shows the same list. Invalid values fall back to the defaults.
 - Shorten: the command bar in a lavender hero, then a card with the new short link and a copy button. Overview: four count cards, each opening the Links page filtered to that status, and the five newest links. Links: the full table with status, tag and sort menus and paging (`GET /api/v1/links`). Settings: `ExpiryDefaultsCard` and `ChangePasswordCard` (with "revoke all API keys").
-- API keys (ADR-020): `/dashboard/api-keys` lists keys (name, access, prefix, created, last used). Creating one asks for a name, the access level and the account password; `NewApiKeyDialog` shows the key once with Copy. The key lives only in that dialog's parent state and is dropped when it closes. Revoke asks first.
+- API keys (ADR-020): `/dashboard/api-keys` lists keys (name, access, prefix, created, last used). Creating one asks for a name, the access level and the account password; `NewApiKeyDialog` shows the key once with Copy. The key lives only in that dialog's parent state and is dropped when it closes. Revoke asks first; afterwards focus moves to the list heading, or to the create heading when no key is left. The Domains page does the same after Remove.
 - Domains (ADR-018): `/dashboard/domains` adds a domain (checked as typed by `checkDomainInput`, with the backend's rules). Each domain card shows its status, the TXT and CNAME records with copy buttons, and "Check now" with the last error. Remove asks first, with the link count. The Shorten page's Customize panel shows a Domain menu once the user has a verified domain; the alias check follows the chosen domain.
 - Analytics (ADR-017): `/dashboard/analytics` shows all links; `?link={id}` shows one link (opened from a link's click count or the table's chart icon). A filter row (presets 7 days to 2 years, custom From/To dates, Day/Week/Month) sits above summary tiles, the clicks chart, ranked lists (referrers, countries, cities, languages, devices, operating systems, browsers), the weekday-by-hour heatmap and, for all links, the top links table. Ranges use the browser's time zone. Charts are plain HTML and CSS with hover and keyboard read-outs and a table view. A refetch keeps the previous figures on screen, dimmed. Loading, no clicks, error with retry, link not found and session expiry each have their own state.
 - `LinkList` shows the links as a `LinkTable` (a real `<table>`) when its card is at least 56rem wide and as one `LinkCard` per link below that (a container query hides the other), so it never scrolls sideways. A card has a lavender header with the short URL and Copy link, labelled icon tiles (Destination, Status, Tags, Created; two columns from 28rem) and Open / Edit / Delete. A newly created link is highlighted.
@@ -273,7 +278,7 @@ Implemented for Phases 2–4 in `backend/` (FastAPI 0.168.1, Python 3.11):
 
 PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data`) and is accessed asynchronously via SQLAlchemy 2.0 + `asyncpg`. Schema changes are managed with Alembic (`backend/alembic/`).
 - **`users` table (`0002_users_and_owner`, `0003_link_management`):**
-  - `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`, unique indexed), `password_hash` (`VARCHAR(255)`), `created_at` (`TIMESTAMPTZ`);
+  - `id` (`BIGINT` PK), `name` (`VARCHAR(120)`), `email` (`VARCHAR(255)`, unique index `ix_users_email`; `0010` dropped a duplicate unique constraint), `password_hash` (`VARCHAR(255)`), `created_at` (`TIMESTAMPTZ`);
   - `default_expiry_days` (`INTEGER` nullable, check 1–3650);
   - `role` (`VARCHAR(16)`, default `user`, check `user`/`admin`/`super_admin`), `blocked_at`, `deleted_at` (`TIMESTAMPTZ`, nullable), `must_change_password` (`BOOLEAN`, default false) (`0005_admin_roles`).
 - **`links` table (`0001_create_links`, `0002_users_and_owner`, `0003_link_management`):**
@@ -295,7 +300,8 @@ PostgreSQL 16 runs via Docker (`docker-compose.yml`, named volume `postgres_data
   - Partial unique indexes: `(user_id, hostname)` where not deleted; `hostname` where verified and not deleted.
 - **`clicks` table (`0007_clicks`, ADR-016):**
   - `id` (`BIGINT` PK), `link_id` (FK → `links.id`, `ON DELETE CASCADE`), `clicked_at` (`TIMESTAMPTZ`, default `now()`), `referrer_host` (`VARCHAR(255)`), `country_code` (`CHAR(2)`), `city` (`VARCHAR(120)`), `language` (`VARCHAR(35)`), `device_type` (`VARCHAR(10)`, check `mobile`/`tablet`/`desktop`/`other`), `os` and `browser` (`VARCHAR(60)`). Every column but `device_type` and `clicked_at` may be NULL.
-  - Index `ix_clicks_link_id_clicked_at` on `(link_id, clicked_at)`.
+  - Index `ix_clicks_link_id_clicked_at` on `(link_id, clicked_at)`, and `ix_clicks_clicked_at` on `clicked_at` for the retention purge (`0011`).
+  - Rows older than `CLICK_RETENTION_DAYS` (730) are deleted by `python -m app.cli purge-old-clicks`, run daily by the server's scheduler, in batches of 10,000 (one transaction each); one `clicks.purge` activity log entry per run that deleted something.
   - No IP address, full referrer URL, full user agent or visitor identifier is stored.
 - **Test database:** integration tests use a separate `shrto9_test` database in the same container (`TEST_DATABASE_URL`), migrated with Alembic. Each test's changes are rolled back.
 
@@ -333,7 +339,7 @@ Implemented in Phase 3 (ADR-010):
 - API clients send `Authorization: Bearer <key>`. The backend hashes the key, loads the live key and its owner, applies the per-key limit, then runs the same route code as the dashboard; the `X-RateLimit-*` headers are added by the middleware in `main.py`.
 - QR codes are made in the browser from the `short_url` already in the page: no request is sent, and the code opens the short link, so it follows later destination changes.
 - The analytics page sends the browser's time zone and the chosen range; the backend checks the zone in PostgreSQL, converts the local midnights to UTC bounds and groups the clicks by local time in SQL. No figures are cached or stored.
-- The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
+- The admin panel's `AdminAuthProvider` loads `GET /api/v1/auth/me` (CSRF token) and `GET /api/v1/admin/me` (role). Pages load through `useAdminData`; changes go through a confirmation dialog, then reload the list. The Users, Links, Messages and Activity lists read their filters and page from the address bar once (`useInitialListParams`) and keep it in step with `history.replaceState` (`useListParamsInAddress`); invalid values fall back to the defaults and a page past the end steps back to the last page. An account's page also loads `GET /api/v1/admin/users/{id}/domains` and `/api-keys`; Remove and Revoke send `DELETE` to `/domains/{domain_id}` and `/api-keys/{key_id}` under the same rules as blocking the account, each logged in the activity log. A `401` or a lost role signs the admin out of the panel; a temporary password sends them to `/change-password`.
 
 ## 10. External Integrations
 
@@ -350,6 +356,10 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-18: Admin panel shows an account's branded domains and API keys with Remove and Revoke; admin list filters in the URL (`lib/listParams.ts`); click retention (`app/tracking/retention.py`, `purge-old-clicks`, migration `0011` index on `clicks.clicked_at`).
+
+2026-12-18: Small fixes: migration `0010` (duplicate `users.email` constraint dropped), Links page filters in the URL (`lib/linkListParams.ts`), focus after revoking a key or removing a domain.
 
 2026-12-17: Phase 9 public REST API (ADR-020): `api_keys` table, `app/api_keys/`, key-only Bearer authentication on nine routes, per-key and per-IP limits, user password change with optional key revocation, `/dashboard/api-keys`, `/api-docs` from `content/apiEndpoints.json`.
 

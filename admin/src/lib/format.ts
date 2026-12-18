@@ -70,6 +70,9 @@ export const ACTION_LABELS: Record<string, string> = {
   "message.delete": "Deleted message",
   "super_admin.grant": "Granted super admin",
   "super_admin.revoke": "Removed super admin",
+  "domain.remove": "Removed domain",
+  "api_key.revoke": "Revoked API key",
+  "clicks.purge": "Deleted old clicks",
 };
 
 export function actionLabel(action: string): string {

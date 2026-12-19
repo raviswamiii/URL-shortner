@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { readField, useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
+import { useResetWhenHidden } from "@/components/forms/useResetWhenHidden";
 import { buttonClass } from "@/components/ui/styles";
 import { dashboardHref } from "@/config/navigation";
 import { loginAccount } from "@/lib/auth";
@@ -32,6 +33,7 @@ export function LoginForm() {
   const { user, isLoading, sessionNotice, clearSessionNotice, setUser } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const formRef = useResetWhenHidden();
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -75,6 +77,7 @@ export function LoginForm() {
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={handleSubmit}
       onChange={onFormChange}

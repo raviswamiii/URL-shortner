@@ -21,7 +21,7 @@ from app.api_keys.schemas import (
 )
 from app.config import settings
 from app.models import ApiKey, User
-from app.rate_limit import SlidingWindowRateLimiter
+from app.rate_limit import RateLimit, RateLimits
 from app.routes import CurrentUser, DbSession, WriteUser, database_unavailable
 from app.security import verify_password
 
@@ -30,9 +30,7 @@ MAX_API_KEYS_PER_ACCOUNT = 10
 API_KEY_NOT_FOUND = "API key not found."
 
 # Per account: each attempt checks the password, so guessing it here is as slow as logging in.
-api_key_create_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.auth_rate_limit_per_minute, window_seconds=60
-)
+api_key_create_rate_limiter = RateLimit("api-key-create", settings.auth_rate_limit_per_minute, 60)
 
 router = APIRouter(prefix="/api/v1/api-keys", tags=["api keys"])
 
@@ -70,16 +68,16 @@ async def list_api_keys(current_user: CurrentUser, db: DbSession) -> ApiKeyListR
 
 @router.post("", response_model=ApiKeyCreatedResponse, status_code=status.HTTP_201_CREATED)
 async def create_api_key(
-    payload: ApiKeyCreateRequest, current_user: WriteUser, db: DbSession, response: Response
+    payload: ApiKeyCreateRequest,
+    current_user: WriteUser,
+    db: DbSession,
+    limits: RateLimits,
+    response: Response,
 ) -> ApiKeyCreatedResponse:
     """Create a key. The answer is the only time the full key is ever sent; it isn't stored."""
-    retry_after = api_key_create_rate_limiter.check(f"user:{current_user.id}")
-    if retry_after is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Too many attempts. Try again in {retry_after}s.",
-            headers={"Retry-After": str(retry_after)},
-        )
+    await api_key_create_rate_limiter.enforce(
+        limits, str(current_user.id), message="Too many attempts. Try again in {retry_after}s."
+    )
     if not verify_password(payload.password, current_user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Your password is incorrect."

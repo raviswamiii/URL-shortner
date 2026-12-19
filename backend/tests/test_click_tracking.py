@@ -4,9 +4,12 @@ PostgreSQL tests use `api_client`, which writes clicks into the rolled-back test
 The unit tests at the top need no database.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -19,7 +22,7 @@ from app.database import get_db
 from app.models import Click, Link, User
 from app.tracking import recorder
 from app.tracking.geo import GeoLookup
-from app.tracking.recorder import build_click, record_click
+from app.tracking.recorder import ClickWriter, build_click, get_click_recorder, record_click
 from main import create_app
 from tests.conftest import ClientFactory, sign_up
 
@@ -100,14 +103,119 @@ async def test_record_click_logs_and_swallows_database_errors(
         async def __aexit__(self, *exc_info: object) -> None:
             return None
 
-        def add(self, _click: Click) -> None:
+        def add_all(self, _clicks: list[Click]) -> None:
             return None
 
-        async def commit(self) -> None:
+        async def flush(self) -> None:
             raise OperationalError("INSERT", {}, Exception("connection refused"))
 
-    await record_click(FailingSession, Click(link_id=1, device_type="other"))
+    await record_click(cast(Any, FailingSession), Click(link_id=1, device_type="other"))
     assert "Could not record a click: OperationalError" in caplog.text
+
+
+# Click writer (batches) -----------------------------------------------------------------------
+
+
+class _RecordingSession:
+    """Stands in for a database session and keeps each committed batch."""
+
+    def __init__(self, batches: list[list[Click]], fail: bool = False) -> None:
+        self.batches = batches
+        self.fail = fail
+        self.pending: list[Click] = []
+
+    async def __aenter__(self) -> "_RecordingSession":
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        return None
+
+    def add_all(self, clicks: list[Click]) -> None:
+        self.pending = list(clicks)
+
+    async def flush(self) -> None:
+        return None
+
+    async def execute(self, *_args: object) -> None:
+        """The rollup statements (tests/test_account_rollups.py covers them on PostgreSQL)."""
+        return None
+
+    async def commit(self) -> None:
+        if self.fail:
+            raise OperationalError("INSERT", {}, Exception("connection refused"))
+        self.batches.append(self.pending)
+
+
+def _writer(batches: list[list[Click]], fail: bool = False, **options: Any) -> ClickWriter:
+    # _RecordingSession stands in for AsyncSession; it has only what the writer calls.
+    session_factory = cast(Any, lambda: _RecordingSession(batches, fail))
+    return ClickWriter(lambda: session_factory, **options)
+
+
+def _clicks_for(count: int) -> list[Click]:
+    return [Click(link_id=index, device_type="desktop") for index in range(count)]
+
+
+async def test_click_writer_saves_waiting_clicks_in_one_transaction() -> None:
+    batches: list[list[Click]] = []
+    writer = _writer(batches)
+    clicks = _clicks_for(3)
+    for click in clicks:
+        await writer.record(click)
+    await writer.close()
+    assert batches == [clicks]
+
+
+async def test_click_writer_splits_large_batches_and_keeps_every_click() -> None:
+    batches: list[list[Click]] = []
+    writer = _writer(batches, max_batch=2)
+    clicks = _clicks_for(5)
+    for click in clicks:
+        await writer.record(click)
+    await writer.close()
+    assert [len(batch) for batch in batches] == [2, 2, 1]
+    assert [click for batch in batches for click in batch] == clicks
+
+
+async def test_click_writer_writes_after_the_delay_without_waiting_for_more() -> None:
+    batches: list[list[Click]] = []
+    writer = _writer(batches, max_delay=0.05)
+    [click] = _clicks_for(1)
+    await writer.record(click)
+    for _ in range(50):  # up to 1 second
+        if batches:
+            break
+        await asyncio.sleep(0.02)
+    assert batches == [[click]]
+    await writer.close()
+
+
+async def test_click_writer_drops_and_reports_clicks_beyond_the_limit(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    batches: list[list[Click]] = []
+    writer = _writer(batches, max_pending=2)
+    clicks = _clicks_for(3)
+    for click in clicks:
+        await writer.record(click)
+    with caplog.at_level(logging.WARNING, logger="app.tracking.recorder"):
+        await writer.close()
+    assert batches == [clicks[:2]]
+    assert "Dropped 1 clicks: too many were waiting to be saved." in caplog.text
+
+
+async def test_click_writer_logs_a_failed_batch(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    batches: list[list[Click]] = []
+    writer = _writer(batches, fail=True)
+    for click in _clicks_for(2):
+        await writer.record(click)
+    with caplog.at_level(logging.ERROR, logger="app.tracking.recorder"):
+        await writer.close()
+    assert batches == []
+    assert "Could not record 2 clicks: OperationalError" in caplog.text
+    await writer.close()  # closing twice is harmless
 
 
 # PostgreSQL ---------------------------------------------------------------------------------------
@@ -231,10 +339,87 @@ async def test_redirect_survives_a_failing_recorder(
     ) as client:
         with caplog.at_level(logging.ERROR, logger="app.tracking.recorder"):
             res = await client.get("/recfail1", follow_redirects=False)
+            await app.state.click_writer.close()  # what the server does at shutdown
 
     assert res.status_code == 302
     assert "Could not record a click: RuntimeError" in caplog.text
     assert await _clicks(pg_session, link.id) == []
+
+
+async def test_redirect_releases_its_session_before_the_click_is_recorded(
+    pg_session: AsyncSession,
+) -> None:
+    """A redirect holds at most one pooled connection at a time.
+
+    Its own session must close before the click is handed over for writing, which needs another
+    connection. Otherwise, under load, every connection ends up held by a sent redirect waiting
+    for its click and the pool deadlocks (found by the Phase 10 redirect benchmark).
+    """
+    link = Link(short_code="poolsafe", original_url="https://example.com/p")
+    pg_session.add(link)
+    await pg_session.flush()
+    events: list[str] = []
+    app = create_app()
+
+    async def override_get_db() -> AsyncIterator[AsyncSession]:
+        try:
+            yield pg_session
+        finally:
+            events.append("redirect session closed")
+
+    @asynccontextmanager
+    async def click_session() -> AsyncIterator[AsyncSession]:
+        yield pg_session
+
+    async def record(click: Click) -> None:
+        events.append("click handed over")
+        await record_click(click_session, click)
+
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_click_recorder] = lambda: record
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://localhost:8000"
+    ) as client:
+        res = await client.get("/poolsafe", follow_redirects=False)
+
+    assert res.status_code == 302
+    assert events == ["redirect session closed", "click handed over"]
+    assert len(await _clicks(pg_session, link.id)) == 1
+
+
+async def test_click_writer_saves_redirect_clicks_with_the_visit_time(
+    pg_session: AsyncSession,
+) -> None:
+    """The app's own writer (no test override) saves clicks in one batch, timed at the visit."""
+    link = Link(short_code="batched1", original_url="https://example.com/b")
+    pg_session.add(link)
+    await pg_session.flush()
+    app = create_app()
+
+    async def override_get_db() -> AsyncIterator[AsyncSession]:
+        yield pg_session
+
+    @asynccontextmanager
+    async def click_session() -> AsyncIterator[AsyncSession]:
+        yield pg_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    # A long delay, so the clicks are still waiting when checked below.
+    app.state.click_writer = ClickWriter(lambda: click_session, max_delay=60)
+    before = datetime.now(UTC)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://localhost:8000"
+    ) as client:
+        for _ in range(3):
+            res = await client.get("/batched1", follow_redirects=False)
+            assert res.status_code == 302
+    after = datetime.now(UTC)
+    assert await _clicks(pg_session, link.id) == []  # still waiting in memory
+    await app.state.click_writer.close()
+
+    clicks = await _clicks(pg_session, link.id)
+    assert len(clicks) == 3
+    assert all(before <= click.clicked_at <= after for click in clicks)
 
 
 async def test_redirect_survives_unreadable_click_details(

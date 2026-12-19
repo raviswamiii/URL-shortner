@@ -87,7 +87,7 @@ def link_list_order(sort: LinkSort) -> list[ColumnElement]:
     return [Link.created_at.desc(), Link.id.desc()]
 
 
-def link_summary_query(user_id: int, now: datetime) -> Select[tuple[int, int, int, int]]:
+def link_summary_query(user_id: int, now: datetime) -> Select[int, int, int, int]:
     """Total, expired, expiring-soon and disabled counts of one user's non-deleted links."""
     enabled = Link.disabled_at.is_(None)
     return (
@@ -102,7 +102,7 @@ def link_summary_query(user_id: int, now: datetime) -> Select[tuple[int, int, in
     )
 
 
-def user_tags_query(user_id: int) -> Select[tuple[str]]:
+def user_tags_query(user_id: int) -> Select[str]:
     """Distinct tags across one user's non-deleted links, alphabetically."""
     tag_rows = (
         select(func.unnest(Link.tags).label("tag"))

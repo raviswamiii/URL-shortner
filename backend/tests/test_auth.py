@@ -11,13 +11,16 @@ from app.models import Link, User
 from app.routes import anon_rate_limiter, login_rate_limiter, register_rate_limiter
 from app.security import (
     ACCESS_COOKIE_NAME,
+    CREDENTIAL_CLAIM,
     CSRF_COOKIE_NAME,
     DUMMY_PASSWORD_HASH,
     JWT_ALGORITHM,
+    credential_fingerprint,
     hash_password,
     verify_password,
 )
 from main import create_app
+from tests.conftest import use_memory_rate_limits
 
 
 class FakeAuthSession:
@@ -66,6 +69,14 @@ class FakeAuthSession:
                 return _Result([match] if match else [])
 
         return _Result([])
+
+    async def scalar(self, statement):
+        # The destination checks (app/abuse.py): these fakes have no blocked or branded domains.
+        # Nor ended sessions: revocation is tested on PostgreSQL (test_session_revocation.py).
+        sql = str(statement)
+        if "FROM blocked_domains" in sql or "FROM domains" in sql or "FROM revoked_sessions" in sql:
+            return None
+        raise NotImplementedError(sql)
 
     async def commit(self) -> None:
         for obj in self._pending:
@@ -116,6 +127,7 @@ async def _make_client(session: FakeAuthSession) -> AsyncIterator[AsyncClient]:
         yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    use_memory_rate_limits(app)
     # Browsers always send Origin on writes; verify_csrf requires it (ADR-014).
     async with AsyncClient(
         transport=ASGITransport(app=app),
@@ -222,9 +234,16 @@ async def test_expired_session_returns_401() -> None:
         )
         user_id = reg.json()["user"]["id"]
 
-        expired_at = int((datetime.now(UTC) - timedelta(minutes=5)).timestamp())
+        # A complete session token, as the app issues them, that expired 5 minutes ago.
+        issued_at = datetime.now(UTC) - timedelta(minutes=65)
         expired_token = jwt.encode(
-            {"sub": str(user_id), "exp": expired_at},
+            {
+                "sub": str(user_id),
+                CREDENTIAL_CLAIM: credential_fingerprint(session.users[user_id].password_hash),
+                "jti": "expired-session",
+                "iat": int(issued_at.timestamp()),
+                "exp": int((issued_at + timedelta(minutes=60)).timestamp()),
+            },
             settings.jwt_secret_key,
             algorithm=JWT_ALGORITHM,
         )

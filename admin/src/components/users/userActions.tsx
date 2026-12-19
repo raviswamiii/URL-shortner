@@ -4,12 +4,14 @@ import {
   changeRole,
   deleteUser,
   removeUserDomain,
+  resetTwoFactor,
   revokeUserApiKey,
   unblockUser,
   type AdminApiKey,
   type AdminDomain,
   type AdminUser,
   type AssignableRole,
+  type SetupCode,
 } from "@/lib/admin";
 
 function Email({ user }: { user: AdminUser }) {
@@ -121,15 +123,24 @@ export function revokeApiKeyAction(user: AdminUser, apiKey: AdminApiKey): Pendin
   };
 }
 
-export function changeRoleAction(user: AdminUser, role: AssignableRole): PendingAction {
+/** `twoFactorEnabled` (from the signed-in admin's account) says whether a new admin needs a 2FA setup code. */
+export function changeRoleAction(user: AdminUser, role: AssignableRole, twoFactorEnabled: boolean): PendingAction {
   const promote = role === "admin";
   return {
     title: promote ? "Make this account an admin?" : "Remove admin access?",
     description: promote ? (
-      <p>
-        <Email user={user} /> will be able to block and delete user accounts, moderate links and handle contact
-        messages. Every change they make is recorded in the activity log.
-      </p>
+      <>
+        <p>
+          <Email user={user} /> will be able to block and delete user accounts, moderate links and handle contact
+          messages. Every change they make is recorded in the activity log.
+        </p>
+        {twoFactorEnabled ? (
+          <p>
+            Before they can open the panel they need two-factor authentication: use &quot;New 2FA setup code&quot; next
+            to their name afterwards and give them the code.
+          </p>
+        ) : null}
+      </>
     ) : (
       <p>
         <Email user={user} /> becomes a regular user. The panel stops working for them on their next request.
@@ -140,6 +151,28 @@ export function changeRoleAction(user: AdminUser, role: AssignableRole): Pending
     run: async () => {
       await changeRole(user.id, role);
       return promote ? `${user.email} is now an admin.` : `${user.email} is no longer an admin.`;
+    },
+  };
+}
+
+/** Super admins only: turn off an admin's 2FA and show a new setup code (`onIssued`). */
+export function resetTwoFactorAction(user: AdminUser, onIssued: (code: SetupCode) => void): PendingAction {
+  return {
+    title: "Issue a new 2FA setup code?",
+    description: (
+      <>
+        <p>
+          Two-factor authentication is turned off for <Email user={user} /> and their recovery codes stop working.
+          Any session they have open loses panel access at once.
+        </p>
+        <p>You get a one-time setup code to give them, so they can set up their authenticator app again.</p>
+      </>
+    ),
+    confirmLabel: "Reset and issue code",
+    tone: "danger",
+    run: async () => {
+      onIssued(await resetTwoFactor(user.id));
+      return `Issued a new 2FA setup code for ${user.email}.`;
     },
   };
 }

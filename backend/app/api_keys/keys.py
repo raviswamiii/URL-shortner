@@ -9,8 +9,9 @@ import hashlib
 import re
 from datetime import datetime
 from secrets import token_urlsafe
+from typing import cast
 
-from sqlalchemy import update
+from sqlalchemy import CursorResult, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import API_KEY_PREFIX_LENGTH, ApiKey
@@ -42,9 +43,12 @@ def key_prefix(key: str) -> str:
 
 async def revoke_all_api_keys(db: AsyncSession, user_id: int, now: datetime) -> int:
     """Revoke every live key of the account; returns how many. The caller commits."""
-    result = await db.execute(
-        update(ApiKey)
-        .where(ApiKey.user_id == user_id, ApiKey.revoked_at.is_(None))
-        .values(revoked_at=now)
+    result = cast(
+        CursorResult,
+        await db.execute(
+            update(ApiKey)
+            .where(ApiKey.user_id == user_id, ApiKey.revoked_at.is_(None))
+            .values(revoked_at=now)
+        ),
     )
     return result.rowcount or 0

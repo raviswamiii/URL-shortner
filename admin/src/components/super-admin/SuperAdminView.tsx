@@ -9,13 +9,14 @@ import { EmptyState, ErrorState, ListCard, LoadingRows, Notice } from "@/compone
 import { useAdminData } from "@/components/panel/useAdminData";
 import { useDebouncedValue } from "@/components/panel/useDebouncedValue";
 import { UserRow } from "@/components/users/UserRow";
-import { changeRoleAction } from "@/components/users/userActions";
+import { changeRoleAction, resetTwoFactorAction } from "@/components/users/userActions";
 import { ShieldIcon, UsersIcon } from "@/components/ui/adminIcons";
 import { PlusIcon } from "@/components/ui/icons";
 import { buttonClass, cardClass } from "@/components/ui/styles";
 import { listAdmins, listUsers, type AdminUser, type CreatedAdmin } from "@/lib/admin";
 import { roleChangeBlocker } from "@/lib/permissions";
 import { CreateAdminDialog } from "./CreateAdminDialog";
+import { SetupCodeDialog, type IssuedSetupCode } from "./SetupCodeDialog";
 import { TemporaryPasswordDialog } from "./TemporaryPasswordDialog";
 
 /** Admin accounts and roles. Only super admins see this page; the backend refuses everyone else. */
@@ -36,10 +37,12 @@ export function SuperAdminView() {
 }
 
 function SuperAdminPanel() {
+  const twoFactorEnabled = useAdminAccount().two_factor_enabled;
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<CreatedAdmin | null>(null);
+  const [issued, setIssued] = useState<IssuedSetupCode | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const admins = useAdminData(`admins:${reloadKey}`, listAdmins);
@@ -77,7 +80,12 @@ function SuperAdminPanel() {
           ) : (
             <ul aria-busy={admins.loading} className={`divide-y-2 divide-line-soft ${admins.loading ? "opacity-60" : ""}`}>
               {admins.data.map((admin) => (
-                <UserRow key={admin.id} user={admin} actions={<AdminRoleAction admin={admin} onAction={setPending} />} />
+                <UserRow
+                  key={admin.id}
+                  user={admin}
+                  actions={<AdminRoleAction admin={admin} onAction={setPending} onIssued={setIssued} />}
+                />
+
               ))}
             </ul>
           )}
@@ -93,6 +101,7 @@ function SuperAdminPanel() {
           </p>
           <pre className="mt-3 overflow-x-auto rounded-xl border-2 border-line bg-lavender p-3 font-mono text-xs">
             {"python -m app.cli grant-super-admin <email>\npython -m app.cli revoke-super-admin <email>"}
+            {twoFactorEnabled ? "\npython -m app.cli issue-2fa-code <email>" : null}
           </pre>
         </section>
       </div>
@@ -109,25 +118,47 @@ function SuperAdminPanel() {
         }}
       />
       <TemporaryPasswordDialog created={created} onClose={() => setCreated(null)} />
+      <SetupCodeDialog issued={issued} onClose={() => setIssued(null)} />
     </>
   );
 }
 
-function AdminRoleAction({ admin, onAction }: { admin: AdminUser; onAction: (action: PendingAction) => void }) {
+function AdminRoleAction({
+  admin,
+  onAction,
+  onIssued,
+}: {
+  admin: AdminUser;
+  onAction: (action: PendingAction) => void;
+  onIssued: (issued: IssuedSetupCode) => void;
+}) {
   const viewer = useAdminAccount();
   if (admin.id === viewer.id) return <p className="text-sm text-muted">You</p>;
   if (admin.role === "super_admin") return <p className="text-sm text-muted">Server command only</p>;
   const blocker = roleChangeBlocker(viewer, admin);
   if (blocker) return <p className="text-sm text-muted">{blocker}</p>;
+  const reset = resetTwoFactorAction(admin, (code) => onIssued({ ...code, email: admin.email }));
   return (
-    <button type="button" onClick={() => onAction(changeRoleAction(admin, "user"))} className={buttonClass("secondary", "sm")}>
-      Remove admin
-    </button>
+    <div className="flex flex-wrap gap-2">
+      {viewer.two_factor_enabled ? (
+        <button type="button" onClick={() => onAction(reset)} className={buttonClass("secondary", "sm")}>
+          New 2FA setup code
+        </button>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => onAction(changeRoleAction(admin, "user", viewer.two_factor_enabled))}
+        className={buttonClass("secondary", "sm")}
+      >
+        Remove admin
+      </button>
+    </div>
   );
 }
 
 /** Finds an active user account by name or email and offers to make it an admin. */
 function PromoteUser({ reloadKey, onAction }: { reloadKey: number; onAction: (action: PendingAction) => void }) {
+  const twoFactorEnabled = useAdminAccount().two_factor_enabled;
   const [search, setSearch] = useState("");
   const q = useDebouncedValue(search.trim());
   const results = useAdminData(`promote:${q}:${reloadKey}`, () =>
@@ -154,7 +185,7 @@ function PromoteUser({ reloadKey, onAction }: { reloadKey: number; onAction: (ac
             key={user.id}
             user={user}
             actions={
-              <button type="button" onClick={() => onAction(changeRoleAction(user, "admin"))} className={buttonClass("primary", "sm")}>
+              <button type="button" onClick={() => onAction(changeRoleAction(user, "admin", twoFactorEnabled))} className={buttonClass("primary", "sm")}>
                 Make admin
               </button>
             }

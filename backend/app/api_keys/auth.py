@@ -25,10 +25,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api_keys.keys import hash_api_key, looks_like_api_key
+from app.client_ip import get_rate_limit_ip
 from app.config import settings
 from app.database import get_db
 from app.models import ApiKey, User
-from app.rate_limit import RateLimitResult, SlidingWindowRateLimiter, get_client_ip
+from app.rate_limit import RateLimit, RateLimitCounter, RateLimitResult, RateLimits
 from app.security import (
     ACCOUNT_BLOCKED_MESSAGE,
     get_current_user,
@@ -46,13 +47,11 @@ LAST_USED_RESOLUTION = timedelta(minutes=1)
 # Where the per-key limit result is kept for the response headers (see main.py).
 RATE_LIMIT_STATE_KEY = "api_rate_limit"
 
-# Per key: how many requests a program may make. In memory per worker (see app/rate_limit.py).
-api_key_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.api_key_rate_limit_per_minute, window_seconds=60
-)
+# Per key: how many requests a program may make (shared by every worker, app/rate_limit.py).
+api_key_rate_limiter = RateLimit("api-key", settings.api_key_rate_limit_per_minute, 60)
 # Per IP: failed key attempts, so guessing costs time and can't flood the database.
-api_key_failure_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.api_key_failure_rate_limit_per_minute, window_seconds=60
+api_key_failure_rate_limiter = RateLimit(
+    "api-key-failures-ip", settings.api_key_failure_rate_limit_per_minute, 60
 )
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
@@ -69,9 +68,10 @@ def rate_limit_headers(result: RateLimitResult) -> dict[str, str]:
     return headers
 
 
-def _failed_attempt(request: Request, detail: str) -> HTTPException:
+async def _failed_attempt(request: Request, limits: RateLimitCounter, detail: str) -> HTTPException:
     """401 for a bad key, or 429 once this IP has sent too many bad keys. Never echoes the key."""
-    retry_after = api_key_failure_rate_limiter.check(get_client_ip(request))
+    result = await api_key_failure_rate_limiter.hit(limits, get_rate_limit_ip(request))
+    retry_after = result.retry_after
     if retry_after is not None:
         return HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
@@ -85,7 +85,7 @@ def _failed_attempt(request: Request, detail: str) -> HTTPException:
     )
 
 
-def _bearer_key(request: Request) -> str | None:
+async def _bearer_key(request: Request, limits: RateLimitCounter) -> str | None:
     """The key from `Authorization: Bearer <key>`, or None when the header is absent."""
     header = request.headers.get("authorization")
     if header is None:
@@ -93,7 +93,7 @@ def _bearer_key(request: Request) -> str | None:
     scheme, _, value = header.strip().partition(" ")
     value = value.strip()
     if scheme.lower() != "bearer" or not value:
-        raise _failed_attempt(request, MALFORMED_HEADER_MESSAGE)
+        raise await _failed_attempt(request, limits, MALFORMED_HEADER_MESSAGE)
     return value
 
 
@@ -109,10 +109,12 @@ async def _record_use(db: AsyncSession, api_key: ApiKey, now: datetime) -> None:
         logger.warning("Couldn't record API key use: %s", type(exc).__name__)
 
 
-async def _authenticate_key(request: Request, db: AsyncSession, key: str) -> tuple[User, ApiKey]:
+async def _authenticate_key(
+    request: Request, db: AsyncSession, limits: RateLimitCounter, key: str
+) -> tuple[User, ApiKey]:
     """The account and key for a presented key, after the per-key rate limit."""
     if not looks_like_api_key(key):
-        raise _failed_attempt(request, INVALID_KEY_MESSAGE)
+        raise await _failed_attempt(request, limits, INVALID_KEY_MESSAGE)
     digest = hash_api_key(key)
     try:
         row = (
@@ -130,15 +132,15 @@ async def _authenticate_key(request: Request, db: AsyncSession, key: str) -> tup
         ) from exc
 
     if row is None:
-        raise _failed_attempt(request, INVALID_KEY_MESSAGE)
+        raise await _failed_attempt(request, limits, INVALID_KEY_MESSAGE)
     api_key, user = row
     # The lookup already matched the digest; compared again in constant time all the same.
     if not hmac.compare_digest(api_key.key_hash, digest) or user.deleted_at is not None:
-        raise _failed_attempt(request, INVALID_KEY_MESSAGE)
+        raise await _failed_attempt(request, limits, INVALID_KEY_MESSAGE)
     if user.blocked_at is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ACCOUNT_BLOCKED_MESSAGE)
 
-    result = api_key_rate_limiter.hit(f"key:{api_key.id}")
+    result = await api_key_rate_limiter.hit(limits, str(api_key.id))
     setattr(request.state, RATE_LIMIT_STATE_KEY, result)
     if not result.allowed:
         raise HTTPException(
@@ -155,36 +157,38 @@ def _require_full_access(api_key: ApiKey) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=READ_ONLY_KEY_MESSAGE)
 
 
-async def require_api_reader(request: Request, db: DbSession) -> User:
+async def require_api_reader(request: Request, db: DbSession, limits: RateLimits) -> User:
     """Reads: any live API key, or a browser session."""
-    key = _bearer_key(request)
+    key = await _bearer_key(request, limits)
     if key is None:
         return await get_current_user(request, db)
-    user, _ = await _authenticate_key(request, db, key)
+    user, _ = await _authenticate_key(request, db, limits, key)
     return user
 
 
-async def require_api_writer(request: Request, db: DbSession) -> User:
+async def require_api_writer(request: Request, db: DbSession, limits: RateLimits) -> User:
     """Changes: an API key with full access, or a browser session that passes the CSRF check."""
-    key = _bearer_key(request)
+    key = await _bearer_key(request, limits)
     if key is None:
         user = await get_current_user(request, db)
         verify_csrf(request)
         return user
-    user, api_key = await _authenticate_key(request, db, key)
+    user, api_key = await _authenticate_key(request, db, limits, key)
     _require_full_access(api_key)
     return user
 
 
-async def get_optional_link_creator(request: Request, db: DbSession) -> tuple[User | None, bool]:
+async def get_optional_link_creator(
+    request: Request, db: DbSession, limits: RateLimits
+) -> tuple[User | None, bool]:
     """Creating a link: a full-access key, a session, or nobody (anonymous, rate-limited).
 
     Returns (user, needs_csrf). A key request needs no CSRF token; a session request does.
     """
-    key = _bearer_key(request)
+    key = await _bearer_key(request, limits)
     if key is None:
         return await get_optional_current_user(request, db)
-    user, api_key = await _authenticate_key(request, db, key)
+    user, api_key = await _authenticate_key(request, db, limits, key)
     _require_full_access(api_key)
     return user, False
 

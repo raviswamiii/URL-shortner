@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { useAdminAuth } from "@/components/auth/AdminAuthProvider";
+import { useAdminAccount, useAdminAuth } from "@/components/auth/AdminAuthProvider";
 import { FormStatus, TextField } from "@/components/forms/fields";
 import { readField, useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
 import { Dialog } from "@/components/ui/Dialog";
@@ -43,6 +43,7 @@ export function CreateAdminDialog({ open, onClose, onCreated }: CreateAdminDialo
 
 function CreateAdminForm({ onClose, onCreated }: Omit<CreateAdminDialogProps, "open">) {
   const { handleAuthError } = useAdminAuth();
+  const twoFactorEnabled = useAdminAccount().two_factor_enabled;
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -69,8 +70,10 @@ function CreateAdminForm({ onClose, onCreated }: Omit<CreateAdminDialogProps, "o
   return (
     <form noValidate onSubmit={handleSubmit} onChange={onFormChange} aria-busy={submitting}>
       <p className="text-sm leading-relaxed text-muted">
-        The account gets a temporary password, shown once on the next screen. The new admin must replace it the first
-        time they sign in. To give an existing account admin access, promote it instead.
+        {twoFactorEnabled
+          ? "The account gets a temporary password and a two-factor setup code, both shown once on the next screen. The new admin replaces the password the first time they sign in, then sets up an authenticator app with the code."
+          : "The account gets a temporary password, shown once on the next screen. The new admin replaces it the first time they sign in."}{" "}
+        To give an existing account admin access, promote it instead.
       </p>
       <div className="mt-5 space-y-5">
         <TextField label="Name" name="name" autoComplete="off" maxLength={MAX_NAME_LENGTH} error={errors.name} />

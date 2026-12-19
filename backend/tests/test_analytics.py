@@ -74,8 +74,8 @@ async def _owner_and_link(
     return client, user_id, res.json()["id"]
 
 
-def _utc(*parts: int) -> datetime:
-    return datetime(*parts, tzinfo=UTC)
+def _utc(year: int, month: int, day: int, hour: int, minute: int = 0) -> datetime:
+    return datetime(year, month, day, hour, minute, tzinfo=UTC)
 
 
 async def _add_clicks(session: AsyncSession, link_id: int, *times: datetime, **fields) -> None:

@@ -3,25 +3,27 @@
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAdminAuth } from "@/components/auth/AdminAuthProvider";
+import { nextAuthStep } from "@/lib/authSteps";
 import { buttonClass } from "@/components/ui/styles";
 import { PanelSidebar } from "./PanelNav";
 import { PanelTopBar } from "./PanelTopBar";
 import { CenteredMessage } from "./states";
 
 /**
- * Wraps every panel page. Only a signed-in admin with a permanent password gets past it: others
- * go to log in, and a new admin goes to change their temporary password first. The backend
- * enforces the same rules on every request; this only keeps the screens consistent.
+ * Wraps every panel page. Only a signed-in admin with a permanent password and a session that
+ * passed 2FA gets past it: others go to log in, or to the step they still have to take (see
+ * `nextAuthStep`). The backend enforces the same rules on every request; this only keeps the
+ * screens consistent.
  */
 export function PanelShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { status, account, loadError, retry } = useAdminAuth();
-  const needsNewPassword = account?.must_change_password ?? false;
+  const pendingStep = account ? nextAuthStep(account) : null;
 
   useEffect(() => {
     if (status === "signed_out") router.replace("/login");
-    else if (status === "signed_in" && needsNewPassword) router.replace("/change-password");
-  }, [status, needsNewPassword, router]);
+    else if (status === "signed_in" && pendingStep) router.replace(pendingStep);
+  }, [status, pendingStep, router]);
 
   if (status === "unavailable") {
     return (
@@ -35,7 +37,7 @@ export function PanelShell({ children }: { children: ReactNode }) {
     );
   }
 
-  if (status !== "signed_in" || !account || needsNewPassword) {
+  if (status !== "signed_in" || !account || pendingStep) {
     return (
       <CenteredMessage>
         <p role="status" className="text-sm text-muted">

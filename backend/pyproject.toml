@@ -9,3 +9,9 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+# Non-strict (Phase 10). App and tests type-check clean since 2026-12-19; keep them that way.
+[tool.mypy]
+python_version = "3.11"
+files = ["app", "tests", "main.py"]
+ignore_missing_imports = true

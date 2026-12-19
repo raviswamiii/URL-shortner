@@ -94,13 +94,24 @@
 - [x] Rate limiting (in memory; Redis in Phase 10).
 - [x] Final API documentation (replace the Phase 1 preview).
 
-### Phase 10: Performance and security
-- [ ] Fast redirect path (Redis caching only if measurements show it is needed).
-- [ ] Abuse protection (phishing, malware, spam) and security review.
+### Phase 10: Performance, security and infrastructure (in progress, ADR-023)
+- [x] Dependencies pinned with hashes (`pip-tools`), reviewed and audited (`pip-audit`, `npm audit`); `mypy` added (2026-12-18).
+- [x] Redirect benchmark (`scripts/bench_redirects.py`); fixed the connection pool deadlock it found, pool settings and a per-statement timeout, clicks saved in batches (2026-12-18).
+- [x] Trusted proxies: one setting (`TRUSTED_PROXY_IPS`), `python -m app.serve` (2026-12-18).
+- [x] Rate limits in PostgreSQL (shared by every worker), no indefinite lockouts (2026-12-18).
+- [x] Abuse prevention (private addresses, other shorteners, blocked domains) on new links and destination edits (2026-12-18).
+- [x] Sessions ended at logout (JTI revocation) (2026-12-18).
+- [x] Two-factor authentication (TOTP) for admins and super admins, with setup codes and recovery codes (2026-12-19). Built and tested, but switched off by default (`ADMIN_TWO_FACTOR_ENABLED=false`, owner decision): admins sign in with their password only until it is turned on.
+- [x] PostgreSQL query and index review with large synthetic data (`scripts/seed_synthetic.py`, `scripts/bench_queries.py`): list-order indexes (migration `0017`), analytics in one pass, pagination bounded (2026-12-19).
+- [x] Account rollups for the analytics overview (owner decision, migration `0018`, ADR-023): two years of 3,400,000 clicks went from a timeout to about 3.5 s (2026-12-19). Faster still for the largest accounts is left for when real data calls for it (ADR-023, Known limits).
+- [x] Application logging (JSON lines, request ids, no query strings or parameters) and a plain `500` for unexpected errors; database backup and restore scripts with a tested restore (2026-12-19).
+- [x] Security review (OWASP, sensitive data and credentials); fixes include a separate `ADMIN_ORIGINS` list for admin writes and exact npm versions (2026-12-19).
+- [x] Measure redirects again and decide on caching: no cache, redirects did not slow down with 1,000,000 links (2026-12-19).
 
 ### Phase 11: Deployment and testing
 - [ ] Automated tests (unit, integration, end-to-end).
-- [ ] Production configuration, secrets and deployment.
+- [ ] Production configuration, secrets and deployment. From the Phase 10 security review: refuse to start with a short or placeholder `JWT_SECRET_KEY`, and set `COOKIE_SECURE=true`, `ENABLE_API_DOCS=false` and the production `CORS_ORIGINS`/`ADMIN_ORIGINS`.
+- [ ] Proxy: keep `GET /internal/domain-check` reachable only from the proxy (Phase 10 security review).
 - [ ] HTTPS certificates for branded domains and the real CNAME target (ADR-018).
 - [ ] Monitoring and logging.
 

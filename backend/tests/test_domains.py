@@ -589,10 +589,10 @@ async def test_the_root_redirect_sends_the_domain_root_away_without_a_click(
     assert await _click_total(pg_session) == 0
 
     # Every other host's root is unchanged: 404 with FastAPI's usual body.
-    for host in (None, "localhost", other["hostname"], "unknown.example-zz.com", "bad host"):
-        headers = {"Host": host} if host else {}
+    for other_host in (None, "localhost", other["hostname"], "unknown.example-zz.com", "bad host"):
+        headers = {"Host": other_host} if other_host else {}
         res = await ana.get("/", headers=headers, follow_redirects=False)
-        assert res.status_code == 404, host
+        assert res.status_code == 404, other_host
         assert res.json() == {"detail": "Not Found"}
 
 

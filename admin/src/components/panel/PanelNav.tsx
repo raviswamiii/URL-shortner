@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
 import { useAdminAccount, useAdminAuth } from "@/components/auth/AdminAuthProvider";
-import { ActivityIcon, InboxIcon, ShieldIcon, UsersIcon } from "@/components/ui/adminIcons";
+import { ActivityIcon, BanIcon, InboxIcon, ShieldIcon, UsersIcon } from "@/components/ui/adminIcons";
 import { CloseIcon, GridIcon, KeyIcon, LinkIcon, LogOutIcon, MenuIcon, type IconProps } from "@/components/ui/icons";
 import { Logo } from "@/components/ui/Logo";
 import { buttonClass, iconButtonClass } from "@/components/ui/styles";
@@ -23,6 +23,7 @@ export const PANEL_PAGES: readonly PanelPage[] = [
   { href: "/users", label: "Users", icon: UsersIcon },
   { href: "/links", label: "Links", icon: LinkIcon },
   { href: "/messages", label: "Messages", icon: InboxIcon },
+  { href: "/blocked-domains", label: "Blocked domains", icon: BanIcon },
   { href: "/activity", label: "Activity log", icon: ActivityIcon },
   { href: "/super-admin", label: "Super admin", icon: ShieldIcon, superAdminOnly: true },
 ];
@@ -106,6 +107,16 @@ function PanelAccount({ className = "", onNavigate }: { className?: string; onNa
           <LogOutIcon width={16} height={16} />
           Log out
         </button>
+        {account.two_factor_enabled ? (
+          <Link
+            href="/two-factor/recovery-codes"
+            onClick={onNavigate}
+            className={`${buttonClass("secondary", "sm")} col-span-2 px-2`}
+          >
+            <ShieldIcon width={16} height={16} />
+            Recovery codes
+          </Link>
+        ) : null}
       </div>
     </div>
   );

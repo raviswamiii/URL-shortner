@@ -15,7 +15,9 @@ from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.abuse import check_destination
 from app.api_keys.auth import ApiReader
+from app.client_ip import get_rate_limit_ip
 from app.config import settings
 from app.domains.dns_check import (
     DnsLookupError,
@@ -35,7 +37,7 @@ from app.domains.schemas import (
     DomainResponse,
 )
 from app.models import MAX_DOMAIN_CHECK_ERROR_LENGTH, Domain, Link, User
-from app.rate_limit import SlidingWindowRateLimiter, get_client_ip
+from app.rate_limit import RateLimit, RateLimits
 from app.routes import DbSession, WriteUser, database_unavailable
 
 # Same for every account until subscription plans exist (pending domains included).
@@ -50,25 +52,15 @@ RECORD_NOT_FOUND = (
 REDIRECT_LOOP = "Choose an address outside {hostname}, or visitors would be sent round in a loop."
 
 # Per account: each check asks DNS servers, so it can't be used to flood anyone's DNS.
-domain_verify_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.domain_verify_rate_limit_per_minute, window_seconds=60
+domain_verify_rate_limiter = RateLimit(
+    "domain-verify", settings.domain_verify_rate_limit_per_minute, 60
 )
 # Per IP: the certificate check is public, so it is cheap and limited.
-domain_check_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.domain_check_rate_limit_per_minute, window_seconds=60
+domain_check_rate_limiter = RateLimit(
+    "domain-certificate-check-ip", settings.domain_check_rate_limit_per_minute, 60
 )
 
 router = APIRouter(tags=["domains"])
-
-
-def _enforce(limiter: SlidingWindowRateLimiter, key: str, message: str) -> None:
-    retry_after = limiter.check(key)
-    if retry_after is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=message.format(retry_after=retry_after),
-            headers={"Retry-After": str(retry_after)},
-        )
 
 
 def _to_response(domain: Domain, link_count: int = 0) -> DomainResponse:
@@ -241,6 +233,7 @@ async def verify_domain(
     domain_id: int,
     current_user: WriteUser,
     db: DbSession,
+    limits: RateLimits,
     lookup: Annotated[TxtLookup, Depends(get_txt_lookup)],
 ) -> DomainResponse:
     """Look for the domain's TXT record and mark it verified when the token matches.
@@ -248,10 +241,8 @@ async def verify_domain(
     A failed check keeps the domain pending and stores why, for the dashboard. If another account
     verified the same hostname first, this answers 409 and the domain stays pending.
     """
-    _enforce(
-        domain_verify_rate_limiter,
-        f"user:{current_user.id}",
-        "Too many checks. Try again in {retry_after}s.",
+    await domain_verify_rate_limiter.enforce(
+        limits, str(current_user.id), message="Too many checks. Try again in {retry_after}s."
     )
     domain = await _get_owned_domain(db, domain_id, current_user)
     if domain.verified_at is not None:
@@ -308,6 +299,9 @@ async def update_domain_redirects(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail=REDIRECT_LOOP.format(hostname=domain.hostname),
             )
+        # Only a new address is checked, like a link's destination (ADR-023).
+        if url is not None and url != getattr(domain, field):
+            await check_destination(db, url)
         setattr(domain, field, url)
     try:
         await db.commit()
@@ -349,13 +343,16 @@ async def remove_domain(domain_id: int, current_user: WriteUser, db: DbSession) 
 async def certificate_check(
     request: Request,
     db: DbSession,
+    limits: RateLimits,
     domain: Annotated[str, Query(max_length=300)] = "",
 ) -> Response:
     """200 when `domain` is a verified branded domain, so a TLS server may get it a certificate.
 
     404 for anything else. The answer has no body and says nothing about the owner.
     """
-    _enforce(domain_check_rate_limiter, get_client_ip(request), "Too many requests.")
+    await domain_check_rate_limiter.enforce(
+        limits, get_rate_limit_ip(request), message="Too many requests."
+    )
     hostname = host_from_header(domain)
     try:
         found = await verified_domain_id(db, hostname) if hostname else None

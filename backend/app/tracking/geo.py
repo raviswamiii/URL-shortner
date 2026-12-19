@@ -69,7 +69,7 @@ class GeoLookup:
         self._unavailable = reader is None and self._path is None
 
     def _get_reader(self) -> GeoReader | None:
-        if self._reader is None and not self._unavailable:
+        if self._reader is None and not self._unavailable and self._path is not None:
             try:
                 self._reader = maxminddb.open_database(self._path)
             except (OSError, ValueError, maxminddb.InvalidDatabaseError) as exc:

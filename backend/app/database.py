@@ -21,7 +21,23 @@ class Base(DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
 
 
-engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+def _connect_args() -> dict:
+    if settings.db_statement_timeout_ms == 0:
+        return {}
+    return {"server_settings": {"statement_timeout": str(settings.db_statement_timeout_ms)}}
+
+
+engine = create_async_engine(
+    settings.database_url,
+    pool_size=settings.db_pool_size,
+    max_overflow=settings.db_max_overflow,
+    pool_timeout=settings.db_pool_timeout_seconds,
+    pool_recycle=settings.db_pool_recycle_seconds,
+    pool_pre_ping=settings.db_pool_pre_ping,
+    connect_args=_connect_args(),
+    # SQL errors and logs leave out the bound values, which can be emails or other user data.
+    hide_parameters=True,
+)
 async_session_factory = async_sessionmaker(engine, expire_on_commit=False)
 
 

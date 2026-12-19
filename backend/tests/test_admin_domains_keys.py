@@ -28,7 +28,7 @@ async def _actions(session: AsyncSession) -> list[tuple[str, str, dict]]:
             AdminActivityLog.action, AdminActivityLog.target_label, AdminActivityLog.details
         ).order_by(AdminActivityLog.id)
     )
-    return [tuple(row) for row in rows.all()]
+    return [(action, label, details) for action, label, details in rows.all()]
 
 
 async def test_admins_see_an_accounts_domains_and_keys_without_secrets(

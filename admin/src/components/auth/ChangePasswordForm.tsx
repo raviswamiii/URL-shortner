@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { CheckboxField, FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
+import { useResetWhenHidden } from "@/components/forms/useResetWhenHidden";
 import { buttonClass, textLinkClass } from "@/components/ui/styles";
 import { changePassword } from "@/lib/auth";
+import { nextAuthStep } from "@/lib/authSteps";
 import { useAdminAuth } from "./AdminAuthProvider";
 
 type Field = "currentPassword" | "newPassword" | "confirmPassword";
@@ -49,6 +51,7 @@ export function ChangePasswordForm() {
   const { status, account, handleAuthError, updateAccount, signOut } = useAdminAuth();
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const formRef = useResetWhenHidden();
 
   useEffect(() => {
     if (status === "signed_out") router.replace("/login");
@@ -65,7 +68,7 @@ export function ChangePasswordForm() {
         revokeApiKeys: formData.get("revokeApiKeys") === "on",
       });
       updateAccount(updated);
-      router.replace("/");
+      router.replace(nextAuthStep(updated) ?? "/");
     } catch (error) {
       if (!handleAuthError(error)) {
         setServerError(error instanceof Error ? error.message : "Couldn't change your password.");
@@ -92,6 +95,7 @@ export function ChangePasswordForm() {
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={handleSubmit}
       onChange={onFormChange}

@@ -8,12 +8,14 @@ worker would start it.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import cast
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import CursorResult, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.admin.audit import record_owner_cleanup
 from app.models import Click
+from app.tracking import rollups
 
 DEFAULT_BATCH_SIZE = 10_000
 
@@ -53,14 +55,23 @@ async def purge_old_clicks(
 
     deleted = 0
     while True:
-        batch = select(Click.id).where(too_old).order_by(Click.id).limit(batch_size)
-        result = await db.execute(
-            delete(Click)
-            .where(Click.id.in_(batch.scalar_subquery()))
-            .execution_options(synchronize_session=False)
+        batch = list(
+            await db.scalars(select(Click.id).where(too_old).order_by(Click.id).limit(batch_size))
+        )
+        # The accounts' rollups lose these clicks in the same transaction (ADR-023).
+        await rollups.remove_clicks(db, batch)
+        result = cast(
+            CursorResult,
+            await db.execute(
+                delete(Click)
+                .where(Click.id.in_(batch))
+                .execution_options(synchronize_session=False)
+            ),
         )
         deleted += result.rowcount
-        finished = result.rowcount < batch_size
+        finished = len(batch) < batch_size
+        if finished:
+            await rollups.drop_empty_rollups(db)
         if finished and deleted:
             record_owner_cleanup(
                 db,

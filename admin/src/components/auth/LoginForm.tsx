@@ -4,7 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { readField, useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
+import { useResetWhenHidden } from "@/components/forms/useResetWhenHidden";
 import { buttonClass } from "@/components/ui/styles";
+import { nextAuthStep } from "@/lib/authSteps";
 import { isValidEmail } from "@/lib/email";
 import { useAdminAuth } from "./AdminAuthProvider";
 
@@ -29,10 +31,11 @@ export function LoginForm() {
   const { status, account, notice, clearNotice, signIn } = useAdminAuth();
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const formRef = useResetWhenHidden();
 
   useEffect(() => {
     if (status === "signed_in" && account) {
-      router.replace(account.must_change_password ? "/change-password" : "/");
+      router.replace(nextAuthStep(account) ?? "/");
     }
   }, [status, account, router]);
 
@@ -59,6 +62,7 @@ export function LoginForm() {
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={handleSubmit}
       onChange={onFormChange}

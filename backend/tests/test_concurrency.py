@@ -23,7 +23,7 @@ from app.database import get_db
 from app.models import AdminActivityLog, User
 from app.security import hash_password
 from main import create_app
-from tests.conftest import TEST_ORIGIN
+from tests.conftest import TEST_ORIGIN, enable_two_factor
 
 # One random credential for every account these tests create.
 LOGIN_CREDENTIAL = secrets.token_urlsafe(16)
@@ -55,6 +55,10 @@ async def committed_db() -> AsyncIterator[SessionFactory]:
                 )
             )
             await connection.execute(text("DELETE FROM users WHERE email LIKE 'race-%'"))
+            # Counts from these logins, and the sessions ended when they passed 2FA, were
+            # committed; this is the separate test database.
+            await connection.execute(text("DELETE FROM rate_limit_counters"))
+            await connection.execute(text("DELETE FROM revoked_sessions"))
             await connection.execute(
                 text(
                     "ALTER TABLE admin_activity_logs ENABLE TRIGGER admin_activity_logs_append_only"
@@ -76,7 +80,10 @@ async def _create_user(factory: SessionFactory, name: str, role: str = "user") -
         return user.id
 
 
-async def _log_in(clients: list[AsyncClient], app: FastAPI, name: str) -> AsyncClient:
+async def _log_in_admin(
+    clients: list[AsyncClient], app: FastAPI, factory: SessionFactory, name: str
+) -> AsyncClient:
+    """Sign in an admin account and pass the 2FA check, which the admin endpoints require."""
     client = AsyncClient(
         transport=ASGITransport(app=app),
         base_url="http://localhost:8000",
@@ -89,6 +96,12 @@ async def _log_in(clients: list[AsyncClient], app: FastAPI, name: str) -> AsyncC
     )
     assert res.status_code == 200, res.text
     client.headers["X-CSRF-Token"] = res.json()["csrf_token"]
+    async with factory() as session:
+        user_id = await session.scalar(
+            select(User.id).where(User.email == f"race-{name}@example.com")
+        )
+        assert user_id is not None
+        await enable_two_factor(client, session, user_id)
     return client
 
 
@@ -147,9 +160,9 @@ async def test_racing_admin_changes_are_applied_one_after_the_other(
     app.dependency_overrides[get_db] = separate_session
     clients: list[AsyncClient] = []
     try:
-        sara = await _log_in(clients, app, "sara")
-        adam = await _log_in(clients, app, "adam")
-        ava = await _log_in(clients, app, "ava")
+        sara = await _log_in_admin(clients, app, committed_db, "sara")
+        adam = await _log_in_admin(clients, app, committed_db, "adam")
+        ava = await _log_in_admin(clients, app, committed_db, "ava")
 
         # Two admins block the same account at once: one succeeds, the other is told it already
         # happened, and the log holds one entry.

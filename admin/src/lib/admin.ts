@@ -296,6 +296,41 @@ export function listActivity(filters: ActivityFilters): Promise<Paged<ActivityEn
   });
 }
 
+// Blocked domains ----------------------------------------------------------------------------------
+
+/** A destination domain refused for new links, with all its subdomains (ADR-023). */
+export interface BlockedDomain {
+  id: number;
+  hostname: string;
+  reason: string;
+  created_at: string;
+  /** The admin who added it; null once that account is gone. */
+  created_by: { id: number; name: string } | null;
+}
+
+export type BlockedDomainFilters = { q: string; page: number };
+
+export function listBlockedDomains(filters: BlockedDomainFilters): Promise<Paged<BlockedDomain>> {
+  return apiRequest(withQuery(`${ADMIN_API}/blocked-domains`, { ...filters, page_size: PAGE_SIZE }), {
+    fallbackError: "Couldn't load blocked domains.",
+  });
+}
+
+export function blockDomain(input: { hostname: string; reason: string }): Promise<BlockedDomain> {
+  return apiRequest(`${ADMIN_API}/blocked-domains`, {
+    method: "POST",
+    body: input,
+    fallbackError: "Couldn't block the domain.",
+  });
+}
+
+export async function unblockDomain(id: number): Promise<void> {
+  await apiRequest<null>(`${ADMIN_API}/blocked-domains/${id}`, {
+    method: "DELETE",
+    fallbackError: "Couldn't unblock the domain.",
+  });
+}
+
 // Super admin --------------------------------------------------------------------------------------
 
 export function listAdmins(): Promise<AdminUser[]> {
@@ -315,6 +350,23 @@ export interface CreatedAdmin {
   user: AdminUser;
   /** Shown once. The backend stores only its hash and never logs it. */
   temporary_password: string;
+  /** One-time code for setting up two-factor authentication (ADR-023), shown once like the password. Null while 2FA is switched off. */
+  setup_code: string | null;
+  setup_code_expires_at: string | null;
+}
+
+/** A one-time 2FA setup code, shown once. */
+export interface SetupCode {
+  setup_code: string;
+  expires_at: string;
+}
+
+/** Turns off an admin's 2FA and issues a new setup code (super admins only; not for super admins). */
+export function resetTwoFactor(id: number): Promise<SetupCode> {
+  return apiRequest(`${ADMIN_API}/super/users/${id}/two-factor/reset`, {
+    method: "POST",
+    fallbackError: "Couldn't reset two-factor authentication.",
+  });
 }
 
 export function createAdmin(input: { name: string; email: string }): Promise<CreatedAdmin> {

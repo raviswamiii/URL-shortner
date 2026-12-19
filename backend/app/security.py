@@ -1,26 +1,42 @@
 import hashlib
 import hmac
+import re
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status
 from pwdlib import PasswordHash
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.models import User
+from app.models import MAX_SESSION_ID_LENGTH, RevokedSession, User
 
 ACCESS_COOKIE_NAME = "shrto9_access"
 CSRF_COOKIE_NAME = "shrto9_csrf"
 JWT_ALGORITHM = "HS256"
 # JWT claim holding a digest of the password hash the session was issued against.
 CREDENTIAL_CLAIM = "cred"
+# JWT claim of a session that passed the admin 2FA check (ADR-023): see `create_access_token`.
+MFA_CLAIM = "mfa"
+# Every session token must carry these; older tokens without an id (`jti`) are refused.
+REQUIRED_CLAIMS = ["sub", CREDENTIAL_CLAIM, "jti", "iat", "exp"]
+SESSION_EXPIRED_MESSAGE = "Session expired. Please log in again."
+INVALID_SESSION_MESSAGE = "Invalid authentication credentials."
 ACCOUNT_BLOCKED_MESSAGE = "This account has been blocked."
 API_KEY_NOT_ACCEPTED_MESSAGE = "API keys can't be used on this endpoint."
+# Known-device cookie (ADR-023): see `set_device_cookie`.
+DEVICE_COOKIE_NAME = "shrto9_device"
+DEVICE_COOKIE_LIFETIME = timedelta(days=90)
+# Its own key, derived from the JWT secret, so a device signature can never pass as a token.
+_DEVICE_KEY = hashlib.sha256(b"shrto9 device cookie|" + settings.jwt_secret_key.encode()).digest()
+_DEVICE_COOKIE_PATTERN = re.compile(
+    r"(?P<user_id>[0-9]{1,18})\.(?P<issued_at>[0-9]{1,12})\.(?P<signature>[0-9a-f]{64})"
+)
 
 password_hasher = PasswordHash.recommended()
 
@@ -48,16 +64,24 @@ def credential_fingerprint(password_hash: str) -> str:
     return hashlib.sha256(password_hash.encode()).hexdigest()[:32]
 
 
-def create_access_token(user: User) -> str:
-    """Create a signed, expiring JWT access token for a user, tied to their current password."""
+def create_access_token(user: User, *, mfa: str | None = None) -> str:
+    """Create a signed, expiring JWT access token for a user, tied to their current password.
+
+    `jti` is a random id that logout stores in `revoked_sessions`, so copies of the token stop
+    working too (ADR-023). `mfa` marks a session that passed the admin 2FA check
+    (`app.two_factor.mfa_stamp`); it is left out of password-only sessions.
+    """
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=settings.access_token_expire_minutes)
-    payload = {
+    payload: dict[str, str | int] = {
         "sub": str(user.id),
         CREDENTIAL_CLAIM: credential_fingerprint(user.password_hash),
+        "jti": secrets.token_urlsafe(16),
         "iat": int(now.timestamp()),
         "exp": int(expires_at.timestamp()),
     }
+    if mfa is not None:
+        payload[MFA_CLAIM] = mfa
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=JWT_ALGORITHM)
 
 
@@ -92,6 +116,42 @@ def set_auth_cookies(response: Response, access_token: str, csrf_token: str) -> 
         max_age=max_age,
         path="/",
     )
+
+
+def _device_signature(user_id: int, issued_at: int) -> str:
+    return hmac.new(_DEVICE_KEY, f"{user_id}.{issued_at}".encode(), hashlib.sha256).hexdigest()
+
+
+def set_device_cookie(response: Response, user_id: int) -> None:
+    """Remember that this browser signed in to the account (ADR-023), for 90 days.
+
+    The cookie holds the account id, when it was issued and an HMAC; the database stores
+    nothing. A browser that brings it skips the account-wide failed-login limit, so an attack
+    from many addresses can't lock the owner out of a browser they used before. It grants no
+    access by itself and survives logout on purpose.
+    """
+    issued_at = int(datetime.now(UTC).timestamp())
+    response.set_cookie(
+        key=DEVICE_COOKIE_NAME,
+        value=f"{user_id}.{issued_at}.{_device_signature(user_id, issued_at)}",
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+        max_age=int(DEVICE_COOKIE_LIFETIME.total_seconds()),
+        path="/",
+    )
+
+
+def is_known_device(request: Request, user_id: int) -> bool:
+    """Whether the request brings a valid, unexpired device cookie for this account."""
+    match = _DEVICE_COOKIE_PATTERN.fullmatch(request.cookies.get(DEVICE_COOKIE_NAME, ""))
+    if match is None or int(match["user_id"]) != user_id:
+        return False
+    issued_at, signature = int(match["issued_at"]), match["signature"]
+    age = datetime.now(UTC).timestamp() - issued_at
+    if not 0 <= age <= DEVICE_COOKIE_LIFETIME.total_seconds():
+        return False
+    return hmac.compare_digest(signature, _device_signature(user_id, issued_at))
 
 
 def clear_auth_cookies(response: Response) -> None:
@@ -140,6 +200,15 @@ def verify_csrf(request: Request) -> None:
         )
 
 
+def verify_admin_origin(request: Request) -> None:
+    """Admin writes come only from the admin panel's origins (`ADMIN_ORIGINS`), on top of
+    `verify_csrf`. The customer site shares the session cookie, so without this a script running
+    there could act for a signed-in admin."""
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    if origin not in {item.rstrip("/") for item in settings.admin_origins_list}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Origin not allowed.")
+
+
 def _session_token(request: Request) -> str | None:
     """The browser session token. Sessions live only in the HttpOnly cookie (ADR-010).
 
@@ -161,29 +230,109 @@ def refuse_api_credentials(request: Request) -> None:
         )
 
 
-def _decode_token(token: str) -> tuple[int, str]:
-    """Return (user id, credential fingerprint) from a valid token, or raise 401."""
+class SessionClaims(NamedTuple):
+    user_id: int
+    fingerprint: str
+    session_id: str
+    expires_at: datetime
+    # The 2FA stamp of a session that passed the admin 2FA check, else None.
+    mfa: str | None = None
+
+
+class CurrentSession(NamedTuple):
+    """The signed-in account and the claims of the session token it signed in with."""
+
+    user: User
+    claims: SessionClaims
+
+
+def _decode_token(token: str) -> SessionClaims:
+    """The claims of a validly signed, unexpired token with every required claim, or 401.
+
+    Doesn't check revocation: `_read_session` does, and every session check goes through it.
+    """
     try:
-        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[JWT_ALGORITHM])
+        payload = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[JWT_ALGORITHM],
+            options={"require": REQUIRED_CLAIMS},
+        )
     except jwt.ExpiredSignatureError as exc:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired. Please log in again.",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=SESSION_EXPIRED_MESSAGE
         ) from exc
     except jwt.InvalidTokenError as exc:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials.",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=INVALID_SESSION_MESSAGE
         ) from exc
 
-    subject = payload.get("sub")
-    fingerprint = payload.get(CREDENTIAL_CLAIM)
-    if not isinstance(subject, str) or not subject.isdigit() or not isinstance(fingerprint, str):
+    subject = payload["sub"]
+    fingerprint = payload[CREDENTIAL_CLAIM]
+    session_id = payload["jti"]
+    mfa = payload.get(MFA_CLAIM)
+    if (
+        not isinstance(subject, str)
+        or not subject.isdigit()
+        or not isinstance(fingerprint, str)
+        or not isinstance(session_id, str)
+        or not 0 < len(session_id) <= MAX_SESSION_ID_LENGTH
+        or not (mfa is None or isinstance(mfa, str))
+    ):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication credentials.",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=INVALID_SESSION_MESSAGE
         )
-    return int(subject), fingerprint
+    expires_at = datetime.fromtimestamp(payload["exp"], UTC)
+    return SessionClaims(int(subject), fingerprint, session_id, expires_at, mfa)
+
+
+async def _read_session(db: AsyncSession, token: str) -> SessionClaims:
+    """Decode a session token and refuse it (401) if it was ended at logout.
+
+    The one place session tokens are accepted: `get_current_session` (and `get_current_user`,
+    built on it) and `get_optional_current_user` call it, and every other session check (roles,
+    API-key endpoints) goes through those.
+    """
+    claims = _decode_token(token)
+    revoked = await db.scalar(
+        select(RevokedSession.jti).where(RevokedSession.jti == claims.session_id)
+    )
+    if revoked is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=SESSION_EXPIRED_MESSAGE
+        )
+    return claims
+
+
+async def revoke_session(db: AsyncSession, claims: SessionClaims) -> None:
+    """Add a session to `revoked_sessions` (not committed), so it and its copies stop working.
+
+    Also used when a session is replaced by a new one, such as after the admin 2FA check.
+    """
+    await db.execute(
+        insert(RevokedSession)
+        .values(jti=claims.session_id, expires_at=claims.expires_at)
+        .on_conflict_do_nothing(index_elements=[RevokedSession.jti])
+    )
+
+
+async def end_session(request: Request, db: AsyncSession) -> None:
+    """Revoke the request's session token, so copies of it stop working too (ADR-023).
+
+    Nothing to do for a missing, invalid or expired token. Rows of tokens that have expired
+    anyway are deleted here, so the table only holds sessions that could still be used.
+    Commits; database errors are left to the caller.
+    """
+    token = _session_token(request)
+    if not token:
+        return
+    try:
+        claims = _decode_token(token)
+    except HTTPException:
+        return
+    await revoke_session(db, claims)
+    await db.execute(delete(RevokedSession).where(RevokedSession.expires_at < datetime.now(UTC)))
+    await db.commit()
 
 
 def _session_matches(user: User, fingerprint: str) -> bool:
@@ -191,11 +340,15 @@ def _session_matches(user: User, fingerprint: str) -> bool:
     return hmac.compare_digest(credential_fingerprint(user.password_hash), fingerprint)
 
 
-async def get_current_user(
+async def get_current_session(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> User:
-    """Require a valid browser session and return the current User (API keys refused)."""
+) -> CurrentSession:
+    """Require a valid browser session; return the account and the session's claims.
+
+    Admin checks use the claims (the 2FA stamp, the session id); everything else only needs
+    the account (`get_current_user`).
+    """
     refuse_api_credentials(request)
     token = _session_token(request)
     if not token:
@@ -204,8 +357,8 @@ async def get_current_user(
             detail="Authentication required.",
         )
 
-    user_id, fingerprint = _decode_token(token)
-    result = await db.execute(select(User).where(User.id == user_id))
+    claims = await _read_session(db, token)
+    result = await db.execute(select(User).where(User.id == claims.user_id))
     user = result.scalar_one_or_none()
     # Read from the database on every request, so blocking, deletion and role changes made by an
     # admin apply to the very next request, whatever the token says.
@@ -214,17 +367,33 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required.",
         )
-    if not _session_matches(user, fingerprint):
+    if not _session_matches(user, claims.fingerprint):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired. Please log in again.",
+            status_code=status.HTTP_401_UNAUTHORIZED, detail=SESSION_EXPIRED_MESSAGE
         )
     if user.blocked_at is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=ACCOUNT_BLOCKED_MESSAGE,
         )
-    return user
+    return CurrentSession(user, claims)
+
+
+async def get_current_session_for_write(
+    request: Request,
+    session: Annotated[CurrentSession, Depends(get_current_session)],
+) -> CurrentSession:
+    """`get_current_session`, plus the Origin and CSRF checks for writes."""
+    verify_csrf(request)
+    return session
+
+
+async def get_current_user(
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> User:
+    """Require a valid browser session and return the current User (API keys refused)."""
+    return (await get_current_session(request, db)).user
 
 
 async def get_current_user_for_write(
@@ -253,18 +422,18 @@ async def get_optional_current_user(
         return None, False
 
     try:
-        user_id, fingerprint = _decode_token(token)
+        claims = await _read_session(db, token)
     except HTTPException:
         return None, False
 
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == claims.user_id))
     user = result.scalar_one_or_none()
-    # Blocked, deleted and outdated sessions count as anonymous here, like stale cookies.
+    # Blocked, deleted, ended and outdated sessions count as anonymous here, like stale cookies.
     if (
         user is None
         or user.deleted_at is not None
         or user.blocked_at is not None
-        or not _session_matches(user, fingerprint)
+        or not _session_matches(user, claims.fingerprint)
     ):
         return None, False
 

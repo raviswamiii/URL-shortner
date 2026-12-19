@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import AdminActivityLog, User
-from tests.conftest import ClientFactory, sign_up
+from tests.conftest import ClientFactory, enable_two_factor, sign_up
 
 ADMIN_READS = [
     "/api/v1/admin/stats",
@@ -91,6 +91,11 @@ async def test_promotion_and_demotion_apply_on_the_next_request(
     promoted = await owner.post(f"/api/v1/admin/super/users/{uma_id}/role", json={"role": "admin"})
     assert promoted.status_code == 200, promoted.text
     assert promoted.json()["role"] == "admin"
+    # The role applies at once; admin access then needs 2FA (tests/test_two_factor.py).
+    pending = await uma.get("/api/v1/admin/stats")
+    assert pending.status_code == 403
+    assert pending.json()["detail"] == "Two-factor setup required."
+    await enable_two_factor(uma, pg_session, uma_id)
     assert (await uma.get("/api/v1/admin/stats")).status_code == 200
     # An admin still can't reach super admin features.
     assert (await uma.get("/api/v1/admin/super/admins")).status_code == 403
@@ -198,7 +203,9 @@ async def test_created_admin_gets_a_temporary_password_and_must_change_it(
     )
     assert changed.status_code == 200, changed.text
     assert changed.json()["must_change_password"] is False
-    assert (await nia.get("/api/v1/admin/stats")).status_code == 200
+    # Next comes 2FA setup with the setup code (tests/test_two_factor.py).
+    after = await nia.get("/api/v1/admin/stats")
+    assert after.status_code == 403 and after.json()["detail"] == "Two-factor setup required."
 
     old_login = await (await api_client()).post(
         "/api/v1/auth/login", json={"email": "nia@example.com", "password": temporary}

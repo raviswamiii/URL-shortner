@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { FormStatus, SelectField, TextField } from "@/components/forms/fields";
 import { PlusIcon } from "@/components/ui/icons";
 import { buttonClass } from "@/components/ui/styles";
@@ -31,6 +31,9 @@ export function CreateApiKeyForm({ disabled, disabledReason, onCreated, onSessio
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Next keeps a left page's state; don't keep a typed password in it.
+  useEffect(() => () => setPassword(""), []);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

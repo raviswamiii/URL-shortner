@@ -49,7 +49,13 @@ async def test_password_change_ends_every_earlier_session(
     assert changed.status_code == 200, changed.text
     # The admin who changed it gets a fresh cookie and carries on.
     assert ACCESS_COOKIE_NAME in changed.cookies
-    assert (await nia.get("/api/v1/admin/stats")).status_code == 200
+    # Still signed in; the next step is 2FA setup, so the panel itself stays closed for now.
+    me = await nia.get("/api/v1/admin/me")
+    assert me.status_code == 200, me.text
+    assert me.json()["two_factor"] == "setup_required"
+    stats = await nia.get("/api/v1/admin/stats")
+    assert stats.status_code == 403
+    assert stats.json() == {"detail": "Two-factor setup required."}
 
     # Every other session from before the change is over, everywhere.
     for path in ["/api/v1/admin/stats", "/api/v1/admin/me", "/api/v1/auth/me", "/api/v1/links"]:
@@ -64,7 +70,7 @@ async def test_password_change_ends_every_earlier_session(
 
     # A fresh login with the new password works.
     again = await log_in("a-new-password")
-    assert (await again.get("/api/v1/admin/stats")).status_code == 200
+    assert (await again.get("/api/v1/admin/me")).status_code == 200
 
 
 async def test_forged_or_altered_tokens_are_rejected(
@@ -88,7 +94,7 @@ async def test_forged_or_altered_tokens_are_rejected(
             algorithm="HS256",
         ),
         # Unsigned.
-        jwt.encode({**claims, CREDENTIAL_CLAIM: "x"}, None, algorithm="none"),
+        jwt.encode({**claims, CREDENTIAL_CLAIM: "x"}, "", algorithm="none"),
         # Correctly signed, but without the credential claim (old token format).
         jwt.encode(claims, settings.jwt_secret_key, algorithm=JWT_ALGORITHM),
         # Correctly signed, but for a different password.

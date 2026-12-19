@@ -92,7 +92,9 @@ async def my_analytics(
 ) -> AnalyticsResponse:
     """Clicks on all the user's links (deleted links excluded), with the most-clicked links."""
     period = await resolve_range(db, start, end, tz, interval)
-    query = AnalyticsQuery(scope=owner_scope(current_user.id), period=period)
+    query = AnalyticsQuery(
+        scope=owner_scope(current_user.id), period=period, account_id=current_user.id
+    )
     return await _load(db, query, include_top_links=True)
 
 

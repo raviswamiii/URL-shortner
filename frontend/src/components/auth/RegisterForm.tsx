@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { CheckboxField, FormStatus, TextField, formCardClass } from "@/components/forms/fields";
 import { readField, useValidatedForm, type FieldErrors } from "@/components/forms/useValidatedForm";
+import { useResetWhenHidden } from "@/components/forms/useResetWhenHidden";
 import { buttonClass } from "@/components/ui/styles";
 import { dashboardHref } from "@/config/navigation";
 import { registerAccount } from "@/lib/auth";
@@ -39,6 +40,7 @@ export function RegisterForm() {
   const { user, isLoading, setUser } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const formRef = useResetWhenHidden();
 
   useEffect(() => {
     if (!isLoading && user) {
@@ -82,6 +84,7 @@ export function RegisterForm() {
 
   return (
     <form
+      ref={formRef}
       noValidate
       onSubmit={handleSubmit}
       onChange={onFormChange}

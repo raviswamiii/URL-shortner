@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import cast
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
@@ -22,6 +24,7 @@ from app.shortener import (
     validate_destination_url,
 )
 from main import create_app
+from tests.conftest import use_memory_rate_limits
 
 
 class InMemoryAsyncSession:
@@ -55,6 +58,13 @@ class InMemoryAsyncSession:
             # The redirect loads (link, owner); links here are anonymous.
             return _ScalarResult((link, None) if link else None)
         return _ScalarResult(link)
+
+    async def scalar(self, statement):
+        # The destination checks (app/abuse.py): these fakes have no blocked or branded domains.
+        sql_text = str(statement)
+        if "FROM blocked_domains" in sql_text or "FROM domains" in sql_text:
+            return None
+        raise NotImplementedError(sql_text)
 
     async def commit(self) -> None:
         self.commit_attempts += 1
@@ -97,6 +107,7 @@ async def _make_client(session: InMemoryAsyncSession) -> AsyncIterator[AsyncClie
         yield session
 
     app.dependency_overrides[get_db] = override_get_db
+    use_memory_rate_limits(app)
     # Redirects answer on the app's own hosts only (ADR-018), so the client uses one of them.
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://localhost:8000"
@@ -195,7 +206,7 @@ async def test_create_short_link_retries_on_collision() -> None:
     codes = iter(["dup0001", "dup0002", "uniq003"])
 
     link = await create_short_link(
-        session,
+        cast(AsyncSession, session),
         "https://example.com/target",
         code_generator=lambda: next(codes),
     )
@@ -209,7 +220,9 @@ async def test_create_short_link_raises_after_max_collisions() -> None:
     session = InMemoryAsyncSession(fail_commits=10)
 
     with pytest.raises(ShortCodeGenerationError):
-        await create_short_link(session, "https://example.com/target", code_generator=lambda: "dup")
+        await create_short_link(
+            cast(AsyncSession, session), "https://example.com/target", code_generator=lambda: "dup"
+        )
 
 
 async def test_health_endpoint_ok_and_failure() -> None:

@@ -83,9 +83,9 @@ async def test_link_list_filters_and_stats(
     active = (await uma.post("/api/v1/links", json={"url": "https://example.com/a"})).json()
     to_disable = (await uma.post("/api/v1/links", json={"url": "https://example.com/d"})).json()
     to_delete = (await uma.post("/api/v1/links", json={"url": "https://example.com/r"})).json()
-    ula_link = (await ula.post("/api/v1/links", json={"url": "https://other.test/"})).json()
+    ula_link = (await ula.post("/api/v1/links", json={"url": "https://other.example.com/"})).json()
     anonymous = (
-        await (await api_client()).post("/api/v1/links", json={"url": "https://anon.test/"})
+        await (await api_client()).post("/api/v1/links", json={"url": "https://anon.example.com/"})
     ).json()
     await admin.post(f"/api/v1/admin/links/{to_disable['id']}/disable")
     await admin.delete(f"/api/v1/admin/links/{to_delete['id']}")
@@ -107,14 +107,14 @@ async def test_link_list_filters_and_stats(
     assert await ids(status="disabled") == {to_disable["id"]}
     assert await ids(status="deleted") == {to_delete["id"]}
     assert await ids(status="owner_unavailable") == {ula_link["id"]}
-    assert await ids(q="other.test") == {ula_link["id"]}
+    assert await ids(q="other.example") == {ula_link["id"]}
     assert await ids(q=active["short_code"]) == {active["id"]}
 
-    items = (await admin.get("/api/v1/admin/links", params={"q": "other.test"})).json()["items"]
+    items = (await admin.get("/api/v1/admin/links", params={"q": "other.example"})).json()["items"]
     assert items[0]["status"] == "active"
     assert items[0]["effective_status"] == "owner_unavailable"
     assert items[0]["owner"]["blocked"] is True
-    anon_item = (await admin.get("/api/v1/admin/links", params={"q": "anon.test"})).json()
+    anon_item = (await admin.get("/api/v1/admin/links", params={"q": "anon.example"})).json()
     assert anon_item["items"][0]["owner"] is None
 
     stats = (await admin.get("/api/v1/admin/stats")).json()

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { CheckboxField, FormStatus, TextField } from "@/components/forms/fields";
 import { KeyIcon } from "@/components/ui/icons";
 import { buttonClass, cardClass } from "@/components/ui/styles";
@@ -36,6 +36,15 @@ export function ChangePasswordCard({ onSessionExpired }: { onSessionExpired: () 
   const [errors, setErrors] = useState<FieldErrors>({});
   const [status, setStatus] = useState<{ tone: "error" | "success"; message: string } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Next keeps a left page's state; don't keep typed passwords in it.
+  useEffect(
+    () => () => {
+      setCurrent("");
+      setNext("");
+    },
+    [],
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

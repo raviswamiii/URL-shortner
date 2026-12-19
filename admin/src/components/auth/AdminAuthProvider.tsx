@@ -7,6 +7,8 @@ import {
   ADMIN_REQUIRED_MESSAGE,
   PASSWORD_CHANGE_REQUIRED_MESSAGE,
   SUPER_ADMIN_REQUIRED_MESSAGE,
+  TWO_FACTOR_REQUIRED_MESSAGE,
+  TWO_FACTOR_SETUP_REQUIRED_MESSAGE,
   fetchAdminAccount,
   loginAccount,
   logoutAccount,
@@ -28,7 +30,7 @@ type AdminAuthValue = {
   retry: () => void;
   signIn: (email: string, password: string) => Promise<AdminAccount>;
   signOut: () => Promise<void>;
-  /** Stores the account returned by a password change, which clears `must_change_password`. */
+  /** Stores the account returned by a password change or 2FA check (`must_change_password`, `two_factor`). */
   updateAccount: (account: AdminAccount) => void;
   clearNotice: () => void;
   /**
@@ -153,6 +155,13 @@ export function AdminAuthProvider({ children }: { children: ReactNode }) {
       }
       if (error.message === PASSWORD_CHANGE_REQUIRED_MESSAGE) {
         setAccount((current) => (current ? { ...current, must_change_password: true } : current));
+        return true;
+      }
+      // 2FA was reset by a super admin, or this session never passed it: the panel shell then
+      // sends the admin to the matching step.
+      if (error.message === TWO_FACTOR_SETUP_REQUIRED_MESSAGE || error.message === TWO_FACTOR_REQUIRED_MESSAGE) {
+        const two_factor = error.message === TWO_FACTOR_REQUIRED_MESSAGE ? "code_required" : "setup_required";
+        setAccount((current) => (current ? { ...current, two_factor } : current));
         return true;
       }
       if (error.message === SUPER_ADMIN_REQUIRED_MESSAGE) {

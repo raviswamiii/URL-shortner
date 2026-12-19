@@ -16,6 +16,9 @@ BASE62_ALPHABET = string.digits + string.ascii_lowercase + string.ascii_uppercas
 SHORT_CODE_LENGTH = 7
 MAX_GENERATION_ATTEMPTS = 5
 MAX_URL_LENGTH = 2048
+# Letters, digits, `.`, `-`, `_`, `:` (bracketed IPv6) and any non-ASCII letter (IDN). `urlsplit`
+# already lowercases the host.
+_HOST_CHARACTERS = re.compile(r"(?:[a-z0-9._:-]|[^\x00-\x7f])+")
 # Paths the API serves itself, plus words likely to be confused with the product's own pages.
 # Compared case-insensitively, for generated codes and custom aliases alike.
 RESERVED_CODES = frozenset(
@@ -149,6 +152,11 @@ def validate_destination_url(
 
     hostname = parsed.hostname
     if not hostname or "." not in hostname or hostname.startswith(".") or hostname.endswith("."):
+        raise ValueError("Enter a valid domain name, like https://example.com/page.")
+    # Browsers percent-decode a host and rewrite some punctuation before using it
+    # (`127.0.0.1%2e` is visited as 127.0.0.1), so every later check would judge a different host
+    # from the one visited. Only plain host characters pass; international names stay allowed.
+    if not _HOST_CHARACTERS.fullmatch(hostname):
         raise ValueError("Enter a valid domain name, like https://example.com/page.")
 
     short_hostname = urlsplit(short_base_url).hostname

@@ -11,10 +11,10 @@ Nothing here can assign, remove, block or delete the `super_admin` role: only th
 import logging
 import secrets
 from datetime import UTC, datetime
-from typing import Annotated, NoReturn, TypeVar
+from typing import Annotated, NoReturn, TypeVar, cast
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
-from sqlalchemy import and_, func, select, update
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import CursorResult, and_, func, select, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -46,6 +46,7 @@ from app.admin.schemas import (
     MessageStateFilter,
     MessageStats,
     RoleChangeRequest,
+    SetupCodeResponse,
     StatsResponse,
     UserLinkCounts,
     UserSort,
@@ -61,7 +62,9 @@ from app.authorization import (
     PendingAdminWriter,
     SuperAdminUser,
     SuperAdminWriter,
+    require_two_factor_enabled,
 )
+from app.config import settings
 from app.models import (
     ADMIN_ROLES,
     AdminActivityLog,
@@ -71,7 +74,13 @@ from app.models import (
     Link,
     User,
 )
-from app.routes import DbSession, database_unavailable, single_link_click_count
+from app.rate_limit import RateLimits
+from app.routes import (
+    DbSession,
+    database_unavailable,
+    password_change_rate_limiter,
+    single_link_click_count,
+)
 from app.schemas import PasswordChangeRequest
 from app.security import (
     create_access_token,
@@ -81,6 +90,7 @@ from app.security import (
 )
 from app.shortener import effective_link_status, link_short_url, link_status
 from app.tracking.counts import click_counts
+from app.two_factor import issue_setup_code, reset_two_factor, two_factor_state
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +101,7 @@ Page = Annotated[int, Query(ge=1, le=10_000)]
 PageSize = Annotated[int, Query(ge=1, le=100)]
 Search = Annotated[str | None, Query(max_length=200)]
 
-ModelT = TypeVar("ModelT", User, ContactMessage)
+ModelT = TypeVar("ModelT", User, ContactMessage, Domain, ApiKey)
 
 RECENT_ITEMS = 5
 # 15 random bytes give a 20-character URL-safe password (120 bits).
@@ -329,29 +339,46 @@ async def _set_blocked(db: AsyncSession, actor: User, user_id: int, block: bool)
 # Admin: own account ------------------------------------------------------------------------------
 
 
-@router.get("/me", response_model=AdminMeResponse)
-async def admin_me(admin: PendingAdmin) -> AdminMeResponse:
-    """The signed-in admin. Works before a required password change, so the app can ask for one."""
+def admin_me_response(admin: User, mfa: str | None) -> AdminMeResponse:
+    """The signed-in admin, with the 2FA step of a session carrying the `mfa` stamp."""
     return AdminMeResponse(
         id=admin.id,
         name=admin.name,
         email=admin.email,
         role=admin.role,
         must_change_password=admin.must_change_password,
+        two_factor=two_factor_state(admin, mfa),
+        two_factor_enabled=settings.admin_two_factor_enabled,
         created_at=admin.created_at,
     )
 
 
+@router.get("/me", response_model=AdminMeResponse)
+async def admin_me(session: PendingAdmin) -> AdminMeResponse:
+    """The signed-in admin. Works before a password change or 2FA, so the app can ask for them."""
+    return admin_me_response(session.user, session.claims.mfa)
+
+
 @router.post("/password", response_model=AdminMeResponse)
 async def change_own_password(
-    payload: PasswordChangeRequest, admin: PendingAdminWriter, db: DbSession, response: Response
+    payload: PasswordChangeRequest,
+    session: PendingAdminWriter,
+    db: DbSession,
+    limits: RateLimits,
+    response: Response,
 ) -> AdminMeResponse:
     """Replace the admin's password (required after a temporary one). 400 when it doesn't match.
 
     Every session issued before the change stops working (see `credential_fingerprint`),
-    including any opened with a leaked temporary password; this one gets a new session cookie.
-    `revoke_api_keys` also revokes the account's API keys in the same transaction (ADR-020).
+    including any opened with a leaked temporary password; this one gets a new session cookie,
+    which keeps its 2FA check. `revoke_api_keys` also revokes the account's API keys in the same
+    transaction (ADR-020).
     """
+    admin = session.user
+    # Shares its per-account budget with the site's own password change.
+    await password_change_rate_limiter.enforce(
+        limits, str(admin.id), message="Too many attempts. Try again in {retry_after}s."
+    )
     if not verify_password(payload.current_password, admin.password_hash):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect."
@@ -376,8 +403,11 @@ async def change_own_password(
         details={"revoked_api_keys": revoked_keys} if revoked_keys else None,
     )
     await _commit(db, "changing password", "Unable to change your password right now.")
-    set_access_cookie(response, create_access_token(admin))
-    return await admin_me(admin)
+    # The new session keeps this one's 2FA claim; it is checked on every request, so a stale one
+    # (from before a 2FA reset) still grants nothing.
+    mfa = session.claims.mfa
+    set_access_cookie(response, create_access_token(admin, mfa=mfa))
+    return admin_me_response(admin, mfa)
 
 
 # Admin: overview ---------------------------------------------------------------------------------
@@ -628,10 +658,13 @@ async def remove_user_domain(
     now = datetime.now(UTC)
     domain.deleted_at = now
     # `updated_at` stays the owner's last edit (see _change_link).
-    removed = await db.execute(
-        update(Link)
-        .where(Link.domain_id == domain.id, Link.deleted_at.is_(None))
-        .values(deleted_at=now)
+    removed = cast(
+        CursorResult,
+        await db.execute(
+            update(Link)
+            .where(Link.domain_id == domain.id, Link.deleted_at.is_(None))
+            .values(deleted_at=now)
+        ),
     )
     record_action(
         db,
@@ -935,9 +968,11 @@ async def change_role(
 async def create_admin(
     payload: CreateAdminRequest, super_admin: SuperAdminWriter, db: DbSession
 ) -> CreateAdminResponse:
-    """Create an admin account with a temporary password, returned in this response only.
+    """Create an admin account with a temporary password and, while 2FA is on, a setup code.
 
-    The admin must replace it on first sign-in. Only its Argon2 hash is stored; it is never logged.
+    Both are returned in this response only; only their hashes are stored and neither is logged.
+    The admin replaces the password on first sign-in, then sets up 2FA with the setup code
+    (ADR-023). With `ADMIN_TWO_FACTOR_ENABLED` off no setup code is issued.
     """
     try:
         existing = await db.scalar(select(User.id).where(User.email == payload.email))
@@ -954,17 +989,23 @@ async def create_admin(
         role="admin",
         must_change_password=True,
     )
+    two_factor_on = settings.admin_two_factor_enabled
+    setup_code = issue_setup_code(new_admin, datetime.now(UTC)) if two_factor_on else None
+    actions: tuple[AuditAction, ...] = (
+        ("admin.create", "admin.2fa_code_issued") if two_factor_on else ("admin.create",)
+    )
     db.add(new_admin)
     try:
         await db.flush()
-        record_action(
-            db,
-            super_admin,
-            "admin.create",
-            target_type="user",
-            target_id=new_admin.id,
-            target_label=new_admin.email,
-        )
+        for action in actions:
+            record_action(
+                db,
+                super_admin,
+                action,
+                target_type="user",
+                target_id=new_admin.id,
+                target_label=new_admin.email,
+            )
         await db.commit()
     except IntegrityError as exc:
         # Another request created the same email between the check above and this insert.
@@ -977,4 +1018,47 @@ async def create_admin(
         await db.rollback()
         raise database_unavailable(exc, "creating admin", "Unable to create the admin.") from exc
     await db.refresh(new_admin)
-    return CreateAdminResponse(user=_to_user_item(new_admin), temporary_password=temporary_password)
+    return CreateAdminResponse(
+        user=_to_user_item(new_admin),
+        temporary_password=temporary_password,
+        setup_code=setup_code.code if setup_code else None,
+        setup_code_expires_at=setup_code.expires_at if setup_code else None,
+    )
+
+
+@super_router.post(
+    "/users/{user_id}/two-factor/reset",
+    response_model=SetupCodeResponse,
+    dependencies=[Depends(require_two_factor_enabled)],
+)
+async def reset_admin_two_factor(
+    user_id: int, super_admin: SuperAdminWriter, db: DbSession
+) -> SetupCodeResponse:
+    """Turn off an admin's 2FA and issue a new one-time setup code, returned once (ADR-023).
+
+    For an admin who lost their authenticator and recovery codes, or was promoted from a user
+    and has no 2FA yet. Their sessions lose admin access at once. Super admins' 2FA is reset
+    only with the owner's server command (`python -m app.cli issue-2fa-code`).
+    """
+    target = await _get_or_404(db, User, user_id, "account", lock=True)
+    if target.id == super_admin.id:
+        _forbidden("You can't reset your own two-factor authentication.")
+    if target.role == "super_admin":
+        _forbidden(SUPER_ADMIN_PROTECTED)
+    if target.role != "admin":
+        _conflict("Only admin accounts use two-factor authentication.")
+    if target.deleted_at is not None:
+        _conflict("This account was deleted.")
+    was_enabled = target.totp_enabled_at is not None
+    setup_code = await reset_two_factor(db, target, datetime.now(UTC))
+    record_action(
+        db,
+        super_admin,
+        "admin.2fa_reset",
+        target_type="user",
+        target_id=target.id,
+        target_label=target.email,
+        details={"was_enabled": was_enabled},
+    )
+    await _commit(db, "resetting 2FA", "Unable to reset two-factor authentication right now.")
+    return SetupCodeResponse(setup_code=setup_code.code, expires_at=setup_code.expires_at)

@@ -29,8 +29,20 @@ AuditAction = Literal[
     "domain.remove",
     "api_key.revoke",
     "clicks.purge",
+    "login_limits.clear",
+    "blocked_domain.add",
+    "blocked_domain.remove",
+    # Admin 2FA (ADR-023). Setup codes and recovery codes themselves are never logged.
+    "admin.2fa_code_issued",
+    "admin.2fa_enabled",
+    "admin.2fa_reset",
+    "admin.2fa_recovery_code_used",
+    "admin.2fa_recovery_codes_regenerated",
+    "totp_key.rotate",
 ]
-AuditTargetType = Literal["user", "link", "message", "domain", "api_key", "clicks"]
+AuditTargetType = Literal[
+    "user", "link", "message", "domain", "api_key", "clicks", "blocked_domain"
+]
 # Shown as the actor of entries written by the owner's server command.
 CLI_ACTOR_LABEL = "Owner server command"
 

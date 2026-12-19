@@ -7,14 +7,10 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
-from fastapi import APIRouter
-from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
 from httpx import AsyncClient
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import main
 from app.api_keys.auth import (
     API_KEY_DEPENDENCIES,
     FULL_ACCESS_DEPENDENCIES,
@@ -26,10 +22,15 @@ from app.api_keys.auth import (
 )
 from app.api_keys.routes import MAX_API_KEYS_PER_ACCOUNT, api_key_create_rate_limiter
 from app.models import AdminActivityLog, ApiKey, Link
-from app.rate_limit import SlidingWindowRateLimiter
+from app.rate_limit import RateLimit
 from app.routes import password_change_rate_limiter
-from app.security import API_KEY_NOT_ACCEPTED_MESSAGE, get_current_user, get_optional_current_user
-from tests.conftest import ClientFactory, sign_up
+from app.security import (
+    API_KEY_NOT_ACCEPTED_MESSAGE,
+    get_current_session,
+    get_current_user,
+    get_optional_current_user,
+)
+from tests.conftest import ClientFactory, api_routes, dependency_calls, sign_up
 
 # The test password sign_up() registers every account with.
 SIGN_UP_PHRASE = "password123"
@@ -38,7 +39,7 @@ UNKNOWN_KEY = "shrto9_" + "A" * 43
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DOCS_FILE = REPO_ROOT / "frontend" / "src" / "content" / "apiEndpoints.json"
 
-SetLimit = Callable[[SlidingWindowRateLimiter, int], None]
+SetLimit = Callable[[RateLimit, int], None]
 
 
 async def create_key(client: AsyncClient, name: str = "Script", access: str = "full") -> dict:
@@ -70,9 +71,9 @@ async def owned_link(client: AsyncClient, url: str = "https://example.com/a") ->
 @pytest.fixture
 def limit_of() -> Iterator[SetLimit]:
     """Change a rate limiter's budget for one test; restored afterwards."""
-    changed: list[tuple[SlidingWindowRateLimiter, int]] = []
+    changed: list[tuple[RateLimit, int]] = []
 
-    def set_limit(limiter: SlidingWindowRateLimiter, max_requests: int) -> None:
+    def set_limit(limiter: RateLimit, max_requests: int) -> None:
         changed.append((limiter, limiter.max_requests))
         limiter.max_requests = max_requests
 
@@ -295,29 +296,15 @@ async def test_a_read_only_key_cannot_change_anything(
     assert unchanged.json()["url"] == "https://example.com/a"
 
 
-def _dependency_calls(dependant: Dependant) -> list[object]:
-    calls: list[object] = []
-    for dependency in dependant.dependencies:
-        calls.append(dependency.call)
-        calls.extend(_dependency_calls(dependency))
-    return calls
-
-
-def _api_routes() -> list[APIRoute]:
-    """Every route of the routers main.py includes."""
-    routers = [value for value in vars(main).values() if isinstance(value, APIRouter)]
-    return [route for router in routers for route in router.routes if isinstance(route, APIRoute)]
-
-
 def _key_routes() -> dict[tuple[str, str], str]:
     """(method, path) -> "read" or "full" for every route that accepts API keys."""
     found = {}
-    for route in _api_routes():
-        calls = _dependency_calls(route.dependant)
+    for route in api_routes():
+        calls = dependency_calls(route.dependant)
         if not any(call in API_KEY_DEPENDENCIES for call in calls):
             continue
         access = "full" if any(call in FULL_ACCESS_DEPENDENCIES for call in calls) else "read"
-        for method in route.methods:
+        for method in route.methods or ():
             found[(method, route.path)] = access
     return found
 
@@ -345,17 +332,18 @@ async def test_every_other_signed_in_endpoint_refuses_keys(
     program = await key_client(api_client, (await create_key(owner))["secret"])
 
     session_routes = []
-    for route in _api_routes():
-        calls = _dependency_calls(route.dependant)
+    for route in api_routes():
+        calls = dependency_calls(route.dependant)
         if any(call in API_KEY_DEPENDENCIES for call in calls):
             continue
-        if any(call in (get_current_user, get_optional_current_user) for call in calls):
+        session_dependencies = (get_current_session, get_current_user, get_optional_current_user)
+        if any(call in session_dependencies for call in calls):
             session_routes.append(route)
     assert len(session_routes) >= 25
 
     for route in session_routes:
         path = re.sub(r"\{[^}]+\}", "1", route.path)
-        for method in route.methods:
+        for method in route.methods or ():
             res = await program.request(method, path, json={})
             assert res.status_code == 401, (method, route.path, res.text)
             assert res.json() == {"detail": API_KEY_NOT_ACCEPTED_MESSAGE}

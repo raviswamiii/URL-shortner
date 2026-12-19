@@ -208,11 +208,11 @@ function AccountCard({ user, onAction }: { user: AdminUserDetail; onAction: (act
         <div className="flex flex-wrap gap-2">
           {canChangeRole ? (
             user.role === "user" ? (
-              <button type="button" onClick={() => onAction(changeRoleAction(user, "admin"))} className={buttonClass("primary", "sm")}>
+              <button type="button" onClick={() => onAction(changeRoleAction(user, "admin", viewer.two_factor_enabled))} className={buttonClass("primary", "sm")}>
                 Make admin
               </button>
             ) : (
-              <button type="button" onClick={() => onAction(changeRoleAction(user, "user"))} className={buttonClass("secondary", "sm")}>
+              <button type="button" onClick={() => onAction(changeRoleAction(user, "user", viewer.two_factor_enabled))} className={buttonClass("secondary", "sm")}>
                 Remove admin
               </button>
             )

@@ -4,14 +4,17 @@ Responses never include password hashes, tokens or anything else from the sessio
 """
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import AfterValidator, BaseModel, field_validator
 
 from app.api_keys.schemas import ApiKeyResponse
+from app.domains.hostnames import normalize_domain
 from app.domains.schemas import DomainStatus
-from app.schemas import check_person_name, normalize_email
+from app.models import MAX_BLOCK_REASON_LENGTH
+from app.schemas import MAX_PASSWORD_LENGTH, check_person_name, normalize_email
 from app.shortener import EffectiveLinkStatus, LinkStatus
+from app.two_factor import TwoFactorState
 
 AccountState = Literal["active", "blocked", "deleted"]
 UserStateFilter = Literal["all", "active", "blocked", "deleted"]
@@ -25,13 +28,83 @@ MessageStateFilter = Literal["all", "open", "handled"]
 AssignableRole = Literal["user", "admin"]
 
 
+# Longest code accepted in 2FA requests (setup codes are 22 characters, TOTP codes 6).
+MAX_TWO_FACTOR_CODE_LENGTH = 64
+
+
 class AdminMeResponse(BaseModel):
     id: int
     name: str
     email: str
     role: str
     must_change_password: bool
+    two_factor: TwoFactorState
+    # Whether admin 2FA is switched on (`ADMIN_TWO_FACTOR_ENABLED`); the admin app hides its
+    # 2FA pages and buttons while it is off.
+    two_factor_enabled: bool
     created_at: datetime
+
+
+def _check_code(value: str) -> str:
+    if not value.strip() or len(value) > MAX_TWO_FACTOR_CODE_LENGTH:
+        raise ValueError("Enter the code.")
+    return value
+
+
+def _check_password(value: str) -> str:
+    if not value or len(value) > MAX_PASSWORD_LENGTH:
+        raise ValueError("Enter your password.")
+    return value
+
+
+TwoFactorCode = Annotated[str, AfterValidator(_check_code)]
+AccountPassword = Annotated[str, AfterValidator(_check_password)]
+
+
+class TwoFactorSetupRequest(BaseModel):
+    """Start 2FA setup: the account password and the one-time setup code (ADR-023)."""
+
+    password: AccountPassword
+    setup_code: TwoFactorCode
+
+
+class TwoFactorSetupResponse(BaseModel):
+    """The new authenticator key, shown once while setting up: as text and for the QR code."""
+
+    secret: str
+    otpauth_uri: str
+
+
+class TwoFactorConfirmRequest(BaseModel):
+    """Finish 2FA setup with the same setup code and a code from the authenticator app."""
+
+    setup_code: TwoFactorCode
+    code: TwoFactorCode
+
+
+class TwoFactorVerifyRequest(BaseModel):
+    """A code from the authenticator app, or one of the recovery codes."""
+
+    code: TwoFactorCode
+
+
+class RecoveryCodesRequest(BaseModel):
+    """Replace the recovery codes; the account password is asked again."""
+
+    password: AccountPassword
+
+
+class RecoveryCodesResponse(BaseModel):
+    """Recovery codes, shown once. Only their hashes are stored."""
+
+    recovery_codes: list[str]
+
+
+class SetupCodeResponse(BaseModel):
+    """A one-time 2FA setup code, shown once. Only its hash is stored."""
+
+    setup_code: str
+    expires_at: datetime
 
 
 class AdminUserItem(BaseModel):
@@ -231,7 +304,57 @@ class CreateAdminRequest(BaseModel):
 
 
 class CreateAdminResponse(BaseModel):
-    """The temporary password appears here once. It is never stored or logged in plain text."""
+    """The temporary password and the 2FA setup code appear here once.
+
+    Neither is stored or logged in plain text; give them to the new admin separately. The setup
+    code is null while `ADMIN_TWO_FACTOR_ENABLED` is off.
+    """
 
     user: AdminUserItem
     temporary_password: str
+    setup_code: str | None
+    setup_code_expires_at: datetime | None
+
+
+class BlockedDomainRequest(BaseModel):
+    """Block a destination domain (and its subdomains) for new links (ADR-023)."""
+
+    hostname: str
+    reason: str
+
+    @field_validator("hostname")
+    @classmethod
+    def validate_hostname(cls, value: str) -> str:
+        # The branded-domain rules for what a domain looks like; any domain may be blocked.
+        return normalize_domain(value, reserved_hosts=())
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        reason = " ".join(value.split())
+        if not reason:
+            raise ValueError("Say why the domain is blocked, for the other admins.")
+        if len(reason) > MAX_BLOCK_REASON_LENGTH:
+            raise ValueError(f"Keep the reason to {MAX_BLOCK_REASON_LENGTH} characters.")
+        return reason
+
+
+class BlockedBy(BaseModel):
+    id: int
+    name: str
+
+
+class BlockedDomainItem(BaseModel):
+    id: int
+    hostname: str
+    reason: str
+    created_at: datetime
+    # The admin who added it; null once that account is gone.
+    created_by: BlockedBy | None
+
+
+class BlockedDomainListResponse(BaseModel):
+    items: list[BlockedDomainItem]
+    total: int
+    page: int
+    page_size: int

@@ -16,7 +16,15 @@ from app.admin.schemas import (
     UserStateFilter,
 )
 from app.link_queries import LIKE_ESCAPE, escape_like
-from app.models import ADMIN_ROLES, ROLES, AdminActivityLog, ContactMessage, Link, User
+from app.models import (
+    ADMIN_ROLES,
+    ROLES,
+    AdminActivityLog,
+    BlockedDomain,
+    ContactMessage,
+    Link,
+    User,
+)
 
 
 def _contains(text: str | None) -> str | None:
@@ -185,10 +193,13 @@ def link_stats_query(now: datetime) -> Select:
         "deleted",
         "owner_unavailable",
     ]
+    counts = []
+    for status in statuses:
+        condition = link_status_condition(status, now)
+        assert condition is not None  # only "all" has no condition
+        counts.append(func.count().filter(condition))
     return link_count_with_owner().with_only_columns(
-        func.count(),
-        *(func.count().filter(link_status_condition(status, now)) for status in statuses),
-        maintain_column_froms=True,
+        func.count(), *counts, maintain_column_froms=True
     )
 
 
@@ -236,3 +247,19 @@ def activity_filters(*, search: str | None, action: str | None) -> list[ColumnEl
     if action:
         conditions.append(AdminActivityLog.action == action)
     return conditions
+
+
+# Blocked domains ---------------------------------------------------------------------------------
+
+
+def blocked_domain_filters(*, search: str | None) -> list[ColumnElement[bool]]:
+    """`search` matches the domain or the reason."""
+    pattern = _contains(search)
+    if not pattern:
+        return []
+    return [
+        or_(
+            BlockedDomain.hostname.ilike(pattern, escape=LIKE_ESCAPE),
+            BlockedDomain.reason.ilike(pattern, escape=LIKE_ESCAPE),
+        )
+    ]

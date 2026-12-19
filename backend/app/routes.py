@@ -18,8 +18,11 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import raiseload
 
+from app.abuse import check_destination
 from app.api_keys.auth import ApiReader, ApiWriter, OptionalLinkCreator
 from app.api_keys.keys import revoke_all_api_keys
+from app.authorization import check_admin_two_factor
+from app.client_ip import get_rate_limit_ip
 from app.config import settings
 from app.database import get_db
 from app.domains.hostnames import host_from_header
@@ -39,7 +42,7 @@ from app.link_queries import (
 )
 from app.models import ContactMessage, Link, User
 from app.pages import short_link_status_page
-from app.rate_limit import SlidingWindowRateLimiter, get_client_ip
+from app.rate_limit import RateLimit, RateLimits, too_many_requests
 from app.schemas import (
     AliasAvailabilityResponse,
     AuthSessionResponse,
@@ -62,14 +65,19 @@ from app.security import (
     ACCOUNT_BLOCKED_MESSAGE,
     CSRF_COOKIE_NAME,
     DUMMY_PASSWORD_HASH,
+    CurrentSession,
     clear_auth_cookies,
     create_access_token,
+    end_session,
     generate_csrf_token,
+    get_current_session_for_write,
     get_current_user,
     get_current_user_for_write,
     hash_password,
+    is_known_device,
     set_access_cookie,
     set_auth_cookies,
+    set_device_cookie,
     verify_csrf,
     verify_password,
 )
@@ -83,62 +91,53 @@ from app.shortener import (
     validate_alias,
 )
 from app.tracking.counts import click_counts
-from app.tracking.recorder import (
-    ClickSessionFactory,
-    build_click,
-    get_click_session_factory,
-    record_click,
-)
+from app.tracking.recorder import ClickRecorder, build_click, get_click_recorder
 
 logger = logging.getLogger(__name__)
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+# Redirects close their session when the handler returns (scope="function"). With the default
+# scope FastAPI closes it only after the background tasks, so the click insert would wait for a
+# second pooled connection while this one is still held: under load every connection ends up
+# held by a sent redirect waiting for its click, and the pool deadlocks (found in Phase 10).
+RedirectDbSession = Annotated[AsyncSession, Depends(get_db, scope="function")]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 WriteUser = Annotated[User, Depends(get_current_user_for_write)]
 
-anon_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.anon_rate_limit_per_minute,
-    window_seconds=60,
+FIFTEEN_MINUTES = 15 * 60
+
+# Anonymous links per IP: a short burst limit and a daily one.
+anon_rate_limiter = RateLimit("anon-links-minute", settings.anon_rate_limit_per_minute, 60)
+anon_daily_rate_limiter = RateLimit(
+    "anon-links-day", settings.anon_links_per_ip_per_day, 24 * 60 * 60
+)
+# Links per account, from the site or an API key.
+account_links_rate_limiter = RateLimit(
+    "account-links-hour", settings.links_per_account_per_hour, 60 * 60
 )
 # Separate buckets so failed logins do not use up a visitor's sign-up attempts, and vice versa.
-login_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.auth_rate_limit_per_minute,
-    window_seconds=60,
+# Every login attempt counts toward the per-IP limit.
+login_rate_limiter = RateLimit("login-ip", settings.auth_rate_limit_per_minute, 60)
+# Only failed logins count toward these two (ADR-023). Per account and IP, a wrong guess can
+# hold back only the guesser's own address. Account-wide, it could hold back the owner too,
+# so browsers that signed in to the account before skip it (`is_known_device`).
+login_account_ip_rate_limiter = RateLimit(
+    "login-account-ip", settings.login_failures_per_account_ip_per_15_min, FIFTEEN_MINUTES
 )
-register_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.auth_rate_limit_per_minute,
-    window_seconds=60,
+login_account_rate_limiter = RateLimit(
+    "login-account", settings.login_failures_per_account_per_15_min, FIFTEEN_MINUTES
 )
+register_rate_limiter = RateLimit("register-ip", settings.auth_rate_limit_per_minute, 60)
 # Hourly, not per minute: a real visitor rarely sends more than one or two messages.
-contact_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.contact_rate_limit_per_hour,
-    window_seconds=3600,
-)
+contact_rate_limiter = RateLimit("contact-ip", settings.contact_rate_limit_per_hour, 60 * 60)
 # Per account: each attempt checks the current password, like a login.
-password_change_rate_limiter = SlidingWindowRateLimiter(
-    max_requests=settings.auth_rate_limit_per_minute,
-    window_seconds=60,
+password_change_rate_limiter = RateLimit("password-change", settings.auth_rate_limit_per_minute, 60)
+LOGIN_LIMIT_MESSAGE = "Too many login attempts. Try again in {retry_after}s."
+LOGOUT_INCOMPLETE_MESSAGE = (
+    "You're signed out on this browser, but the session couldn't be ended on the server. "
+    "It will expire on its own."
 )
 
 router = APIRouter()
-
-
-def _enforce_rate_limit(limiter: SlidingWindowRateLimiter, request: Request, message: str) -> None:
-    """Raise 429 with Retry-After when the client IP is over the limiter's budget.
-
-    `message` may contain a `{retry_after}` placeholder for the wait in seconds.
-    """
-    _enforce_rate_limit_for(limiter, get_client_ip(request), message)
-
-
-def _enforce_rate_limit_for(limiter: SlidingWindowRateLimiter, key: str, message: str) -> None:
-    """Raise 429 with Retry-After when `key` (an IP or an account) is over the limiter's budget."""
-    retry_after = limiter.check(key)
-    if retry_after is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=message.format(retry_after=retry_after),
-            headers={"Retry-After": str(retry_after)},
-        )
 
 
 # What visitors see when a short link can't redirect: (title, message).
@@ -271,6 +270,7 @@ def _issue_session_response(response: Response, user: User) -> AuthSessionRespon
     access_token = create_access_token(user)
     csrf_token = generate_csrf_token()
     set_auth_cookies(response, access_token, csrf_token)
+    set_device_cookie(response, user.id)
     return AuthSessionResponse(user=_to_user_response(user), csrf_token=csrf_token)
 
 
@@ -299,12 +299,13 @@ async def register_user(
     request: Request,
     response: Response,
     db: DbSession,
+    limits: RateLimits,
 ) -> AuthSessionResponse:
     """Register a new user account and start an HttpOnly cookie session."""
-    _enforce_rate_limit(
-        register_rate_limiter,
-        request,
-        "Too many sign-up attempts. Try again in {retry_after}s.",
+    await register_rate_limiter.enforce(
+        limits,
+        get_rate_limit_ip(request),
+        message="Too many sign-up attempts. Try again in {retry_after}s.",
     )
     try:
         existing = await db.execute(select(User).where(User.email == payload.email))
@@ -347,13 +348,22 @@ async def login_user(
     request: Request,
     response: Response,
     db: DbSession,
+    limits: RateLimits,
 ) -> AuthSessionResponse:
-    """Authenticate an existing user and issue HttpOnly session cookies."""
-    _enforce_rate_limit(
-        login_rate_limiter,
-        request,
-        "Too many login attempts. Try again in {retry_after}s.",
+    """Authenticate an existing user and issue HttpOnly session cookies.
+
+    Limits, in order: every attempt per IP; then failed attempts per account and IP; then failed
+    attempts per account from any IP, unless this browser signed in to the account before. The
+    account limits are keyed on the email as typed (normalized), so unknown emails are limited
+    exactly like real ones and a 429 reveals nothing.
+    """
+    client_ip = get_rate_limit_ip(request)
+    await login_rate_limiter.enforce(limits, client_ip, message=LOGIN_LIMIT_MESSAGE)
+    retry_after = await login_account_ip_rate_limiter.retry_after_if_full(
+        limits, payload.email, client_ip
     )
+    if retry_after is not None:
+        raise too_many_requests(LOGIN_LIMIT_MESSAGE, retry_after)
     try:
         result = await db.execute(select(User).where(User.email == payload.email))
         user = result.scalar_one_or_none()
@@ -364,11 +374,19 @@ async def login_user(
             detail="Unable to log in right now.",
         ) from exc
 
+    if user is None or not is_known_device(request, user.id):
+        retry_after = await login_account_rate_limiter.retry_after_if_full(limits, payload.email)
+        if retry_after is not None:
+            raise too_many_requests(LOGIN_LIMIT_MESSAGE, retry_after)
+
     # Always run one Argon2 verification so unknown emails fail as slowly as wrong passwords.
     password_hash = user.password_hash if user is not None else DUMMY_PASSWORD_HASH
     password_matches = verify_password(payload.password, password_hash)
     # Deleted accounts fail exactly like unknown emails.
     if user is None or user.deleted_at is not None or not password_matches:
+        # Counted from every browser, known or not: the known-device cookie only skips the check.
+        await login_account_ip_rate_limiter.record(limits, payload.email, client_ip)
+        await login_account_rate_limiter.record(limits, payload.email)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
@@ -381,10 +399,21 @@ async def login_user(
 
 
 @router.post("/api/v1/auth/logout")
-async def logout_user(request: Request, response: Response) -> dict[str, str]:
-    """Verify CSRF protection and clear authentication cookies."""
+async def logout_user(request: Request, response: Response, db: DbSession) -> dict[str, str]:
+    """End the session on the server (ADR-023) and clear the authentication cookies.
+
+    The cookies are cleared even if the database fails, so this browser is signed out either
+    way; the 503 then says the session itself could not be ended (it expires on its own).
+    """
     verify_csrf(request)
     clear_auth_cookies(response)
+    try:
+        await end_session(request, db)
+    except (SQLAlchemyError, OSError) as exc:
+        await db.rollback()
+        logger.exception("Database error during logout: %s", type(exc).__name__)
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"detail": LOGOUT_INCOMPLETE_MESSAGE}
     return {"status": "ok"}
 
 
@@ -419,12 +448,13 @@ async def send_contact_message(
     payload: ContactMessageRequest,
     request: Request,
     db: DbSession,
+    limits: RateLimits,
 ) -> ContactMessageResponse:
     """Store a message from the public Contact page (no account needed; rate-limited per IP)."""
-    _enforce_rate_limit(
-        contact_rate_limiter,
-        request,
-        "You've sent several messages recently. Try again in {retry_after}s.",
+    await contact_rate_limiter.enforce(
+        limits,
+        get_rate_limit_ip(request),
+        message="You've sent several messages recently. Try again in {retry_after}s.",
     )
     db.add(
         ContactMessage(
@@ -451,6 +481,7 @@ async def create_link(
     request: Request,
     db: DbSession,
     auth: OptionalLinkCreator,
+    limits: RateLimits,
     require_auth: bool = False,
 ) -> LinkResponse:
     """Create a short link for a signed-in user or API key (owned), or anonymously (rate-limited).
@@ -469,6 +500,11 @@ async def create_link(
     if user is not None:
         if needs_csrf:
             verify_csrf(request)
+        await account_links_rate_limiter.enforce(
+            limits,
+            str(user.id),
+            message="You've created many links in the last hour. Try again in {retry_after}s.",
+        )
         user_id: int | None = user.id
     elif require_auth:
         raise HTTPException(
@@ -481,12 +517,18 @@ async def create_link(
             detail="Log in to use custom aliases, tags, expiration dates and branded domains.",
         )
     else:
-        _enforce_rate_limit(
-            anon_rate_limiter,
-            request,
-            "Rate limit reached for anonymous shortening. Try again in {retry_after}s or log in.",
-        )
+        client_ip = get_rate_limit_ip(request)
+        for limiter in (anon_rate_limiter, anon_daily_rate_limiter):
+            await limiter.enforce(
+                limits,
+                client_ip,
+                message="Rate limit reached for anonymous shortening. "
+                "Try again in {retry_after}s or log in.",
+            )
         user_id = None
+
+    # After the rate limits, so refused attempts count too.
+    await check_destination(db, payload.url)
 
     now = datetime.now(UTC)
     expires_at = payload.expires_at
@@ -668,7 +710,9 @@ async def update_link(
             detail="This link was disabled by a moderator and can't be edited.",
         )
     changes = payload.model_fields_set
-    if "url" in changes and payload.url is not None:
+    if "url" in changes and payload.url is not None and payload.url != link.original_url:
+        # Only a new destination is checked: an existing one is never re-checked (ADR-023).
+        await check_destination(db, payload.url)
         link.original_url = payload.url
     if "alias" in changes and payload.alias is not None:
         link.short_code = payload.alias
@@ -736,20 +780,24 @@ async def update_preferences(
 @router.post("/api/v1/account/password", response_model=PasswordChangeResponse)
 async def change_password(
     payload: PasswordChangeRequest,
-    current_user: WriteUser,
+    session: Annotated[CurrentSession, Depends(get_current_session_for_write)],
     db: DbSession,
+    limits: RateLimits,
     response: Response,
 ) -> PasswordChangeResponse:
     """Replace the account password. 400 when the current one doesn't match.
 
-    Every other session ends (see `credential_fingerprint`); this one gets a new session cookie.
+    Every other session ends (see `credential_fingerprint`); this one gets a new session cookie,
+    which keeps an admin's 2FA check (the cookie is shared with the admin panel).
     API keys keep working unless `revoke_api_keys` is set, which revokes them all in the same
     transaction, so they fail from the very next request.
     """
-    _enforce_rate_limit_for(
-        password_change_rate_limiter,
-        f"user:{current_user.id}",
-        "Too many attempts. Try again in {retry_after}s.",
+    current_user = session.user
+    check_admin_two_factor(session)
+    await password_change_rate_limiter.enforce(
+        limits,
+        str(current_user.id),
+        message="Too many attempts. Try again in {retry_after}s.",
     )
     if not verify_password(payload.current_password, current_user.password_hash):
         raise HTTPException(
@@ -771,7 +819,8 @@ async def change_password(
         raise database_unavailable(
             exc, "changing password", "Unable to change your password right now."
         ) from exc
-    set_access_cookie(response, create_access_token(current_user))
+    # Keep the session's admin 2FA claim (checked on every admin request, so a stale one is inert).
+    set_access_cookie(response, create_access_token(current_user, mfa=session.claims.mfa))
     return PasswordChangeResponse(revoked_api_keys=revoked)
 
 
@@ -796,7 +845,7 @@ def _domain_redirect(url: str) -> RedirectResponse:
 
 
 @router.get("/", include_in_schema=False, response_model=None)
-async def domain_root(request: Request, db: DbSession) -> RedirectResponse:
+async def domain_root(request: Request, db: RedirectDbSession) -> RedirectResponse:
     """`https://<branded domain>/` goes to the owner's root redirect when one is set.
 
     Every other case answers 404 exactly as before this route existed: default and unknown hosts,
@@ -814,9 +863,9 @@ async def domain_root(request: Request, db: DbSession) -> RedirectResponse:
 async def redirect_to_original(
     short_code: str,
     request: Request,
-    db: DbSession,
+    db: RedirectDbSession,
     background_tasks: BackgroundTasks,
-    click_sessions: Annotated[ClickSessionFactory, Depends(get_click_session_factory)],
+    record_click: Annotated[ClickRecorder, Depends(get_click_recorder)],
 ) -> RedirectResponse | HTMLResponse:
     """Redirect a short code to its original URL, recording the click after the response.
 
@@ -865,8 +914,9 @@ async def redirect_to_original(
 
     click = build_click(link.id, request)
     if click is not None:
-        # Runs after the 302 is sent; FastAPI attaches the tasks to the returned response.
-        background_tasks.add_task(record_click, click_sessions, click)
+        # Runs after the 302 is sent; FastAPI attaches the tasks to the returned response. The
+        # app's recorder only queues the click; it is written with others in one transaction.
+        background_tasks.add_task(record_click, click)
 
     response = RedirectResponse(url=link.original_url, status_code=status.HTTP_302_FOUND)
     # Edits, expiry and deletion must take effect on the very next visit, and every visit must

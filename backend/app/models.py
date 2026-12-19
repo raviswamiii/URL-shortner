@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal, get_args
 
 from sqlalchemy import (
@@ -6,6 +6,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -36,6 +37,8 @@ MAX_FAMILY_LENGTH = 60
 # Branded domains (Phase 7): the longest DNS name, and the stored check message.
 MAX_HOSTNAME_LENGTH = 253
 MAX_DOMAIN_CHECK_ERROR_LENGTH = 255
+# Blocked destination domains (Phase 10): why an admin blocked one.
+MAX_BLOCK_REASON_LENGTH = 255
 
 # Account roles (ADR-014). Subscription plans, when they exist, are separate from roles.
 Role = Literal["user", "admin", "super_admin"]
@@ -73,6 +76,19 @@ class User(Base):
         server_default=func.now(),
         nullable=False,
     )
+    # Admin two-factor authentication (ADR-023, `app/two_factor.py`). The authenticator secret is
+    # Fernet-encrypted with TOTP_ENCRYPTION_KEY; until `totp_enabled_at` is set it is only a
+    # pending secret from a setup that hasn't been confirmed yet.
+    totp_secret: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # When 2FA was set up. Sessions raised to 2FA carry this time, so a reset ends them.
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # The last accepted 30-second step: a code is never accepted twice.
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    # SHA-256 of the one-time setup code an admin needs to set 2FA up, and when it expires.
+    totp_setup_code_hash: Mapped[str | None] = mapped_column(CHAR(64), nullable=True)
+    totp_setup_code_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
         CheckConstraint(
@@ -82,6 +98,14 @@ class User(Base):
         CheckConstraint(
             "role IN (" + ", ".join(f"'{role}'" for role in ROLES) + ")",
             name="role_allowed",
+        ),
+        CheckConstraint(
+            "(totp_setup_code_hash IS NULL) = (totp_setup_code_expires_at IS NULL)",
+            name="totp_setup_code_complete",
+        ),
+        CheckConstraint(
+            "totp_enabled_at IS NULL OR totp_secret IS NOT NULL",
+            name="totp_enabled_has_secret",
         ),
     )
 
@@ -170,7 +194,7 @@ class ApiKey(Base):
     name: Mapped[str] = mapped_column(String(MAX_API_KEY_NAME_LENGTH), nullable=False)
     prefix: Mapped[str] = mapped_column(String(API_KEY_PREFIX_LENGTH), nullable=False)
     key_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
-    access: Mapped[str] = mapped_column(String(8), nullable=False)
+    access: Mapped[ApiKeyAccess] = mapped_column(String(8), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
@@ -233,6 +257,16 @@ class Link(Base):
     __table_args__ = (
         Index("ix_links_tags", "tags", postgresql_using="gin"),
         Index("ix_links_domain_id", "domain_id"),
+        # The link lists' order, newest first (migration 0017): the owner's live links, and all
+        # links for the admin lists. A page then reads only its own rows instead of sorting all.
+        Index(
+            "ix_links_owner_newest",
+            "user_id",
+            text("created_at DESC"),
+            text("id DESC"),
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index("ix_links_newest", text("created_at DESC"), text("id DESC")),
         # NULLS NOT DISTINCT (PostgreSQL 15+): default-domain codes stay unique among
         # themselves, and each branded domain has its own set of codes.
         UniqueConstraint(
@@ -277,6 +311,77 @@ class Click(Base):
         Index("ix_clicks_link_id_clicked_at", "link_id", "clicked_at"),
         # The retention purge deletes by age alone (app/tracking/retention.py).
         Index("ix_clicks_clicked_at", "clicked_at"),
+    )
+
+
+# The click columns counted per value in `account_click_values`, one dimension each; a city is
+# counted together with its country.
+CLICK_VALUE_DIMENSIONS = (
+    "referrer_host",
+    "country_code",
+    "city",
+    "language",
+    "device_type",
+    "os",
+    "browser",
+)
+
+
+class AccountClickTime(Base):
+    """An account's clicks per quarter of an hour (UTC), for the analytics overview (ADR-023).
+
+    Every time zone's offset is a whole number of quarter hours, so these buckets add up to
+    exact local days and hours anywhere. Counts every link the account has, deleted ones
+    included; the overview subtracts deleted links' clicks when it reads them.
+    Kept up to date by `app/tracking/rollups.py`.
+    """
+
+    __tablename__ = "account_click_times"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    bucket_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class AccountClickValue(Base):
+    """An account's clicks per UTC day and value (one referrer, country, city with its country,
+    language, device type, OS or browser), for the analytics overview (ADR-023).
+
+    Local days don't line up with UTC days, so the overview reads whole UTC days here and the
+    partial days at each end of a range from `clicks`. Like `account_click_times`, it counts
+    deleted links too. Kept up to date by `app/tracking/rollups.py`.
+    """
+
+    __tablename__ = "account_click_values"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    dimension: Mapped[str] = mapped_column(String(20), nullable=False)
+    # NULL is a value too ("Direct", "Unknown"), so the key treats NULLs as equal.
+    value: Mapped[str | None] = mapped_column(String(MAX_REFERRER_HOST_LENGTH))
+    # Only for cities: the same city name in two countries is two places.
+    country_code: Mapped[str | None] = mapped_column(CHAR(2))
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    __table_args__ = (
+        CheckConstraint(
+            "dimension IN ({})".format(", ".join(f"'{name}'" for name in CLICK_VALUE_DIMENSIONS)),
+            name="dimension",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "day",
+            "dimension",
+            "value",
+            "country_code",
+            name="uq_account_click_values_key",
+            postgresql_nulls_not_distinct=True,
+        ),
     )
 
 
@@ -352,4 +457,87 @@ class AdminActivityLog(Base):
         server_default=func.now(),
         index=True,
         nullable=False,
+    )
+
+
+class BlockedDomain(Base):
+    """A domain admins refuse as a link destination, with all its subdomains (`app/abuse.py`).
+
+    Only checked when a destination is new: existing links are never re-checked or disabled.
+    Removing a row unblocks the domain; both changes are in the activity log.
+    """
+
+    __tablename__ = "blocked_domains"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    # Stored form of `normalize_blocked_domain`: lowercase ASCII, no trailing dot.
+    hostname: Mapped[str] = mapped_column(String(MAX_HOSTNAME_LENGTH), unique=True, nullable=False)
+    reason: Mapped[str] = mapped_column(String(MAX_BLOCK_REASON_LENGTH), nullable=False)
+    created_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class RateLimitCount(Base):
+    """One rate limit's count in one fixed window (`app/rate_limit.py`, ADR-023).
+
+    UNLOGGED: faster to write, and PostgreSQL empties it after a crash, which only resets the
+    counts. `bucket` is the limit's name plus keyed hashes of its key (no IPs or emails).
+    """
+
+    __tablename__ = "rate_limit_counters"
+    __table_args__ = (
+        CheckConstraint("count > 0", name="count_positive"),
+        {"prefixes": ["UNLOGGED"]},
+    )
+
+    bucket: Mapped[str] = mapped_column(String(160), primary_key=True)
+    window_start: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, nullable=False)
+    # When the window ends; rows past it are deleted during normal requests.
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
+    )
+
+
+class TotpRecoveryCode(Base):
+    """One unused 2FA recovery code of an admin (ADR-023), stored as a SHA-256 hash.
+
+    Each code works once: using it deletes the row. Setting 2FA up again, or asking for new
+    codes, replaces all of them; resetting 2FA deletes them.
+    """
+
+    __tablename__ = "totp_recovery_codes"
+    __table_args__ = (UniqueConstraint("user_id", "code_hash"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+# Session token ids (`jti`): 22 URL-safe characters today, with room to change the format.
+MAX_SESSION_ID_LENGTH = 64
+
+
+class RevokedSession(Base):
+    """A session token ended at logout (ADR-023), refused until it would have expired anyway.
+
+    Deliberately not UNLOGGED: losing these rows after a crash would bring ended sessions back.
+    Rows past `expires_at` are deleted at each logout.
+    """
+
+    __tablename__ = "revoked_sessions"
+
+    jti: Mapped[str] = mapped_column(String(MAX_SESSION_ID_LENGTH), primary_key=True)
+    # The token's own expiry: after it the token is refused anyway, so the row can go.
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), index=True, nullable=False
     )

@@ -73,6 +73,15 @@ export const ACTION_LABELS: Record<string, string> = {
   "domain.remove": "Removed domain",
   "api_key.revoke": "Revoked API key",
   "clicks.purge": "Deleted old clicks",
+  "login_limits.clear": "Cleared login limits",
+  "blocked_domain.add": "Blocked domain",
+  "blocked_domain.remove": "Unblocked domain",
+  "admin.2fa_code_issued": "Issued 2FA setup code",
+  "admin.2fa_enabled": "Turned on 2FA",
+  "admin.2fa_reset": "Reset 2FA",
+  "admin.2fa_recovery_code_used": "Used a 2FA recovery code",
+  "admin.2fa_recovery_codes_regenerated": "Replaced 2FA recovery codes",
+  "totp_key.rotate": "Rotated 2FA encryption key",
 };
 
 export function actionLabel(action: string): string {

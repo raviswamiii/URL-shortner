@@ -30,3 +30,6 @@ __pycache__/
 
 # Click-location database (downloaded, licensed separately; never committed)
 backend/data/
+
+# Database backups (scripts/db_backup.py): personal data, never committed
+backend/backups/

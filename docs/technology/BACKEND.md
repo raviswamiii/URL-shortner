@@ -4,19 +4,23 @@ These guidelines apply to backend technologies such as Node.js, Express, FastAPI
 
 ## Project Backend Stack
 
-Selected in ADR-006 and ADR-009:
-- FastAPI 0.168.1 (Python 3.11) + Uvicorn in `backend/`.
-- Configuration via `pydantic-settings` in `backend/app/config.py` reading `backend/.env` (never commit real `.env` files).
-- Endpoints live in `backend/app/routes.py` (`GET /health`, `/api/v1/auth/*`, `/api/v1/links*` (including `/api/v1/links/summary`), `/api/v1/tags`, `/api/v1/account/preferences`, `POST /api/v1/contact`, `GET /{short_code}`).
-- Write endpoints for signed-in users (`PATCH`, `DELETE`, preferences) depend on `get_current_user_for_write`, which adds the CSRF check for cookie sessions.
-- Link list filters and sorting live in `backend/app/link_queries.py`; the HTML pages for unknown, expired and deleted short links live in `backend/app/pages.py` (ADR-012).
-- Alias rules, reserved words, tag normalization and link status live in `backend/app/shortener.py`. The frontend shows the backend's messages instead of repeating these rules.
+Selected in ADR-006 and ADR-009, hardened in ADR-023:
+- FastAPI 0.168 on Python 3.11, served by Uvicorn 0.57 in `backend/`. Start it with `python -m app.serve` (`--reload` for development, `--workers N` in production), never plain `uvicorn main:app`: `app/serve.py` turns off Uvicorn's own proxy-header trust and sets up the JSON logs (ADR-023).
+- Dependencies: ranges in `requirements.in` / `requirements-dev.in`, compiled by `pip-tools` into fully pinned, hash-checked `requirements.txt` / `requirements-dev.txt`. Never edit the `.txt` files by hand; install with `pip install --require-hashes -r requirements-dev.txt`; check with `pip-audit`.
+- Configuration via `pydantic-settings` in `app/config.py` reading `backend/.env` (never commit real `.env` files; every setting is listed in `.env.example`).
+- Routers, one per feature, joined in `main.py`: `app/routes.py` (health, auth, links, tags, preferences, contact and the `GET /{short_code}` redirect), `app/analytics/`, `app/domains/`, `app/api_keys/`, `app/admin/` (admin, super admin, blocked domains, 2FA). Each package keeps its routes, queries and schemas apart.
+- Access dependencies: `get_current_user` (browser session only) and `get_current_user_for_write` (adds the CSRF and `Origin` checks) in `app/security.py`; API keys go through `app/api_keys/auth.py` on the routes that accept them (ADR-020); admin checks in `app/authorization.py` (`get_admin_session_for_write` accepts admin writes only from `ADMIN_ORIGINS`; 2FA is checked there when it is on).
+- Sessions in `app/security.py`: Argon2 via `pwdlib[argon2]`; `PyJWT` with a `jti` in the `HttpOnly` `SameSite=Lax` cookie `shrto9_access`; logout revokes the session's `jti` (`revoked_sessions`) and a password change ends every older session; double-submit `shrto9_csrf` plus `Origin` checks.
+- Client addresses only through `app/client_ip.py` (`TRUSTED_PROXY_IPS` is the one setting for forwarded headers); IPv6 rate limits count the /64.
+- Rate limits in PostgreSQL (`app/rate_limit.py`, `PostgresRateLimitCounter`, UNLOGGED `rate_limit_counters`): fixed windows shared by every worker, applied through `RateLimit` objects. Every limit ends with its window, so none locks an account out indefinitely.
+- Destination rules for new links, destination edits and domain redirects in `app/abuse.py` (private addresses, other shorteners, `blocked_domains`).
+- Clicks are saved in batches by a per-worker `ClickWriter` (`app/tracking/recorder.py`) after the redirect is sent; the analytics overview's account rollups are kept in the same transaction (`app/tracking/rollups.py`).
+- Alias rules, reserved words, tag normalization, link status, URL validation and Base62 codes live in `app/shortener.py`; link list filters in `app/link_queries.py`; the HTML pages for unknown, expired and deleted links in `app/pages.py` (ADR-012). The frontend shows the backend's messages instead of repeating these rules.
 - `PATCH` handlers apply only the fields the client sent (`model_fields_set`), so "not sent" and "set to null" stay distinct.
-- Auth & CSRF live in `backend/app/security.py` (Argon2 via `pwdlib[argon2]`, `PyJWT` in `HttpOnly` `SameSite=Lax` cookie `shrto9_access`, double-submit `shrto9_csrf` + `Origin` checks).
-- Per-IP rate limiting (anonymous link creation, login, sign-up) uses `SlidingWindowRateLimiter` from `backend/app/rate_limit.py`; routes apply it through `_enforce_rate_limit`.
-- Security headers and the `ENABLE_API_DOCS` toggle live in `backend/main.py` (ADR-011).
-- URL validation and Base62 short-code generation live in `backend/app/shortener.py`.
-- Linting: `ruff check .` inside `backend/`.
+- Errors and logs: expected errors use `HTTPException` with a plain message; anything unhandled is logged with its traceback and answered `500` with a fixed message and the request id (`main.py`, `app/logging_config.py`). Never log query strings, bodies, headers, passwords, tokens or IP addresses.
+- Owner tasks are commands in `app/cli.py` (`python -m app.cli ...`), not endpoints.
+- Security headers and the `ENABLE_API_DOCS` toggle live in `main.py` (ADR-011).
+- Checks inside `backend/`: `ruff check .`, `ruff format --check .`, `mypy` (non-strict; `app`, `tests`, `main.py` must stay clean).
 
 ## 1. Technology Detection
 

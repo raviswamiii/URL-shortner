@@ -94,7 +94,7 @@
 - [x] Rate limiting (in memory; Redis in Phase 10).
 - [x] Final API documentation (replace the Phase 1 preview).
 
-### Phase 10: Performance, security and infrastructure (in progress, ADR-023)
+### Phase 10: Performance, security and infrastructure (complete 2026-12-19, ADR-023)
 - [x] Dependencies pinned with hashes (`pip-tools`), reviewed and audited (`pip-audit`, `npm audit`); `mypy` added (2026-12-18).
 - [x] Redirect benchmark (`scripts/bench_redirects.py`); fixed the connection pool deadlock it found, pool settings and a per-statement timeout, clicks saved in batches (2026-12-18).
 - [x] Trusted proxies: one setting (`TRUSTED_PROXY_IPS`), `python -m app.serve` (2026-12-18).

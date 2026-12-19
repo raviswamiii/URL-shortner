@@ -29,7 +29,7 @@ Super admin access itself is never granted or removed here; the owner does that 
 3. Start the panel:
 
    ```bash
-   npm install
+   npm ci
    npm run dev
    ```
 

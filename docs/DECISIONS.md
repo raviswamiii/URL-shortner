@@ -411,7 +411,7 @@ Option 2:
 
 **Date:** 2026-12-16
 
-**Status:** Accepted. Implements Phase 3 authentication and link ownership.
+**Status:** Accepted. Implements Phase 3 authentication and link ownership. In-memory rate limiting superseded by ADR-023 (limits in PostgreSQL); sessions also carry a `jti` revoked at logout (ADR-023).
 
 **Context:**
 
@@ -454,7 +454,7 @@ Option 2:
 
 **Date:** 2026-12-16
 
-**Status:** Accepted
+**Status:** Accepted In-memory rate limits superseded by ADR-023 (limits in PostgreSQL).
 
 **Context:** An audit of Phases 1–3 against the owner's project document found:
 
@@ -560,7 +560,7 @@ Option 2:
 
 **Date:** 2026-12-16
 
-**Status:** Accepted
+**Status:** Accepted The in-memory contact limit is now a PostgreSQL limit (ADR-023).
 
 **Context:** Phase 1 requires a way for visitors to contact the team. The Contact page validated its fields but sent nothing, because there was no backend endpoint. No email provider has been chosen.
 
@@ -658,7 +658,7 @@ Option 2:
 
 **Date:** 2026-12-17
 
-**Status:** Accepted
+**Status:** Accepted Superseded in part by ADR-023: clicks are saved in batches by a per-worker `ClickWriter` instead of one background task per click.
 
 **Context:** Phase 5 records clicks (time, referrer, approximate location, language, device type, operating system, browser) for the Phase 6 analytics. Redirects must stay fast and must never fail because of tracking, and the privacy and cookie pages already promise: no cookie when a short link is opened, IP addresses never shown to link owners, no visitor ever identified.
 
@@ -684,7 +684,7 @@ Option 2:
 
 **Date:** 2026-12-17
 
-**Status:** Accepted
+**Status:** Accepted Extended by ADR-023: the all-links overview reads per-account rollups; a single link's view still groups its clicks.
 
 **Context:** Phase 6 shows the Phase 5 clicks as charts and ranked lists, for one link and for all of a user's links, with date range filters, up to 2 years of history, and popular days and times. Days must follow the visitor's own calendar (a click at 23:30 in Kolkata belongs to that day, also across daylight-saving changes). Windows development machines have no `tzdata`, so Python can't convert time zones reliably.
 
@@ -796,7 +796,7 @@ Option 2:
 
 **Date:** 2026-12-17
 
-**Status:** Accepted. Approved by the owner with six decisions and four groups of requirements.
+**Status:** Accepted. Approved by the owner with six decisions and four groups of requirements. In-memory per-key rate limits superseded by ADR-023 (limits in PostgreSQL).
 - Decisions: the existing `/api/v1` endpoints with an allow-list for keys; `read` and `full` access; the account password to create a key, and keys survive password changes; the docs describe the real responses; `Bearer` means an API key only; 10 live keys per account, 60 requests per minute per key and 30 failed key attempts per minute per IP.
 - Password changes: keys survive a routine change; the user can revoke every key while changing the password; revocation takes effect at once.
 - API security: CORS is never the access control; every request validates its key; secrets never appear in frontend JavaScript, logs, error responses or the docs; key management accepts only a browser session with CSRF protection.
@@ -919,7 +919,7 @@ Option 2:
 
 ### ADR-023: Phase 10 performance, security and infrastructure
 
-**Date:** 2026-12-18 (in progress; this record grows with each step)
+**Date:** 2026-12-18 to 2026-12-19
 
 **Status:** Accepted. The owner approved the design ("start building the phase 10"), with these open points taken at the recommended defaults: error monitoring through logs only (no third-party service); Redis only if measurements show a need (owner decision 1, PostgreSQL only); one Phase 10, security first; the login limit split with a known-device cookie, 2FA limits of 5 per session and 20 per account, setup codes (CLI for super admins, panel for admins), `python -m app.serve` as the start command, and `pip-tools`.
 

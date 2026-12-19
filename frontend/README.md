@@ -9,7 +9,7 @@ For the project overview, roadmap and engineering rules, see the [root README](.
 Requires Node.js 24 and npm 11 (the versions used to set up the project).
 
 ```bash
-npm install
+npm ci                       # installs the exact versions in package-lock.json
 cp .env.example .env.local   # optional: defaults work for local development
 npm run dev
 ```
@@ -24,6 +24,7 @@ Open http://localhost:3000.
 | `npm run build` | Create a production build |
 | `npm start` | Run the production build |
 | `npm run lint` | Run ESLint |
+| `npm test` | Run the unit tests in `tests/` (Node's built-in runner) |
 | `npx tsc --noEmit` | Type check |
 
 ## Configuration
@@ -47,4 +48,4 @@ Conventions are in [docs/technology/FRONTEND.md](../docs/technology/FRONTEND.md)
 
 ## Current state
 
-Phases 1–4 (public website, home page shortener, authentication, and the `/dashboard` link manager with aliases, tags, expiration, search, editing and deleting) are wired to `backend/`. The Contact form validates in the browser only.
+Phases 1–10 are built and wired to `backend/`: the public website and home page shortener, authentication, the `/dashboard` link manager, analytics, branded domains, QR codes, API keys and settings, and the Contact form. Every dependency in `package.json` is pinned to an exact version. See the [root README](../README.md) for what each part does.

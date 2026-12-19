@@ -4,7 +4,7 @@ SHRTO9 is a URL shortener: it turns long URLs into short links that redirect to 
 
 The application name is defined once in [`frontend/src/config/site.ts`](frontend/src/config/site.ts). Code that needs the name imports it from there.
 
-> **Status:** Phases 1–9 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard, branded domains, QR codes and the public API.
+> **Status:** Phases 1–10 are built across [`frontend/`](frontend/) and [`backend/`](backend/): the public website, the core URL shortener, user accounts, link management, click tracking, the analytics dashboard, branded domains, QR codes, the public API, and the Phase 10 performance and security work.
 > - Visitors can shorten URLs anonymously (rate-limited).
 > - Signed-in users manage their links on `/dashboard`: custom aliases (with a live availability check), tags, search, filters, sorting, editing, deleting, and expiration (Never, 90 days or a custom date, plus an account-wide default).
 > - Expired and deleted short links show a clear page instead of redirecting.
@@ -17,7 +17,9 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 > - Every short link has a QR code (link list, Shorten page and the home page result), downloadable as PNG (up to 1024 px) or SVG. It opens the short link, so it keeps working when the destination changes.
 > - `/dashboard/api-keys` creates API keys (read-only or full access, shown once) for scripts and other services. Keys work on the link, alias check, analytics, tag and domain endpoints described on `/api-docs`, with 60 requests per minute per key. Settings has a password change that can also revoke every key.
 >
-> Performance and security work comes next (Phase 10). See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
+> - Phase 10 hardened the system: rate limits shared by every worker (in PostgreSQL), no indefinite lockouts, one setting for trusted proxies, destination rules for new links (private addresses, other shorteners, an admin-managed blocklist), sessions ended at logout, optional two-factor authentication for admins (off by default), pinned and audited dependencies, JSON logs with request ids, backup and restore scripts, and faster link lists and analytics for very large accounts.
+>
+> Deployment (Phase 11) comes next. See [docs/DEVELOPMENT_PLAN.md](docs/DEVELOPMENT_PLAN.md).
 
 ## Technology
 
@@ -25,9 +27,9 @@ The application name is defined once in [`frontend/src/config/site.ts`](frontend
 |---|---|
 | Frontend | Next.js 16 (App Router) with React 19, TypeScript and Tailwind CSS 4, plus `uqr` (QR codes), in [`frontend/`](frontend/) |
 | Admin panel | A second Next.js 16 app with the same stack and design, in [`admin/`](admin/) |
-| Backend | FastAPI (Python 3.11) with SQLAlchemy 2.0 (`asyncpg`), Alembic and `dnspython` (branded domain checks), in [`backend/`](backend/) |
+| Backend | FastAPI (Python 3.11) with SQLAlchemy 2.1 (`asyncpg`), Alembic, `dnspython` (branded domain checks) and `cryptography` (admin 2FA secrets); dependencies pinned with hashes by `pip-tools`, in [`backend/`](backend/) |
 | Database | PostgreSQL 16 (via Docker Compose for local development) |
-| Cache | Redis, only if needed later |
+| Cache | None; Redis only if measurements show a need (Phase 10 found none) |
 
 ## Getting Started (frontend)
 
@@ -35,7 +37,7 @@ Prerequisites: [Node.js](https://nodejs.org/) and npm. The project was set up wi
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -259,7 +261,7 @@ The admin panel is its own Next.js app in [`admin/`](admin/), on port 3001. It u
 
    ```bash
    cd admin
-   npm install
+   npm ci
    npm run dev
    ```
 

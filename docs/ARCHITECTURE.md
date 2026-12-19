@@ -1,6 +1,6 @@
 # Project Architecture
 
-> **Implementation status (2026-12-17):** Phases 1–9 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017). Users connect branded domains on `/dashboard/domains`; each verified domain serves only its own links (ADR-018). Links have downloadable QR codes (ADR-019). Scripts call the link, analytics, tag and domain endpoints with API keys made on `/dashboard/api-keys` (ADR-020).
+> **Implementation status (2026-12-19):** Phases 1–10 are built across `frontend/` and `backend/`, plus an admin panel in `admin/` (ADR-014). Visitors can shorten links anonymously (rate-limited) or sign up/log in using HttpOnly cookie sessions + CSRF protection. On `/dashboard`, signed-in users create links with custom aliases, tags and expiration dates, and search, filter, sort, edit and delete them (ADR-012). The Contact form stores messages through `POST /api/v1/contact` (ADR-013). Every redirect records an anonymous click (ADR-016), shown on `/dashboard/analytics` as charts and ranked lists (ADR-017). Users connect branded domains on `/dashboard/domains`; each verified domain serves only its own links (ADR-018). Links have downloadable QR codes (ADR-019). Scripts call the link, analytics, tag and domain endpoints with API keys made on `/dashboard/api-keys` (ADR-020). Phase 10 (ADR-023) hardened it: pinned and audited dependencies, rate limits in PostgreSQL, trusted-proxy handling, destination rules, session revocation, optional admin 2FA (off by default), JSON logs, backups, list indexes and account rollups for the analytics overview.
 
 ## 1. Project Overview
 
@@ -17,17 +17,19 @@
 | Layer | Technology | Version | Status |
 |---|---|---|---|
 | Frontend | Next.js (App Router, Turbopack) + React | Next.js 16.5.1, React 19.3.1 | Implemented (ADR-002) |
-| Frontend language | TypeScript (`strict: true`) | ^5 | Implemented |
-| Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint ^10 | Implemented |
+| Frontend language | TypeScript (`strict: true`) | 5.9.3 | Implemented |
+| Frontend linting | ESLint (`eslint-config-next`: core-web-vitals + typescript) | ESLint 10.17.0 | Implemented |
 | Frontend styling | Tailwind CSS via `@tailwindcss/turbopack` (ADR-003); token-based light/dark theme (ADR-005) | Tailwind 4.3.5 | Implemented |
 | QR codes | `uqr` (module grid only; SVG and PNG drawn by `lib/qr.ts` and `lib/qrImage.ts`) | 0.1.3 | Implemented (Phase 8, ADR-019) |
 | Package manager | npm | 11.13.0 (Node.js 24.16.0) | Implemented |
 | Backend | FastAPI (Python 3.11) + Uvicorn + `pwdlib[argon2]` + `PyJWT`; `dnspython` for TXT lookups | FastAPI 0.168.1, dnspython 2.9.2 | Implemented (Phases 2–3, ADR-006/009/010; dnspython ADR-018) |
-| Database | PostgreSQL (Docker `postgres:16-alpine`) + SQLAlchemy 2.0 + `asyncpg` + Alembic | PostgreSQL 16, SQLAlchemy 2.1.10 | Implemented (`users`, `links`, ADR-009/010) |
+| Database | PostgreSQL (Docker `postgres:16-alpine`) + SQLAlchemy 2.1 + `asyncpg` + Alembic | PostgreSQL 16, SQLAlchemy 2.1.10, Alembic 1.20.1 | Implemented (ADR-009/010; migrations `0001`–`0018`) |
 | Cache | Redis, only when needed | — | Approved, not built: not needed by the Phase 10 measurements (ADR-006, ADR-023) |
 | Authentication | Argon2 + JWT in HttpOnly cookies + CSRF double-submit | pwdlib 0.4.2, PyJWT 2.15.1 | Implemented (Phase 3, ADR-010) |
 | Deployment | Not yet decided | — | — |
-| Testing | `pytest` + `pytest-asyncio` + `httpx` (backend); frontend TBD | pytest 9.2.0 | Implemented for backend (ADR-009); frontend pending |
+| Testing | `pytest` + `pytest-asyncio` + `httpx` (backend); Node's built-in runner for pure helpers (frontend, admin) | pytest 9.2.0, Node.js 24 | Implemented (ADR-009, ADR-017); component and browser test tools not chosen |
+| Backend tooling | `pip-tools` (hashed requirements), `ruff`, `mypy`, `pip-audit`; `cryptography` (Fernet for 2FA secrets) | pip-tools 7.7.0, ruff 0.17.7, mypy 2.5.0, pip-audit 2.10.1, cryptography 51.0.1 | Implemented (Phase 10, ADR-023) |
+| Server | `python -m app.serve` (Uvicorn with its proxy-header trust off, JSON logs) | Uvicorn 0.57.0 | Implemented (Phase 10, ADR-023) |
 
 ## 3. High-Level Architecture
 
@@ -384,6 +386,8 @@ Optional local file: a MaxMind-format city database (DB-IP Lite City or MaxMind 
 - Work proceeds one roadmap phase at a time, as the owner directs.
 
 ## 12. Last Updated
+
+2026-12-19: Phase 10 complete (ADR-023): implementation status and technology table (backend tooling, server start command, versions) brought up to date in the docs pass.
 
 2026-12-19: Phase 10 step 9 (ADR-023): account rollups for the analytics overview: `account_click_times` and `account_click_values` (migration `0018`), `app/tracking/rollups.py` (click writer and purge keep them in step), `app/analytics/account_counts.py` (the overview reads them), `python -m app.cli rebuild-click-rollups`.
 

@@ -2,7 +2,7 @@
 
 ## 1. Current Project State
 
-**Current Phase:** Phase 10 (performance and security) in progress: steps 1–9 done (including account rollups for the analytics overview), docs (step 10) waits for the owner's approval. Certificates and HTTPS for branded domains are deferred to Phase 11
+**Current Phase:** Phase 10 (performance, security and infrastructure) complete (2026-12-19). Next: Phase 11 (deployment and testing), when the owner directs it. Certificates and HTTPS for branded domains are part of Phase 11
 
 **Overall Status:** Phases 1–4 are built across `frontend/` and `backend/`.
 - Visitors can shorten links anonymously (rate-limited), or register and log in via HttpOnly cookies with CSRF protection.
@@ -15,12 +15,38 @@
 - `/dashboard/domains` connects up to 5 branded domains, verified with a DNS TXT record. New links can live on a verified domain, and each host serves only its own links (ADR-018).
 - Every link has a QR code (link card, link table, Shorten card and the home page result), downloadable as PNG or SVG and drawn in the browser from the backend's `short_url` (ADR-019).
 - `/dashboard/api-keys` creates and revokes API keys (`read` or `full` access). Keys work on the link, analytics, tag and domain endpoints, documented on `/api-docs`; users can change their password in Settings and revoke every key at once (ADR-020).
+- Phase 10 hardened the system (ADR-023): rate limits in PostgreSQL shared by every worker, one trusted-proxy setting, destination rules and a blocked-domain list, sessions revoked at logout, optional admin 2FA (off by default), pinned and audited dependencies, JSON logs with request ids, backup and restore scripts, list indexes and account rollups for the analytics overview.
 
 **Last Updated:** 2026-12-19
 
 ## 2. Completed Work
 
 Record only functionality that has actually been implemented and verified.
+
+**Phase 10: performance, security and infrastructure (2026-12-18 to 2026-12-19, ADR-023):**
+- Step 1, dependencies: `requirements.in` / `requirements-dev.in` compiled by pip-tools into fully pinned, hash-checked `requirements*.txt` (same versions as before, plus `cryptography`, `mypy`, `pip-audit`, `pip-tools`); `uqr` 0.1.3 (exact) in `admin/`. `pip-audit` and `npm audit` (frontend, admin): no known vulnerabilities. `mypy` (non-strict): 21 existing errors, to be fixed in the security review.
+- Step 2, redirect baseline (`scripts/bench_redirects.py`, throwaway `shrto9_bench` database):
+  - Found and fixed a connection pool deadlock: the redirect's session stayed open until its background click insert finished, so every redirect needed two connections. At 5 parallel clients the pool ran out and redirects failed after 30 seconds. The redirect now closes its session before the response (`RedirectDbSession`), with a regression test.
+  - Pool settings (`DB_POOL_*`) and a 10-second statement timeout; pre-ping off (it cost three round trips per checkout).
+  - Clicks are saved in batches by a per-worker `ClickWriter`.
+  - Found that `localhost` in the database URL costs about 2 seconds per new connection on Windows; `.env.example` now uses `127.0.0.1`.
+  - Results below (Latest Verification). No cache: the remaining limit on this laptop is CPU shared by the server, the clients and Docker.
+- Step 3, trusted proxies: `TRUSTED_PROXY_IPS` (checked at startup), `app/client_ip.py` (rate limits, failed-key limit, domain checks and click locations all use it), `python -m app.serve` as the start command.
+- Step 4, rate limits in PostgreSQL: `rate_limit_counters` (UNLOGGED, migration `0013`) shared by every worker; failed logins limited per account and IP and per account, with the `shrto9_device` cookie and `python -m app.cli clear-login-limits <email>`; links per account per hour and anonymous links per IP per day.
+- Step 5, destination rules (`app/abuse.py`) for new links, destination changes and domain redirects; `blocked_domains` (migration `0014`), `/api/v1/admin/blocked-domains` and the panel's Blocked domains page. Existing links are not re-checked.
+- Step 6, sessions ended at logout: `jti` in every session token, `revoked_sessions` (migration `0015`); logout stores the id, so copies of the cookie stop working. Tokens without `jti` are refused: everyone signs in once more.
+- Step 7, admin two-factor authentication (TOTP): `app/two_factor.py`, `/api/v1/admin/two-factor/*` (setup, confirm, verify, recovery codes), migration `0016` (2FA columns on `users`, `totp_recovery_codes`), 2FA required by every admin dependency except `/admin/me`, the pending password change and the 2FA steps; setup codes from a super admin (new admins, "New 2FA setup code") or `python -m app.cli issue-2fa-code`; CLI `generate-totp-key`, `rotate-totp-key`, `reset-2fa --all`; panel pages `/two-factor`, `/two-factor/setup`, `/two-factor/recovery-codes`. **Switched off by default (owner decision, 2026-12-19):** `ADMIN_TWO_FACTOR_ENABLED=false` keeps the code but lets admins sign in with their password only; the 2FA endpoints and the super admin reset answer `404`, new admins get no setup code, `issue-2fa-code` refuses, `TOTP_ENCRYPTION_KEY` is needed only when 2FA is on, and the panel hides its 2FA links and buttons (`two_factor_enabled` in `/admin/me`). Tests run with 2FA on; `test_two_factor_off.py` covers off mode.
+- Step 8, security review: `pip-audit` and `npm audit` clean; the 35 `mypy` errors fixed (app and tests now clean, `tests/` added to mypy's file list); an independent OWASP Top 10 review found no high-severity issue, no broken access control, CSRF gap, injection or XSS. Fixed: percent-encoded or punctuated destination hosts that slipped past the destination rules; IPv6 per-IP rate limits now count the /64; `/admin/password` rate-limited (shared budget with the site's password change); the site's password change needs 2FA for admin accounts when 2FA is on; recovery codes 80 bits; password forms in both apps cleared when their page is hidden. Then, following the plan: admin writes accepted only from `ADMIN_ORIGINS` (the panel's origins), and every npm dependency pinned to an exact version; the JWT secret check and the domain-check restriction moved to Phase 11 (Known Issues).
+- Step 9, queries, logs, backups and a second measurement, all on a throwaway `shrto9_bench` database filled by `scripts/seed_synthetic.py` (20,000 users, 1,000,000 links, 5,000,000 clicks) and timed with `scripts/bench_queries.py`; the database was dropped afterwards.
+  - Migration `0017`: two indexes in list order (`ix_links_owner_newest`, `ix_links_newest`). Owner link list 139 to 45 ms, admin link list 447 to 69 ms.
+  - Analytics counts everything in one pass (`GROUPING SETS`) with the range resolved to fixed instants first: 30-day overview of a 200,000-link account 6.0 to 0.93 s, one heavy link over two years 10.8 to 2.3 s. The two-year overview of a 3,400,000-click account still timed out; the account rollups below fix that.
+  - Pagination: every list is bounded (page ≤ 10,000, size ≤ 100); deepest pages 143 ms (owner) and 317 ms (admin), so offset pagination stays.
+  - Logs: JSON lines (`LOG_FORMAT`, `LOG_LEVEL`) from `python -m app.serve`, a request id in `X-Request-ID` and on every line, one line per request without the query string, `hide_parameters=True`; unexpected errors are logged with their traceback and answered `500` with a fixed message and the request id (`app/logging_config.py`, `main.py`).
+  - Backups: `scripts/db_backup.py backup|restore` (custom format, restore needs `--confirm DBNAME` and runs in one transaction); a full backup and restore of the 1,000,000-link database was tested (README "Backups").
+  - Redirects measured again with the large database: same as the small-database run, so no cache (ADR-023).
+  - Account rollups for the analytics overview (owner decision): migration `0018` adds `account_click_times` (clicks per account and UTC quarter hour) and `account_click_values` (clicks per account, UTC day and value), filled from the existing clicks. The click writer and the retention purge keep them in step in the same transaction (`app/tracking/rollups.py`); the overview reads them (`app/analytics/account_counts.py`) and subtracts deleted links' clicks as it reads; `python -m app.cli rebuild-click-rollups` recounts them. Two-year overview of the 3,400,000-click account: timeout to 3.5 s; 30-day overview 0.93 to 0.57 s. Monthly totals on top were built, measured (2.2 s, 1.4 GB more) and removed again by owner decision (ADR-023).
+- Step 10, docs pass: README, ARCHITECTURE, DEVELOPMENT_PLAN, DECISIONS (older ADRs marked where Phase 10 replaced them) and the technology guides (`BACKEND.md`, `DATABASE.md`, `TESTING.md`, `FRONTEND.md`, `LANGUAGE.md`) checked against the code and updated; setup steps use `npm ci`.
+- Moved to Phase 11 (Known Issues): the JWT secret check, the domain-check restriction, production settings (`TRUSTED_PROXY_IPS`, `shm_size`), the purge schedule.
 
 **Domain-specific redirects; alias check for API keys (2026-12-18, ADR-022):**
 - Closes the last Phase 7 roadmap item ("Configure domain-specific redirects"), found missing in the pre-Phase 10 roadmap audit.
@@ -353,34 +379,12 @@ Site-wide:
 
 ## 3. Work In Progress
 
-- **Phase 10 (ADR-023), started 2026-12-18.** Done: steps 1–9 below (two step 8 findings moved to Phase 11, under Known Issues). Next: docs (step 10), after the owner's approval.
-  - Step 1, dependencies: `requirements.in` / `requirements-dev.in` compiled by pip-tools into fully pinned, hash-checked `requirements*.txt` (same versions as before, plus `cryptography`, `mypy`, `pip-audit`, `pip-tools`); `uqr` 0.1.3 (exact) in `admin/`. `pip-audit` and `npm audit` (frontend, admin): no known vulnerabilities. `mypy` (non-strict): 21 existing errors, to be fixed in the security review.
-  - Step 2, redirect baseline (`scripts/bench_redirects.py`, throwaway `shrto9_bench` database):
-    - Found and fixed a connection pool deadlock: the redirect's session stayed open until its background click insert finished, so every redirect needed two connections. At 5 parallel clients the pool ran out and redirects failed after 30 seconds. The redirect now closes its session before the response (`RedirectDbSession`), with a regression test.
-    - Pool settings (`DB_POOL_*`) and a 10-second statement timeout; pre-ping off (it cost three round trips per checkout).
-    - Clicks are saved in batches by a per-worker `ClickWriter`.
-    - Found that `localhost` in the database URL costs about 2 seconds per new connection on Windows; `.env.example` now uses `127.0.0.1`.
-    - Results below (Latest Verification). No cache: the remaining limit on this laptop is CPU shared by the server, the clients and Docker.
-  - Step 3, trusted proxies: `TRUSTED_PROXY_IPS` (checked at startup), `app/client_ip.py` (rate limits, failed-key limit, domain checks and click locations all use it), `python -m app.serve` as the start command.
-  - Step 4, rate limits in PostgreSQL: `rate_limit_counters` (UNLOGGED, migration `0013`) shared by every worker; failed logins limited per account and IP and per account, with the `shrto9_device` cookie and `python -m app.cli clear-login-limits <email>`; links per account per hour and anonymous links per IP per day.
-  - Step 5, destination rules (`app/abuse.py`) for new links, destination changes and domain redirects; `blocked_domains` (migration `0014`), `/api/v1/admin/blocked-domains` and the panel's Blocked domains page. Existing links are not re-checked.
-  - Step 6, sessions ended at logout: `jti` in every session token, `revoked_sessions` (migration `0015`); logout stores the id, so copies of the cookie stop working. Tokens without `jti` are refused: everyone signs in once more.
-  - Step 7, admin two-factor authentication (TOTP): `app/two_factor.py`, `/api/v1/admin/two-factor/*` (setup, confirm, verify, recovery codes), migration `0016` (2FA columns on `users`, `totp_recovery_codes`), 2FA required by every admin dependency except `/admin/me`, the pending password change and the 2FA steps; setup codes from a super admin (new admins, "New 2FA setup code") or `python -m app.cli issue-2fa-code`; CLI `generate-totp-key`, `rotate-totp-key`, `reset-2fa --all`; panel pages `/two-factor`, `/two-factor/setup`, `/two-factor/recovery-codes`. **Switched off by default (owner decision, 2026-12-19):** `ADMIN_TWO_FACTOR_ENABLED=false` keeps the code but lets admins sign in with their password only; the 2FA endpoints and the super admin reset answer `404`, new admins get no setup code, `issue-2fa-code` refuses, `TOTP_ENCRYPTION_KEY` is needed only when 2FA is on, and the panel hides its 2FA links and buttons (`two_factor_enabled` in `/admin/me`). Tests run with 2FA on; `test_two_factor_off.py` covers off mode.
-  - Step 8, security review: `pip-audit` and `npm audit` clean; the 35 `mypy` errors fixed (app and tests now clean, `tests/` added to mypy's file list); an independent OWASP Top 10 review found no high-severity issue, no broken access control, CSRF gap, injection or XSS. Fixed: percent-encoded or punctuated destination hosts that slipped past the destination rules; IPv6 per-IP rate limits now count the /64; `/admin/password` rate-limited (shared budget with the site's password change); the site's password change needs 2FA for admin accounts when 2FA is on; recovery codes 80 bits; password forms in both apps cleared when their page is hidden. Then, following the plan: admin writes accepted only from `ADMIN_ORIGINS` (the panel's origins), and every npm dependency pinned to an exact version; the JWT secret check and the domain-check restriction moved to Phase 11 (Known Issues).
-  - Step 9, queries, logs, backups and a second measurement, all on a throwaway `shrto9_bench` database filled by `scripts/seed_synthetic.py` (20,000 users, 1,000,000 links, 5,000,000 clicks) and timed with `scripts/bench_queries.py`; the database was dropped afterwards.
-    - Migration `0017`: two indexes in list order (`ix_links_owner_newest`, `ix_links_newest`). Owner link list 139 to 45 ms, admin link list 447 to 69 ms.
-    - Analytics counts everything in one pass (`GROUPING SETS`) with the range resolved to fixed instants first: 30-day overview of a 200,000-link account 6.0 to 0.93 s, one heavy link over two years 10.8 to 2.3 s. The two-year overview of a 3,400,000-click account still timed out; the account rollups below fix that.
-    - Pagination: every list is bounded (page ≤ 10,000, size ≤ 100); deepest pages 143 ms (owner) and 317 ms (admin), so offset pagination stays.
-    - Logs: JSON lines (`LOG_FORMAT`, `LOG_LEVEL`) from `python -m app.serve`, a request id in `X-Request-ID` and on every line, one line per request without the query string, `hide_parameters=True`; unexpected errors are logged with their traceback and answered `500` with a fixed message and the request id (`app/logging_config.py`, `main.py`).
-    - Backups: `scripts/db_backup.py backup|restore` (custom format, restore needs `--confirm DBNAME` and runs in one transaction); a full backup and restore of the 1,000,000-link database was tested (README "Backups").
-    - Redirects measured again with the large database: same as the small-database run, so no cache (ADR-023).
-    - Account rollups for the analytics overview (owner decision): migration `0018` adds `account_click_times` (clicks per account and UTC quarter hour) and `account_click_values` (clicks per account, UTC day and value), filled from the existing clicks. The click writer and the retention purge keep them in step in the same transaction (`app/tracking/rollups.py`); the overview reads them (`app/analytics/account_counts.py`) and subtracts deleted links' clicks as it reads; `python -m app.cli rebuild-click-rollups` recounts them. Two-year overview of the 3,400,000-click account: timeout to 3.5 s; 30-day overview 0.93 to 0.57 s. Monthly totals on top were built, measured (2.2 s, 1.4 GB more) and removed again by owner decision (ADR-023).
-- The 2026-12-18 changes before Phase 10 (domain redirects, alias check for keys, Step 0) are not committed yet (the owner commits).
+- None. Phase 10 is complete; Phase 11 (deployment) starts when the owner directs it.
 
 ## 4. Pending Work
 
-1. Commit the 2026-12-18 changes when the owner says so. Phase 10 continues (see Work In Progress).
-1. Owner: change `localhost` to `127.0.0.1` in `DATABASE_URL` and `TEST_DATABASE_URL` in `backend/.env` (each new connection currently waits about 2 seconds; the test suite takes about 6 minutes partly because of it), and start the backend with `python -m app.serve --reload` instead of `uvicorn main:app --reload` (trusted-proxy handling, JSON logs with request ids, no Uvicorn access log).
+1. Commit the Phase 10 docs pass (step 10) when the owner says so; steps 1–9 are committed (`0af2d92`).
+1. Owner: change `localhost` to `127.0.0.1` in `DATABASE_URL` and `TEST_DATABASE_URL` in `backend/.env` (each new connection currently waits about 2 seconds; the test suite takes about 10 minutes partly because of it), and start the backend with `python -m app.serve --reload` instead of `uvicorn main:app --reload` (trusted-proxy handling, JSON logs with request ids, no Uvicorn access log).
 1. Dev database: at migration `0018` (rollups filled from its existing clicks; they matched, 41 clicks). Between the rollup code reaching the running dev server and that migration, a click on the dev server would have failed to save (logged, dev data only).
 1. Owner: admin 2FA is off (`ADMIN_TWO_FACTOR_ENABLED` unset in `backend/.env`, so `false`). A `TOTP_ENCRYPTION_KEY` was added to `backend/.env` on 2026-12-19; unused while 2FA is off. To turn 2FA on later: back the key up apart from database backups, set `ADMIN_TWO_FACTOR_ENABLED=true`, restart, run `python -m app.cli issue-2fa-code <your email>` and set up 2FA in the panel.
 1. QR codes: scan a downloaded code with a real Android and iPhone camera (only software decoders were used so far); customization (colours, logo, size) when the owner wants it (ADR-019).
@@ -389,7 +393,7 @@ Site-wide:
    - set `BRANDED_DOMAIN_TARGET` to the real CNAME target;
    - test real DNS verification with a domain the team owns.
 1. Location database: set up on this machine (DB-IP Lite City, `backend/data/`); every other environment downloads its own (see README).
-1. Phase 11: schedule `python -m app.cli purge-old-clicks` daily on the server (README); Phase 10/11: trust forwarded IP headers behind the production proxy.
+1. Phase 11: schedule `python -m app.cli purge-old-clicks` daily on the server (README); set `TRUSTED_PROXY_IPS` to the production proxy's address.
 1. Grant the first real super admin on each environment with `python -m app.cli grant-super-admin <email>`.
 2. Choose an email provider for contact message notifications (ADR-013).
 3. Owner review of Phase 1 items: draft legal text and placeholder plans (prices, and features such as "API access" and branded domains listed as paid while every account has them).
@@ -397,7 +401,7 @@ Site-wide:
 
 ## 5. Known Issues and Bugs
 
-- Click locations are unknown locally (every visit comes from `127.0.0.1`) and behind a reverse proxy until forwarded headers are trusted (Phase 10/11); they are also unknown until a location database is configured (`GEOIP_DATABASE_PATH`).
+- Click locations are unknown locally (every visit comes from `127.0.0.1`) and behind a reverse proxy until `TRUSTED_PROXY_IPS` names the production proxy (Phase 11); they are also unknown until a location database is configured (`GEOIP_DATABASE_PATH`).
 - Old clicks are deleted only once `purge-old-clicks` is scheduled on the server (deployment, Phase 11); until then they are kept.
 - Analytics: the overall view leaves out clicks of deleted links; locations show "Unknown" until a location database is configured; the 2-year limit is the same for every account (no plans yet); no caching. The account overview reads the account rollups; a single link's view counts its clicks live.
 - Analytics at very high volume (synthetic data, 5,000,000 clicks, ADR-023 "Known limits"):
@@ -467,6 +471,7 @@ Site-wide:
 
 | Date | Change | Verification |
 |---|---|---|
+| 2026-12-19 | Phase 10 step 10, docs pass; Phase 10 complete (ADR-023): technology guides brought up to date (`BACKEND.md` start command, routers, access dependencies, PostgreSQL rate limits, logging; `DATABASE.md` engine settings, migrations, rollups, backups, `/dev/shm`; `TESTING.md` conftest guards and deliberate breaks; `FRONTEND.md` exact npm versions; `LANGUAGE.md` format and `mypy`); README, `frontend/README.md` and `admin/README.md` status and `npm ci`; ARCHITECTURE status and technology table; older ADRs marked where ADR-023 replaced them; PROJECT_STATUS and DEVELOPMENT_PLAN show Phase 10 complete | Every relative link in the edited docs resolves; every file path named in the technology guides exists; the stated settings, versions, dependencies and commands checked against `config.py`, `.env.example`, the requirements files, `package.json`, `security.py`, `rate_limit.py` and `cli.py`. Docs only: no code changed, so the last code checks stand (`pytest` 527 passed) |
 | 2026-12-19 | Phase 10 step 9, account rollups for the analytics overview (owner decision, ADR-023): migration `0018_account_click_rollups` (`account_click_times`, `account_click_values`), `app/tracking/rollups.py` (click writer and purge), `app/analytics/account_counts.py` (overview reads them), CLI `rebuild-click-rollups` (statement timeout off for its own transaction), seed script rebuilds them. Monthly totals built, measured and removed again (owner decision) | `pytest` 527 passed; `ruff`, `ruff format --check`, `mypy` clean; 8 deliberate breaks caught; `0018` up/down/up on `shrto9_test`, dev and test at `0018` with `alembic check` clean; benchmarks on `shrto9_bench` (dropped afterwards) |
 | 2026-12-19 | Phase 10 step 9 (ADR-023): `scripts/seed_synthetic.py`, `scripts/bench_queries.py`, `scripts/db_backup.py`; migration `0017_link_list_indexes`; analytics in one pass (`GROUPING SETS`); JSON logs with request ids and a plain `500` for unexpected errors (`app/logging_config.py`, `main.py`, `app/serve.py`); `hide_parameters=True`; `LOG_LEVEL`, `LOG_FORMAT`; `backend/backups/` ignored by git; redirects measured again, no cache | `pytest` 499 passed; `ruff`, `ruff format --check`, `mypy` clean; 2 deliberate breaks caught; 0017 up/down/up on `shrto9_test`, `upgrade head` on dev, `alembic check` clean; backup and restore of the 1,000,000-link bench database; query and redirect benchmarks (below) |
 | 2026-12-19 | Phase 10 step 8, review findings settled per the plan (ADR-023): admin writes only from `ADMIN_ORIGINS` (`get_admin_session_for_write`); every npm dependency pinned exactly in `frontend/` and `admin/`; JWT secret check and domain-check restriction moved to Phase 11 | `pytest` 493 passed (4 new); `ruff`, `mypy` clean; 2 deliberate breaks caught; `npm ci --dry-run`, `npm audit` (0) in both apps; both web apps `tsc`, `eslint`, `npm test` |
@@ -503,6 +508,11 @@ Site-wide:
 | 2026-12-14 | Documentation system created and audited | Files read in full |
 
 ## 8. Latest Verification
+
+2026-12-19 (Phase 10 step 10, docs pass):
+- Docs only; no code, migration or configuration changed, so the step 9 code checks below still describe the code (`pytest` 527 passed; `ruff`, `mypy` clean).
+- Checked: every relative Markdown link in README, `admin/README.md`, `frontend/README.md`, ARCHITECTURE, PROJECT_STATUS, DEVELOPMENT_PLAN, DECISIONS and the technology guides resolves; every file path named in the technology guides exists; `.env.example` lists every setting in `app/config.py`; versions match the requirements files and both `package.json` files; `get_current_user` refuses API keys and a password change ends older sessions (`cred` claim), as the guides now say; `npm ci --dry-run` passed in both web apps in step 8, so setup now says `npm ci`.
+- Not checked: the docs were not read end to end by a second reviewer; older ADRs and Recent Changes rows are kept as written history (marked where ADR-023 replaced them).
 
 2026-12-19 (Phase 10 step 9, account rollups; monthly totals removed):
 - Backend `pytest`: 527 passed (9:46), including `tests/test_account_rollups.py`: the rollup overview equals the live count for 4 ranges × 5 time zones (UTC, +05:30, +05:45, New York across its daylight-saving change, +13:45) with a deleted link clicked before and after its deletion; the overview reads the rollups; anonymous links not counted; a rebuild matches the counts kept as clicks arrive; the rebuild switches the statement timeout off; the click writer and the purge keep the counts. `ruff check`, `ruff format --check` (103 files), `mypy` (80 files): clean.
@@ -728,7 +738,7 @@ Site-wide:
 
 ## 9. Next Recommended Task
 
-Commit the Phase 10 work so far (steps 1–9, uncommitted) when the owner says so. Then step 10, the Phase 10 documentation pass, once the owner approves it. Scan a downloaded QR code with a real phone when convenient. HTTPS for branded domains waits for Phase 11.
+Commit the Phase 10 docs pass when the owner says so. Then Phase 11 (deployment and testing), when the owner directs it: choose the host, production settings and secrets, HTTPS for branded domains, the purge schedule, and measuring on the production system. Scan a downloaded QR code with a real phone when convenient. HTTPS for branded domains waits for Phase 11.
 
 ## 10. Instructions for Continuing
 

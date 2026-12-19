@@ -55,6 +55,7 @@ Layout and navigation:
 - Mark example or placeholder data visibly in the UI (for example "Example data for illustration.").
 - With Cache Components enabled, values that change at runtime (such as `new Date()`) cannot be read during prerender. Use a `"use cache"` function with `cacheLife(...)`, as `Footer.tsx` does, or read the value at request time.
 - Linting: `npm run lint` (ESLint with `eslint-config-next`).
+- Dependencies (ADR-023): every package in `package.json` is pinned to an exact version (no `^` or `~`), in `frontend/` and `admin/` alike; install with `npm ci`, check with `npm audit`. Add a package only after checking it, at an exact version.
 - Site name and description: always import `siteConfig` from `@/config/site`. Never hard-code "SHRTO9" or the description in components or metadata.
 - Page titles: set only the page-specific part (e.g. `title: "Dashboard"`). The root layout's template adds the suffix " | SHRTO9".
 - Before writing Next.js code, check the version-matched docs in `frontend/node_modules/next/dist/docs/`. This Next.js version may differ from older conventions.

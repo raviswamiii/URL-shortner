@@ -4,8 +4,8 @@ These guidelines apply to every programming language used in this project.
 
 ## Project Languages
 
-- Frontend: TypeScript 5 with `strict: true` (`frontend/tsconfig.json`). Type check with `npx tsc --noEmit` inside `frontend/`.
-- Backend: Python 3.11 (`backend/.venv`). Lint with `.venv\Scripts\python.exe -m ruff check .` inside `backend/`.
+- Frontend and admin panel: TypeScript 5.9 with `strict: true` (`frontend/tsconfig.json`, `admin/tsconfig.json`). Type check with `npx tsc --noEmit` inside each app.
+- Backend: Python 3.11 (`backend/.venv`). Inside `backend/`: lint with `.venv\Scripts\python.exe -m ruff check .`, format with `ruff format .` (line length 100), type check with `.venv\Scripts\python.exe -m mypy` (non-strict; `app`, `tests` and `main.py` stay free of errors).
 
 ## 1. Language Detection
 
